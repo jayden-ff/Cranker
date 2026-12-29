@@ -7,6 +7,7 @@ import { getMap, isMap, MAP_IDS, type MapId } from '../shared/maps';
 import { isMode, MODES, MODE_IDS, type ModeId } from '../shared/modes';
 import { PRIMARIES, WEAPONS, type Weapon } from '../shared/weapons';
 import { Sound } from './audio';
+import { badgeArt, BADGES } from './badges';
 import { cleanLook, HATS, hatOf, KEYS, keyOf, packLook } from '../shared/looks';
 import { Feats } from './feats';
 import { Game } from './game';
@@ -65,6 +66,7 @@ function shop() {
   levelName(); const d = me.d, bar = $('xp'); (bar.firstElementChild as HTMLElement).style.transform = `scaleX(${me.part.toFixed(3)})`; bar.lastElementChild!.textContent = `Level ${me.level}, ${Math.floor(me.part * 100)} % bis zum nächsten`;
   $('jobs').replaceChildren(...me.jobs.map((j) => { const r = el('div', 'xpbar job'), f = el('i'); f.style.transform = `scaleX(${(j.n / j.of).toFixed(3)})`; r.append(f, el('span', '', j.text), el('b', '', `${j.n} von ${j.of}`)); return r; }));
   looks('hats', HATS, () => hatOf(d.look), (i) => (d.look = packLook(i, keyOf(d.look)))); looks('winders', KEYS, () => keyOf(d.look), (i) => (d.look = packLook(hatOf(d.look), i)));
+  $('badgewall').replaceChildren(...Object.entries(BADGES).map(([t, b]) => { const n = d.badges[t] ?? 0, e = el('div', n ? '' : 'leer'); e.append(badgeArt(t), el('span', '', n > 1 ? `${n}x ${t}` : t), el('small', '', b.how)); return e; }));
   const row = (a: string, b: string | number) => { const r = el('div', 'row', a); r.append(el('output', '', String(b))); return r; };
   $('stats').replaceChildren(row('Runden, davon gewonnen', `${d.rounds}, ${d.wins}`), row('Abschüsse und Tode', `${d.kills}, ${d.deaths}`), row('Kopftreffer', d.heads || '0'), row('Beste Serie', d.streak || '0'), row('Trefferquote', d.shots ? `${Math.min(100, Math.round(d.hits / d.shots * 100))} %` : 'noch keine'));
 }
@@ -153,7 +155,7 @@ $('ctlopts').replaceChildren(
   select('Fadenkreuz', [['kreuz', 'Kreuz'], ['punkt', 'Punkt'], ['beides', 'Kreuz und Punkt']], S.cross, (v) => { S.cross = v as typeof S.cross; crosshair(); save(); }),
   select('Farbe des Fadenkreuzes', [['#ffffff', 'Weiß'], ['#ffd02e', 'Gelb'], ['#5dff6b', 'Grün'], ['#4fe9ff', 'Türkis'], ['#ff5cc8', 'Pink']], S.crossColor, (v) => { S.crossColor = v; crosshair(); save(); }),
   range('Größe des Fadenkreuzes', 0.5, 2.5, 0.1, S.crossSize, pc, (v) => { S.crossSize = v; crosshair(); save(); }),
-  range('Sichtfeld', 70, 130, 1, S.fov, (v) => v + '°', (v) => { S.fov = v; save(); }), range('Musik im Menü', 0, 1, 0.05, S.music, pc, (v) => { S.music = v; sound.start(); sound.musicVolume(v, !$('menu').hidden); save(); }), range('Lautstärke', 0, 1, 0.05, S.volume, pc, (v) => { S.volume = v; sound.volume(v); save(); }), check('Kamera wackelt bei Treffern', S.shake, (v) => { S.shake = v; save(); }),
+  range('Sichtfeld', 70, 130, 1, S.fov, (v) => v + '°', (v) => { S.fov = v; save(); }), range('Musik im Menü', 0, 1, 0.05, S.music, pc, (v) => { S.music = v; sound.start(); sound.musicVolume(v, !$('menu').hidden); save(); }), range('Lautstärke', 0, 1, 0.05, S.volume, pc, (v) => { S.volume = v; sound.volume(v); save(); }), range('Kamera-Wackeln', 0, 1, 0.05, S.shake, pc, (v) => { S.shake = v; save(); }), range('Blitze und Aufleuchten', 0, 1, 0.05, S.flash, pc, (v) => { S.flash = v; save(); }), check('Schadenszahlen', S.dmgNumbers, (v) => { S.dmgNumbers = v; save(); }),
 );
 const keyName = (c: string) => c.replace(/^Key|^Digit/, '').replace('ShiftLeft', 'Shift links').replace('Space', 'Leertaste').replace('ControlLeft', 'Strg links').replace(/^Arrow/, 'Pfeil ');
 $('tricks').replaceChildren(...([

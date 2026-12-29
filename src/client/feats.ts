@@ -2,6 +2,7 @@ import { WEAPONS } from '../shared/weapons';
 import { MODES, type ModeId } from '../shared/modes';
 import type { ServerMsg } from '../shared/protocol';
 import type { Sound } from './audio';
+import { badgeArt } from './badges';
 import { el } from './hud';
 import { JOB_XP, type Profile } from './profile';
 import type { Settings } from './settings';
@@ -9,6 +10,9 @@ import type { Settings } from './settings';
 const $ = (id: string) => document.getElementById(id)!;
 type State = Extract<ServerMsg, { t: 'state' }>;
 export interface KillInfo { by: number; id: number; w: number; head: boolean }
+/** So lange zählt der nächste Abschuss noch zur Kette */
+const CHAIN_MS = 4000;
+export interface How { dist: number; air: boolean; slide: boolean; hp: number; /** Sekunden seit dem Aufziehen */ life: number; /** letzte Kugel im Magazin */ dry: boolean; /** nicht der erste im selben Augenblick */ pair: boolean }
 const MULTI = ['', '', 'Doppelpack', 'Dreierpack', 'Viererpack', 'Kettenreaktion'];
 const STREAK: Record<number, string> = { 5: 'Läuft wie geölt', 10: 'Heißgelaufen', 15: 'Nicht zu bremsen', 20: 'Reif fürs Museum' };
 
@@ -18,38 +22,66 @@ const BASICS = (touch: boolean) => (touch ? 4 : 5);
 /** Auszeichnungen, Erfahrung, Rundenabschluss und die Einstiegshilfe. Rechnet nur bei Ereignissen, nicht pro Bild. */
 export class Feats {
   private runs = new Map<number, number>(); private chain = 0; private chainAt = 0; private nemesis = 0; private first = true;
-  private xp = 0; private shots = 0; private hits = 0; private best = 0; private heads = 0; private medals = new Map<string, number>(); private news: string[] = []; private hide = 0; private pointsT = 0; private step = -1; private note = 0;
+  private run = 0; private pot = 0; private xp = 0; private shots = 0; private hits = 0; private best = 0; private heads = 0; private medals = new Map<string, number>(); private news: string[] = []; private hide = 0; private pointsT = 0; private step = -1; private note = 0;
   constructor(private me: Profile, private sound: Sound, private s: Settings, private touch: boolean) {
     me.onJob = (t) => { this.news.push(`Auftrag erledigt: ${t}`); this.xp += JOB_XP; this.toast(`Auftrag erledigt: ${t}`); };
     me.onLevel = (l, fresh) => { const t = `Level ${l}${fresh.length ? `, neu in der Werkstatt: ${fresh.join(', ')}` : ''}`; this.news.push(t); this.toast(t); };
     $('points').replaceChildren(); $('tip').hidden = true; $('toast').hidden = true; if (!me.d.taught) this.teach(0); else if (!me.d.tricks) this.teach(BASICS(touch));
   }
-  reset() { this.runs.clear(); this.chain = this.nemesis = this.xp = this.shots = this.hits = this.best = this.heads = 0; this.first = true; this.medals.clear(); this.news = []; $('sum').hidden = true; $('points').replaceChildren(); }
-  close() { this.me.save(); clearTimeout(this.hide); clearTimeout(this.pointsT); clearTimeout(this.note); $('tip').hidden = $('toast').hidden = $('sum').hidden = true; $('points').replaceChildren(); }
+  reset() { this.runs.clear(); this.chain = this.nemesis = this.xp = this.shots = this.hits = this.best = this.heads = this.pot = this.run = 0; this.streak(0); this.first = true; this.medals.clear(); this.news = []; $('sum').hidden = true; $('points').replaceChildren(); $('badges').replaceChildren(); }
+  close() { this.me.save(); clearTimeout(this.hide); clearTimeout(this.pointsT); clearTimeout(this.note); $('tip').hidden = $('toast').hidden = $('sum').hidden = true; $('points').replaceChildren(); $('badges').replaceChildren(); this.streak(0); }
 
   private toast(t: string) { this.sound.level(); $('toast').textContent = t; $('toast').hidden = false; clearTimeout(this.hide); this.hide = window.setTimeout(() => ($('toast').hidden = true), 4200); }
   shot() { this.shots++; this.learn('FIRE'); }
   hit() { this.hits++; }
 
-  kill(k: KillInfo, my: number, how: { dist: number; air: boolean; slide: boolean }) {
+  private streak(n: number) { this.run = n; $('run').textContent = n > 1 ? `Serie ${n}` : ''; }
+  /** 0..1, wie heiß die eigene Serie gerade läuft */
+  get heat() { return Math.min(1, this.run / 10); }
+
+  /** Gibt zurück, der wievielte Abschuss der laufenden Kette es war. 0 = nicht unserer */
+  kill(k: KillInfo, my: number, how: How): number {
     const ended = this.runs.get(k.id) ?? 0; this.runs.set(k.id, 0);
-    if (k.id === my) { this.me.d.deaths++; this.nemesis = k.by !== my ? k.by : 0; this.chain = 0; }
-    if (!k.by || k.by === k.id) return;
+    if (k.id === my) { this.me.d.deaths++; this.nemesis = k.by !== my ? k.by : 0; this.chain = 0; this.streak(0); }
+    if (!k.by || k.by === k.id) return 0;
     const run = (this.runs.get(k.by) ?? 0) + 1; this.runs.set(k.by, run);
-    const opener = this.first; this.first = false; if (k.by !== my) return;
-    const now = performance.now(), l: [string, number][] = [['Abschuss', 10]], add = (t: string, xp: number) => { l.push([t, xp]); this.medals.set(t, (this.medals.get(t) ?? 0) + 1); };
-    this.chain = now - this.chainAt < 4000 ? this.chain + 1 : 1; this.chainAt = now; this.best = Math.max(this.best, run);
+    const opener = this.first; this.first = false; if (k.by !== my) return 0;
+    this.streak(run);
+    const now = performance.now(), l: [string, number][] = [['Abschuss', 10]], add = (t: string, xp: number) => { l.push([t, xp]); this.me.badge(t); if (t !== 'Kopftreffer') this.medals.set(t, (this.medals.get(t) ?? 0) + 1); };
+    this.chain = now - this.chainAt < CHAIN_MS ? this.chain + 1 : 1; this.chainAt = now; this.best = Math.max(this.best, run);
     this.me.d.kills++; this.me.d.streak = Math.max(this.me.d.streak, run); this.me.deed('kill'); if (k.w >= 0) this.me.deed(`w${k.w}`);
-    if (k.head) { l.push(['Kopftreffer', 5]); this.heads++; this.me.d.heads++; this.me.deed('head'); }
-    if (this.chain > 1) { add(MULTI[Math.min(5, this.chain)], 5 * Math.min(5, this.chain)); this.me.deed('multi'); }
+    const melee = !!WEAPONS[k.w]?.melee;
     if (STREAK[run]) add(STREAK[run], run * 2);
+    if (k.head) { add('Kopftreffer', 5); this.heads++; this.me.d.heads++; this.me.deed('head'); }
+    if (this.chain > 1) { add(MULTI[Math.min(5, this.chain)], 5 * Math.min(5, this.chain)); this.me.deed('multi'); }
+    if (how.pair) add('Zwei auf einen Streich', 10);
     if (opener) add('Erster Schrott', 10);
     if (k.id === this.nemesis) { add('Retourkutsche', 5); this.nemesis = 0; }
     if (ended >= 5) add('Sand im Getriebe', 10);
-    if (how.dist >= 35 && !WEAPONS[k.w]?.melee) { add('Weitschuss', 5); this.me.deed('far'); }
+    if (how.dist >= 35 && !melee) { add('Weitschuss', 5); this.me.deed('far'); }
     if (how.slide) { add('Im Vorbeirutschen', 5); this.me.deed('slide'); } else if (how.air) { add('Aus der Luft', 5); this.me.deed('air'); }
-    let sum = 0; for (const [, x] of l) sum += x; this.xp += sum; this.me.add(sum); if (l.length > (k.head ? 2 : 1)) this.sound.medal(Math.min(4, l.length - 1));
-    const box = $('points'); box.replaceChildren(el('b', '', `+${sum}`), ...l.slice(1, 5).map(([t]) => el('span', '', t))); clearTimeout(this.pointsT); this.pointsT = window.setTimeout(() => box.replaceChildren(), 1900);
+    if (how.hp > 0 && how.hp <= 25) add('Letzte Drehung', 5);
+    if (how.dry) add('Letzter Schuss', 5);
+    if (how.life < 3 && run === 1) add('Blitzstart', 5);
+    if (melee) add('Handarbeit', 5);
+    let sum = 0; for (const [, x] of l) sum += x; this.xp += sum; this.me.add(sum);
+    // Punkte zählen über die ganze Kette hoch, der Balken zeigt, wie lange der nächste noch dazugehört
+    this.pot = this.chain > 1 ? this.pot + sum : sum;
+    const box = $('points'), bar = el('div'), left = el('i'); bar.id = 'combo'; bar.append(left);
+    box.replaceChildren(el('b', '', `+${this.pot}`), bar, ...(this.chain > 1 ? [el('small', '', `${this.chain} in Folge`)] : [])); clearTimeout(this.pointsT); this.pointsT = window.setTimeout(() => box.replaceChildren(), CHAIN_MS);
+    left.animate([{ transform: 'none' }, { transform: 'scaleX(0)' }], CHAIN_MS); box.firstElementChild!.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], { duration: 160, easing: 'ease-out' });
+    this.pin(l.slice(1).sort((p, q) => q[1] - p[1]).slice(0, 4).map(([t]) => t));
+    return this.chain;
+  }
+
+  /** Abzeichen fallen nacheinander aufs Blech, jedes mit eigenem Schlag */
+  private pin(list: string[]) {
+    if (!list.length) return; const tray = $('badges'); this.sound.stamps(list.length);
+    list.forEach((t, i) => {
+      const b = el('div', 'badge'); b.append(badgeArt(t), el('span', '', t)); tray.append(b); while (tray.children.length > 5) tray.firstElementChild!.remove();
+      b.animate([{ transform: 'translateY(-22px) scale(1.7) rotate(-9deg)', opacity: 0 }, { transform: 'translateY(3px) scale(0.93) rotate(2deg)', opacity: 1, offset: 0.65 }, { transform: 'none', opacity: 1 }], { duration: 190, delay: i * 85, easing: 'ease-in', fill: 'backwards' });
+      setTimeout(() => { b.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(14px)' }], 160).onfinish = () => b.remove(); }, 2300 + i * 85);
+    });
   }
 
   /** Ende der Runde: Bonus, Zahlen und was neu ist. */

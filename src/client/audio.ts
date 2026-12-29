@@ -64,7 +64,8 @@ export class Sound {
     const c = this.ctx!, f = 587.33 * 2 ** (semi / 12);
     for (const [m, v, l] of [[1, 1, len], [3.01, 0.22, len * 0.3]]) { const o = c.createOscillator(), a = c.createGain(); o.frequency.value = f * m; a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g * v, t + 0.004); a.gain.exponentialRampToValueAtTime(0.0004, t + l); o.connect(a).connect(this.mus!); o.start(t); o.stop(t + l); }
   }
-  medal(n: number) { if (!this.ctx) return; for (let i = 0; i <= n; i++) this.tone('triangle', 0.2, 0.15, 784 * 2 ** ([0, 4, 7, 12, 16][i] / 12), 784 * 2 ** ([0, 4, 7, 12, 16][i] / 12), 0, 0.18 + i * 0.07); }
+  /** Abzeichen werden eingestanzt: Schlag und heller Blechton, im Takt der Anzeige */
+  stamps(n: number) { if (!this.ctx) return; for (let i = 0; i < n; i++) { const f = 784 * 2 ** ([0, 4, 7, 12][i] / 12), t = 0.12 + i * 0.085; this.tone('square', 0.03, 0.1, 420, 160, 0, t); this.tone('triangle', 0.22, 0.17, f, f, 0, t); this.tone('sine', 0.12, 0.06, f * 2.76, f * 2.74, 0, t); } }
   level() { if (!this.ctx) return; for (let i = 0; i < 6; i++) this.tone('square', 0.02, 0.05, 1500, 1200, 0, i * 0.05); [587, 740, 880, 1175].forEach((f, i) => this.tone('sine', 0.5, 0.16, f, f, 0, 0.32 + i * 0.09)); }
   finish(won: boolean) { if (!this.ctx) return; (won ? [587, 740, 880, 1175, 880, 1175, 1480] : [880, 740, 659, 587]).forEach((f, i) => { this.tone('sine', 0.7, 0.2, f, f, 0, 0.5 + i * (won ? 0.13 : 0.24)); this.tone('triangle', 0.2, 0.05, f * 3, f * 3, 0, 0.5 + i * (won ? 0.13 : 0.24)); }); }
   volume(v: number) { this.vol = v; if (this.ctx) this.out.gain.value = v; }
@@ -78,20 +79,33 @@ export class Sound {
     s.connect(f).connect(this.env(len, g, pan)); s.start(0, Math.random()); s.stop(c.currentTime + len); s.onended = () => this.live--;
   }
   private tone(type: OscillatorType, len: number, g: number, f0: number, f1: number, pan: number, delay = 0) {
-    const c = this.ctx!; if (this.live > 40) return; this.live++;
+    const c = this.ctx!; if (this.live > 64) return; this.live++;
     const o = c.createOscillator(), t = c.currentTime + delay, a = c.createGain(), p = c.createStereoPanner(); p.pan.value = pan; o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len);
     a.gain.setValueAtTime(0.0001, c.currentTime); a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(0.0008, t + len); o.connect(a).connect(p).connect(this.out); o.start(t); o.stop(t + len); o.onended = () => this.live--;
   }
   /** near 0..1 = Lautstärke nach Entfernung */
-  shot(w: number, near = 1, pan = 0) {
-    if (!this.ctx || near < 0.03) return; const g = near * near;
-    for (const l of SHOTS[w] ?? SHOTS[0]) if (l[0] === 'h') this.hiss(l[1], l[2] * g, l[3], l[4], l[5], pan, l[6]); else this.tone(l[0], l[1], l[2] * g, l[3], l[4], pan, l[5]);
+  shot(w: number, near = 1, pan = 0, left = 1) {
+    // Jeder Schuss minimal anders, sonst klingt Dauerfeuer nach Schleife
+    if (!this.ctx || near < 0.03) return; const g = near * near, v = 0.96 + Math.random() * 0.08;
+    for (const l of SHOTS[w] ?? SHOTS[0]) if (l[0] === 'h') this.hiss(l[1], l[2] * g, l[3] * v, l[4] * v, l[5], pan, l[6]); else this.tone(l[0], l[1], l[2] * g, l[3] * v, l[4] * v, pan, l[5]);
+    // Das letzte Viertel im Magazin tickt immer höher
+    if (left < 0.26) this.tone('square', 0.025, 0.1, 2600 - left * 4000, 1500, 0, 0.012);
   }
   clink(near: number, pan: number) { if (!this.ctx) return; const g = near * near; this.tone('sine', 0.09, 0.22 * g, 3400, 3300, pan); this.tone('sine', 0.12, 0.12 * g, 5200, 5100, pan, 0.02); }
   stage() { if (!this.ctx) return; [440, 554, 659, 880].forEach((f, i) => this.tone('square', 0.09, 0.09, f, f, 0, i * 0.055)); }
   boom(near: number, pan: number) { if (!this.ctx) return; const g = near * near; this.hiss(0.7, 1.1 * g, 900, 50, 0.4, pan, 'lowpass'); this.tone('sine', 0.5, 0.7 * g, 110, 28, pan); for (let i = 0; i < 3; i++) this.tone('triangle', 0.15, 0.07 * g, 1500 + i * 730, 1300 + i * 600, pan, 0.08 + i * 0.07); }
-  hit(head: boolean) { if (!this.ctx) return; this.tone('triangle', 0.09, 0.3, head ? 2100 : 1250, head ? 2050 : 1150, 0); if (head) this.tone('triangle', 0.16, 0.22, 3150, 3100, 0, 0.03); }
-  kill() { if (!this.ctx) return; [660, 990, 1320].forEach((f, i) => this.tone('triangle', 0.16, 0.26, f, f, 0, i * 0.06)); }
+  /** Eigener Schuss: kurzer Druck im Bauch dazu, je nach Wucht der Waffe */
+  thump(kick: number) { if (!this.ctx) return; const k = Math.min(1, kick / 0.05); this.tone('sine', 0.07 + k * 0.09, 0.18 + k * 0.4, 130 + k * 30, 42, 0); }
+  /** Blech klingt höher, je mehr schon fehlt. part 0..1 */
+  hit(head: boolean, part = 0) { if (!this.ctx) return; const f = (head ? 1900 : 1080) * (1 + part * 0.55); this.tone('triangle', 0.08, 0.32, f, f * 0.94, 0); this.tone('square', 0.018, 0.08, f * 2.4, f * 1.8, 0); if (head) this.tone('sine', 0.2, 0.2, 3150, 3100, 0, 0.02); }
+  /** Abschuss: Blech platzt, Feder springt raus. In einer Kette steigt der Ton mit. */
+  kill(chain = 1, head = false) {
+    if (!this.ctx) return; const f = 523 * 2 ** ([0, 2, 4, 7, 9, 12][Math.min(5, Math.max(0, chain - 1))] / 12);
+    this.hiss(0.13, 0.5, 5200, 900, 0.7, 0); this.tone('sine', 0.16, 0.6, 190, 46, 0); this.tone('triangle', 0.24, 0.26, f, f, 0, 0.02); this.tone('triangle', 0.3, 0.24, f * 1.5, f * 1.5, 0, 0.07);
+    for (let i = 0; i < 4; i++) this.tone('sine', 0.045, 0.12, f * (2 + i * 0.35), f * (2.4 + i * 0.35), 0, 0.1 + i * 0.035); if (head) this.tone('sine', 0.5, 0.2, 2637, 2630, 0, 0.03);
+  }
+  /** Magazin schnarrt wieder auf */
+  rewind() { if (!this.ctx) return; for (let i = 0; i < 5; i++) this.tone('square', 0.016, 0.06, 900 + i * 220, 800 + i * 200, 0, 0.16 + i * 0.026); }
   hurt() { if (!this.ctx) return; this.tone('square', 0.1, 0.16, 190, 90, 0); this.hiss(0.1, 0.25, 900, 300, 1, 0); }
   die() { if (!this.ctx) return; for (let i = 0; i < 6; i++) this.tone('triangle', 0.12, 0.2, 900 - i * 110, 700 - i * 100, 0, i * 0.07); }
   jump() { if (this.ctx) this.tone('sine', 0.13, 0.16, 190, 420, 0); }

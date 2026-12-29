@@ -8,7 +8,7 @@ import { GOLD, GOLD_SPEED, keyPoints, MAX_KEYS, MODES, RUST_DELAY, RUST_HP, RUST
 import { Fx, heightOf, newMove, stepMove, type MoveState } from './movement';
 import { Nav } from './nav';
 import { decodeCmds, encodeSnap, type ClientMsg, type GameEvent, type Item, type ModeNews, type PlayerInfo, type RemoteState, type ServerMsg } from './protocol';
-import { LADDER, newGun, PRIMARIES, recoilPush, stepGun, WEAPONS, type GunState } from './weapons';
+import { LADDER, newGun, PRIMARIES, recoilPush, rewind, stepGun, WEAPONS, type GunState } from './weapons';
 
 const HISTORY = 16;
 /** Kniffe, die auch die anderen sehen und hören */
@@ -342,6 +342,7 @@ export class Room {
     if (!by || by === o) { if (this.mode === 'kette' && o.stage > 0) { o.stage--; o.score = o.stage; } return; }
     by.kills++; by.streak++;
     by.move.spring = Math.min(1, by.move.spring + 0.35); // Abschuss zieht die Feder auf
+    if (by.alive && w >= 0) rewind(by.gun, w);
     if (this.mode === 'ffa') by.score = by.kills;
     else if (this.mode === 'team') { by.score = by.kills; this.teams[by.team]++; }
     else if (this.mode === 'kurbel') by.score += 2;
@@ -518,7 +519,8 @@ export class Room {
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-function box(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, x: number, y: number, z: number, hw: number, h: number): number {
+/** Strahl gegen einen Kasten: Entfernung oder Infinity */
+export function box(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, x: number, y: number, z: number, hw: number, h: number): number {
   let a = 0, b = Infinity;
   for (const [o, d, lo, hi] of [[ox, dx, x - hw, x + hw], [oy, dy, y, y + h], [oz, dz, z - hw, z + hw]]) {
     if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) return Infinity; continue; }

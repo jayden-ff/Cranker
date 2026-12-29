@@ -20,7 +20,7 @@ export interface HudData {
   mode: Mode; state: Extract<ServerMsg, { t: 'state' }> | null; time: number; next: number; id: number; team: number; color: number; board: boolean; cam: THREE.PerspectiveCamera; zone: { x: number; y: number; z: number; text: string } | null; running: boolean; chain: number; hot: number; ping: number; room: string; target: string;
 }
 
-const IDS = ['hp', 'hpfill', 'speed', 'spring', 'springfill', 'springkey', 'ammo', 'ammoslot', 'ammofill', 'gun', 'other', 'belt', 'cross', 'dot', 'scope', 'hitmark', 'target', 'banner', 'dead', 'deadby', 'deadin', 'clock', 'solo', 'tred', 'tblue', 'zonemark', 'zonedist', 'board', 'pain', 'streaks', 'numbers', 'hurts', 'feed', 'flow', 'flowname'] as const;
+const IDS = ['hp', 'hpfill', 'speed', 'spring', 'springfill', 'springkey', 'ammo', 'ammoslot', 'ammofill', 'gun', 'other', 'belt', 'cross', 'dot', 'scope', 'hitmark', 'killmark', 'target', 'banner', 'dead', 'deadby', 'deadin', 'clock', 'solo', 'tred', 'tblue', 'zonemark', 'zonedist', 'board', 'pain', 'streaks', 'numbers', 'hurts', 'feed', 'flow', 'flowname'] as const;
 type Id = (typeof IDS)[number];
 
 /**
@@ -30,25 +30,45 @@ type Id = (typeof IDS)[number];
  */
 export class Hud {
   private e = Object.fromEntries(IDS.map((i) => [i, $(i)])) as Record<Id, HTMLElement>; private teeth = Array.from(this.e.flow.querySelectorAll('i')); private arms = Array.from(this.e.cross.children) as HTMLElement[];
-  private holes = matchMedia('(pointer: coarse)').matches ? 10 : 20; private last: Record<string, string | number | boolean> = {}; private v = new THREE.Vector3(); private nums: { e: HTMLElement; p: THREE.Vector3; t: number }[] = []; private hitT = 0; private boardT = 0; private bannerT = 0; private speedT = 0; private seen: HudData['state'] = null;
+  private holes = matchMedia('(pointer: coarse)').matches ? 10 : 20; private last: Record<string, string | number | boolean> = {}; private v = new THREE.Vector3(); private nums: { e: HTMLElement; p: THREE.Vector3; t: number; id: number; sum: number; bump: number }[] = []; private anims = new Map<Id, Animation>(); private boardT = 0; private bannerT = 0; private speedT = 0; private seen: HudData['state'] = null;
+  constructor() {
+    // Zahnkranz: innen offen, damit Fadenkreuz und Gegner frei bleiben
+    let d = ''; const n = 12; for (let i = 0; i < n * 4; i++) { const w = i / (n * 4) * Math.PI * 2, r = i % 4 === 1 || i % 4 === 2 ? 41 : 35; d += `${i ? 'L' : 'M'}${(46 + Math.cos(w) * r).toFixed(1)} ${(46 + Math.sin(w) * r).toFixed(1)}`; }
+    this.e.killmark.innerHTML = `<path class="o" d="${d}z"/><path class="c" d="${d}z"/><circle class="g" cx="46" cy="46" r="29"/>`;
+  }
   private is(k: string, v: string | number | boolean) { if (this.last[k] === v) return false; this.last[k] = v; return true; }
   private text(id: Id, v: string | number) { if (this.is(id, v)) this.e[id].textContent = String(v); }
   private show(id: Id, on: boolean) { if (this.is('h' + id, on)) this.e[id].hidden = !on; }
   /** kurzes Aufblitzen; danach ist das Element ganz weg und belegt keine Bildebene */
   private flash(id: Id, from: number, ms: number) { const e = this.e[id]; e.hidden = false; const a = e.animate([{ opacity: from }, { opacity: 0 }], ms); a.onfinish = () => { if (e.getAnimations().length === 0) e.hidden = true; }; }
 
-  hit(head: boolean, dmg: number, x: number, y: number, z: number) {
-    this.e.hitmark.classList.toggle('head', head); this.show('hitmark', true); this.hitT = 0.14;
-    let n = this.nums.find((q) => q.t <= 0); if (!n) { if (this.nums.length > 14) return; n = { e: el('b', 'dmg'), p: new THREE.Vector3(), t: 0 }; this.e.numbers.append(n.e); this.nums.push(n); }
-    n.t = 0.7; n.p.set(x + (Math.random() - 0.5) * 0.4, y + 0.25, z); n.e.textContent = String(dmg); n.e.classList.toggle('head', head); n.e.hidden = false;
+  /** last = dieser Treffer war der letzte: dann zeigt schon der Zahnkranz, was los ist */
+  hit(id: number, head: boolean, dmg: number, x: number, y: number, z: number, last: boolean, numbers: boolean) {
+    if (!last) { this.e.hitmark.classList.toggle('head', head); const s = 1.15 + Math.min(1, dmg / 60) * 0.7; this.pop('hitmark', [{ transform: `scale(${(s * 0.8).toFixed(2)})`, opacity: 1 }, { transform: `scale(${s.toFixed(2)})`, opacity: 1, offset: 0.25 }, { transform: 'scale(1)', opacity: 1, offset: 0.7 }, { transform: 'scale(0.9)', opacity: 0 }], 190); }
+    if (!numbers) return;
+    // Treffer auf denselben Gegner zählen in einer Zahl hoch, statt ihn mit Zahlen zuzudecken
+    let n = this.nums.find((q) => q.t > 0 && q.id === id); if (!n) { n = this.nums.find((q) => q.t <= 0); if (!n) { if (this.nums.length > 14) return; n = { e: el('b', 'dmg'), p: new THREE.Vector3(), t: 0, id, sum: 0, bump: 0 }; this.e.numbers.append(n.e); this.nums.push(n); } n.id = id; n.sum = 0; }
+    n.sum += dmg; n.t = 0.8; n.bump = 1; n.p.set(x, y + 0.25, z); n.e.textContent = String(n.sum); n.e.classList.toggle('head', head); n.e.hidden = false;
   }
   hurt(dx: number, dz: number) { const a = el('i', 'hurt'); a.dataset.a = String(Math.atan2(-dx, -dz)); this.e.hurts.append(a); setTimeout(() => a.remove(), 900); this.flash('pain', 0.9, 420); }
+  /** Kurze Bewegung, bei der ein und dieselbe Animation immer wieder von vorn läuft. Nach dem Ende ist das Element weg. */
+  private pop(id: Id, frames: Keyframe[], ms: number, stay = false) {
+    const e = this.e[id]; e.removeAttribute('hidden'); let a = this.anims.get(id);
+    if (!a) { a = e.animate(frames, ms); if (!stay) a.onfinish = () => e.setAttribute('hidden', ''); this.anims.set(id, a); } else { (a.effect as KeyframeEffect).setKeyframes(frames); a.currentTime = 0; a.play(); }
+  }
   dash() { this.flash('streaks', 0.8, 320); }
   /** Name des letzten Kniffs über der Feder */
   trick(name: string) { this.text('flowname', name); }
   spawned() { this.e.hurts.replaceChildren(); }
   private say(t: string, s: number) { this.text('banner', t); this.show('banner', true); this.bannerT = s; }
-  killed(name: string, head: boolean) { this.say(head ? `Kopftreffer: ${name}` : `${name} zerlegt`, 1.5); }
+  /** Zahnkranz in der Lackfarbe des Gegners springt auf. Die Mitte bleibt frei. */
+  killed(name: string, head: boolean, color: number, flash: number) {
+    this.e.killmark.classList.toggle('head', head); this.e.killmark.style.color = pale(color); const o = 0.35 + 0.65 * flash;
+    this.pop('killmark', [{ transform: 'scale(0.72) rotate(-30deg)', opacity: o }, { transform: 'scale(1.06) rotate(6deg)', opacity: o, offset: 0.35 }, { transform: 'scale(1.3) rotate(22deg)', opacity: 0 }], 420);
+    this.pop('belt', [{ transform: 'none' }, { transform: 'translateY(-7px)', offset: 0.3 }, { transform: 'none' }], 190, true);
+    this.say(head ? `Kopftreffer: ${name}` : `${name} zerlegt`, 1.5);
+    this.e.banner.animate([{ transform: 'translateX(-50%) scale(1.18)' }, { transform: 'translateX(-50%)' }], { duration: 130, easing: 'ease-out' });
+  }
   note(t: string, s = 1.6) { this.say(t, s); }
   stage(n: number, of: number, name: string) { this.say(`Waffe ${n} von ${of}: ${name}`, 1.6); }
   feed(by: string, who: string, w: number, head: boolean, c1: number, c2: number, mine: boolean) {
@@ -79,9 +99,8 @@ export class Hud {
     this.speedT -= dt; if (this.speedT <= 0) { this.speedT = 0.1; this.text('speed', d.speed.toFixed(0) + ' m/s'); }
     this.show('scope', d.scoped); this.show('cross', d.alive && !d.scoped && !(d.aim && w.pellets === 1)); this.show('dot', d.alive && d.aim && !d.scoped); this.text('target', d.alive ? d.target : '');
     const g = Math.round(Math.min(70, 3 + d.spread * 0.8)); if (this.is('gap', g)) this.arms.forEach((a, i) => { a.style.transform = i < 2 ? `translateY(${i ? g : -g}px)` : `translateX(${i > 2 ? g : -g}px)`; });
-    if (this.hitT > 0 && (this.hitT -= dt) <= 0) this.show('hitmark', false);
     if (this.bannerT > 0 && (this.bannerT -= dt) <= 0) this.show('banner', false);
-    for (const n of this.nums) if (n.t > 0) { n.t -= dt; n.p.y += dt * 0.9; const p = this.v.copy(n.p).project(d.cam); if (n.t <= 0 || p.z > 1) { n.t = 0; n.e.hidden = true; } else { n.e.style.transform = `translate(${((p.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - p.y) / 2 * innerHeight).toFixed(1)}px)`; n.e.style.opacity = Math.min(1, n.t * 3).toFixed(2); } }
+    for (const n of this.nums) if (n.t > 0) { n.t -= dt; n.bump = Math.max(0, n.bump - dt * 9); if (n.t < 0.5) n.p.y += dt * 1.4; const p = this.v.copy(n.p).project(d.cam); if (n.t <= 0 || p.z > 1) { n.t = 0; n.e.hidden = true; } else { n.e.style.transform = `translate(${((p.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - p.y) / 2 * innerHeight).toFixed(1)}px) translate(30px,-30px) scale(${(1 + n.bump * 0.45).toFixed(2)})`; n.e.style.opacity = Math.min(1, n.t * 3).toFixed(2); } }
     if (e.hurts.firstChild) { const yaw = d.cam.rotation.y; for (const a of Array.from(e.hurts.children) as HTMLElement[]) a.style.transform = `rotate(${(yaw - Number(a.dataset.a)).toFixed(3)}rad)`; }
     this.show('dead', !d.alive && !d.state?.over); if (!d.alive) { this.text('deadby', d.killer ? `${d.killer} hat dich zerlegt` : 'Auseinandergefallen'); this.text('deadin', `Neu aufgezogen in ${Math.max(0, d.respawn).toFixed(1).replace('.', ',')} s`); }
     const s = d.state; if (!s) return;
