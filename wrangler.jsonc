@@ -12,7 +12,6 @@
   },
   // SQLite-Klassen, weil der kostenlose Tarif nur diese erlaubt
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject", "LobbyObject"] }],
-  // Für die Bestenliste: `npx wrangler d1 create cranker`, dann die Id hier eintragen und einkommentieren.
-  // "d1_databases": [{ "binding": "DB", "database_name": "cranker", "database_id": "...", "migrations_dir": "migrations" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "cranker", "database_id": "c4f5825c-f685-496a-b037-97a9038d5117", "migrations_dir": "migrations" }],
   "observability": { "enabled": true }
 }

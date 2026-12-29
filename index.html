@@ -2,8 +2,9 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Cranker</title>
+<meta name="claude:search" content="Cranker, ein schneller 3D-Arena-Shooter im Browser mit aufziehbaren Blechfiguren. Drei Maps, vier Modi mit Gun Game über 20 Waffen, Bots, Grafik von Potato bis Ultra, Maus und Tastatur oder Touch. Ego-Shooter, Multiplayer-FPS.">
 <meta name="description" content="Schneller Arena-Shooter im Browser. Aufziehen, losrennen, zerlegen.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23123f46'/%3E%3Cpath d='M14 14h4v13h-4z' fill='%23e3a32c'/%3E%3Ccircle cx='10' cy='10' r='5' fill='none' stroke='%23e3a32c' stroke-width='3'/%3E%3Ccircle cx='22' cy='10' r='5' fill='none' stroke='%23e3a32c' stroke-width='3'/%3E%3C/svg%3E">
 </head>
@@ -32,7 +33,7 @@
 <main id="menu">
   <header><h1>Cranker</h1></header>
   <nav role="tablist">
-    <button role="tab" data-tab="play" aria-selected="true">Spielen</button><button role="tab" data-tab="arms" aria-selected="false">Waffen</button><button role="tab" data-tab="gfx" aria-selected="false">Grafik</button><button role="tab" data-tab="ctl" aria-selected="false">Steuerung</button>
+    <button role="tab" data-tab="play" aria-selected="true">Spielen</button><button role="tab" data-tab="arms" aria-selected="false">Waffen</button><button role="tab" data-tab="top" aria-selected="false">Rangliste</button><button role="tab" data-tab="gfx" aria-selected="false">Grafik</button><button role="tab" data-tab="ctl" aria-selected="false">Steuerung</button>
   </nav>
   <section data-panel="play">
     <label class="field">Dein Name<input id="name" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Blechling"></label>
@@ -43,7 +44,8 @@
     <div id="localopt" class="pair"><label class="field">Bots<input type="range" id="bots" min="1" max="11"><output></output></label><label class="field">Stärke<input type="range" id="skill" min="0" max="1" step="0.05"><output></output></label></div>
     <div id="onlineopt" hidden><label class="field">Privater Raum (Code, sonst leer lassen)<input id="roomcode" maxlength="8" autocomplete="off" spellcheck="false" placeholder="z. B. BLECH7"></label></div>
   </section>
-  <section data-panel="arms" hidden><div id="guns" class="list" role="radiogroup" aria-label="Hauptwaffe"></div><p class="note">Dazu trägst du immer den Bolzer als Zweitwaffe. Ein Wechsel gilt ab dem nächsten Leben.</p></section>
+  <section data-panel="arms" hidden><div id="guns" class="list" role="radiogroup" aria-label="Hauptwaffe"></div><p class="note">Dazu trägst du immer den Bolzer als Zweitwaffe. Ein Wechsel gilt ab dem nächsten Leben. Im Gun Game bestimmt die Reihenfolge deine Waffe.</p></section>
+  <section data-panel="top" hidden><p id="topnote" class="note"></p><table id="toplist" hidden><thead><tr><th>Spieler</th><th>Abschüsse</th><th>Tode</th><th>Siege</th></tr></thead><tbody id="toprows"></tbody></table></section>
   <section data-panel="gfx" hidden><div id="presets" class="seg" role="radiogroup" aria-label="Grafikstufe"></div><div id="gfxopts" class="opts"></div></section>
   <section data-panel="ctl" hidden><div id="ctlopts" class="opts"></div><div id="keys" class="opts"></div></section>
   <p id="error" role="alert"></p>

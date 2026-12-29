@@ -29,6 +29,7 @@ export class Hud {
   dash() { $('streaks').animate([{ opacity: 0.8 }, { opacity: 0 }], 320); }
   spawned() { $('hurts').replaceChildren(); }
   killed(name: string, head: boolean) { const b = $('banner'); b.textContent = head ? `Kopftreffer: ${name}` : `${name} zerlegt`; b.style.opacity = '1'; this.bannerT = 1.5; }
+  stage(n: number, of: number, name: string) { const b = $('banner'); b.textContent = `Waffe ${n} von ${of}: ${name}`; b.style.opacity = '1'; this.bannerT = 1.6; }
   feed(by: string, who: string, w: number, head: boolean, c1: number, c2: number, mine: boolean) {
     const l = el('li', mine ? 'mine' : ''), a = el('b', '', by), z = el('b', '', who); a.style.color = hex(c1); z.style.color = hex(c2); l.append(...(by && by !== who ? [a] : []), el('span', '', by && by !== who ? `${WEAPONS[w]?.name ?? ''}${head ? ' · Kopf' : ''}` : w >= 0 ? 'selbst erwischt' : 'abgestürzt'), z);
     if (!by || by === who) l.replaceChildren(z, el('span', '', w >= 0 ? 'hat sich selbst erwischt' : 'ist abgestürzt'));
@@ -37,9 +38,9 @@ export class Hud {
 
   update(dt: number, d: HudData) {
     this.text('hp', String(d.hp)); this.css('hpbar', '--v', (d.hp / 100).toFixed(2)); this.css('hpbar', '--c', d.hp > 35 ? 'var(--cream)' : 'var(--red)');
-    this.text('ammo', String(d.ammo)); this.text('mag', '/ ' + d.mag); this.text('gun', d.weapon.name); this.text('other', d.other); this.css('reload', '--v', d.reload.toFixed(2)); this.show('reload', d.reload > 0);
+    this.text('ammo', d.weapon.melee ? '' : String(d.ammo)); this.text('mag', d.weapon.melee ? '' : '/ ' + d.mag); this.text('gun', d.weapon.name); this.text('other', d.other); this.css('reload', '--v', d.reload.toFixed(2)); this.show('reload', d.reload > 0);
     this.css('spring', '--v', d.spring.toFixed(2)); $('spring').classList.toggle('ready', d.spring >= 0.5); this.text('speed', d.speed.toFixed(0));
-    this.show('scope', d.scoped); this.show('cross', d.alive && !d.scoped && !(d.aim && d.weapon.id !== 3)); this.show('dot', d.alive && d.aim && !d.scoped); this.css('cross', '--g', Math.round(Math.min(70, 3 + d.spread * 0.8)) + 'px'); this.text('target', d.alive ? d.target : '');
+    this.show('scope', d.scoped); this.show('cross', d.alive && !d.scoped && !(d.aim && d.weapon.pellets === 1)); this.show('dot', d.alive && d.aim && !d.scoped); this.css('cross', '--g', Math.round(Math.min(70, 3 + d.spread * 0.8)) + 'px'); this.text('target', d.alive ? d.target : '');
     this.hitT -= dt; if (this.hitT <= 0) this.css('hitmark', 'opacity', '0'), this.last.delete('opacityhitmark');
     this.bannerT -= dt; if (this.bannerT < 0 && this.bannerT > -1) { $('banner').style.opacity = '0'; this.bannerT = -2; }
     for (const n of this.nums) if (n.t > 0) { n.t -= dt; n.p.y += dt * 0.9; const p = this.v.copy(n.p).project(d.cam); if (n.t <= 0 || p.z > 1) n.e.style.display = 'none'; else n.e.style.transform = `translate(${((p.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - p.y) / 2 * innerHeight).toFixed(1)}px)`, n.e.style.opacity = String(Math.min(1, n.t * 3)); }
@@ -49,7 +50,7 @@ export class Hud {
     this.text('clock', `${Math.floor(d.time / 60)}:${String(Math.floor(d.time % 60)).padStart(2, '0')}`);
     this.show('teams', d.mode.teams); this.show('solo', !d.mode.teams);
     if (d.mode.teams) { this.text('tred', String(s.teams[0])); this.text('tblue', String(s.teams[1])); this.css('teams', '--me', d.team === 0 ? '0' : '1'); }
-    else { const l = [...s.players].sort((a, b) => b.score - a.score), me = l.findIndex((p) => p.id === d.id); this.text('solo', me < 0 ? '' : `Platz ${me + 1} · ${l[me].score} von ${d.mode.goal}`); }
+    else { const l = [...s.players].sort((a, b) => b.score - a.score), me = l.findIndex((p) => p.id === d.id); this.text('solo', me < 0 ? '' : d.mode.id === 'kette' ? `Waffe ${Math.min(l[me].score + 1, d.mode.goal)} von ${d.mode.goal}, Platz ${me + 1}` : `Platz ${me + 1}, ${l[me].score} von ${d.mode.goal}`); }
     this.show('zonemark', !!d.zone && d.alive);
     if (d.zone) {
       const p = this.v.set(d.zone.x, d.zone.y + 2.4, d.zone.z).project(d.cam), back = p.z > 1; let x = back ? -p.x : p.x, y = back ? -0.9 : p.y; x = Math.max(-0.92, Math.min(0.92, back ? Math.sign(x || 1) * 0.92 : x)); y = Math.max(-0.8, Math.min(0.8, y));

@@ -15,7 +15,7 @@ export interface PlayerInfo { id: number; name: string; team: number; bot: boole
 /** Ereignisse eines Server-Ticks */
 export type GameEvent =
   | { e: 'shot'; id: number; w: number; p: number[] }
-  | { e: 'boom'; x: number; y: number; z: number; by: number }
+  | { e: 'boom'; r: number; x: number; y: number; z: number; by: number }
   | { e: 'kill'; by: number; id: number; w: number; head: boolean; x: number; y: number; z: number }
   | { e: 'hit'; id: number; dmg: number; head: boolean; x: number; y: number; z: number }
   | { e: 'hurt'; from: number; dmg: number; x: number; z: number }
@@ -33,7 +33,7 @@ export interface RemoteState {
   grounded: boolean; crouched: boolean; sliding: boolean; alive: boolean; aim: boolean; shield: boolean;
   weapon: number; hp: number;
 }
-export interface ProjState { id: number; x: number; y: number; z: number }
+export interface ProjState { id: number; w: number; x: number; y: number; z: number }
 export interface Snapshot {
   tick: number; ack: number; hp: number; respawn: number;
   move: MoveState; gun: GunState;
@@ -77,7 +77,7 @@ const REM = 1 + 6 + 2 + 1 + 1 + 1 + 1;
 const P = 256;
 
 export function encodeSnap(s: Snapshot): ArrayBuffer {
-  const buf = new ArrayBuffer(1 + OWN + 1 + s.players.length * REM + 1 + s.projectiles.length * 7), v = new DataView(buf);
+  const buf = new ArrayBuffer(1 + OWN + 1 + s.players.length * REM + 1 + s.projectiles.length * 8), v = new DataView(buf);
   let o = 0;
   const u8 = (n: number) => { v.setUint8(o, n); o += 1; }, u16 = (n: number) => { v.setUint16(o, n); o += 2; };
   const u32 = (n: number) => { v.setUint32(o, n); o += 4; }, f = (n: number) => { v.setFloat32(o, n); o += 4; }, i16 = (n: number) => { v.setInt16(o, Math.max(-32768, Math.min(32767, Math.round(n)))); o += 2; };
@@ -85,14 +85,14 @@ export function encodeSnap(s: Snapshot): ArrayBuffer {
   const m = s.move, g = s.gun;
   for (const k of MOVE_F) f(m[k]);
   u8((m.grounded ? 1 : 0) | (m.crouched ? 2 : 0) | (m.sliding ? 4 : 0) | (g.prevFire ? 8 : 0)); u8(m.wallX + 1); u8(m.wallZ + 1); u8(m.wallJumps);
-  u16(m.prev); u8(g.slot); u8(g.weapons[0]); u8(g.weapons[1]); u8(g.ammo[0]); u8(g.ammo[1]); u8(0); f(g.cooldown); f(g.reload);
+  u16(m.prev); u8(g.slot); u8(g.weapons[0]); u8(g.weapons[1] & 255); u8(g.ammo[0]); u8(g.ammo[1]); u8(g.burst); f(g.cooldown); f(g.reload);
   u8(s.players.length);
   for (const p of s.players) {
     u8(p.id); i16(p.x * P); i16(p.y * P); i16(p.z * P); i16(p.yaw / Math.PI * 32767); v.setInt8(o, Math.round(p.pitch * 80)); o++;
     u8((p.grounded ? 1 : 0) | (p.crouched ? 2 : 0) | (p.sliding ? 4 : 0) | (p.alive ? 8 : 0) | (p.aim ? 16 : 0) | (p.shield ? 32 : 0)); u8(p.weapon); u8(Math.ceil(Math.max(0, p.hp)));
   }
   u8(s.projectiles.length);
-  for (const p of s.projectiles) { u8(p.id & 255); i16(p.x * P); i16(p.y * P); i16(p.z * P); }
+  for (const p of s.projectiles) { u8(p.id & 255); u8(p.w); i16(p.x * P); i16(p.y * P); i16(p.z * P); }
   return buf;
 }
 
@@ -105,14 +105,14 @@ export function decodeSnap(buf: ArrayBuffer): Snapshot {
   for (const k of MOVE_F) mv[k] = f();
   const fl = u8();
   const move: MoveState = { ...mv, grounded: !!(fl & 1), crouched: !!(fl & 2), sliding: !!(fl & 4), wallX: u8() - 1, wallZ: u8() - 1, wallJumps: u8(), prev: u16(), fx: 0 };
-  const slot = u8(), w0 = u8(), w1 = u8(), a0 = u8(), a1 = u8(); u8();
-  const gun: GunState = { slot, weapons: [w0, w1], ammo: [a0, a1], cooldown: f(), reload: f(), prevFire: !!(fl & 8) };
+  const slot = u8(), w0 = u8(), w1 = u8(), a0 = u8(), a1 = u8(), burst = u8();
+  const gun: GunState = { slot, weapons: [w0, w1 === 255 ? -1 : w1], ammo: [a0, a1], cooldown: f(), reload: f(), prevFire: !!(fl & 8), burst };
   const players: RemoteState[] = [];
   for (let n = u8(); n > 0; n--) {
     const id = u8(), x = i16() / P, y = i16() / P, z = i16() / P, yaw = i16() / 32767 * Math.PI, pitch = v.getInt8(o++) / 80, b = u8();
     players.push({ id, x, y, z, yaw, pitch, grounded: !!(b & 1), crouched: !!(b & 2), sliding: !!(b & 4), alive: !!(b & 8), aim: !!(b & 16), shield: !!(b & 32), weapon: u8(), hp: u8() });
   }
   const projectiles: ProjState[] = [];
-  for (let n = u8(); n > 0; n--) projectiles.push({ id: u8(), x: i16() / P, y: i16() / P, z: i16() / P });
+  for (let n = u8(); n > 0; n--) projectiles.push({ id: u8(), w: u8(), x: i16() / P, y: i16() / P, z: i16() / P });
   return { tick, ack, hp, respawn, move, gun, players, projectiles };
 }

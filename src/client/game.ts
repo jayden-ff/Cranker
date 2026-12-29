@@ -6,7 +6,7 @@ import { MODES, type ModeId } from '../shared/modes';
 import { Fx, newMove, stepMove, type MoveState } from '../shared/movement';
 import { encodeCmds, type GameEvent, type PlayerInfo, type RemoteState, type ServerMsg, type Snapshot } from '../shared/protocol';
 import { shotDirs } from '../shared/room';
-import { newGun, stepGun, WEAPONS, type GunState } from '../shared/weapons';
+import { LADDER, newGun, recoilPush, stepGun, WEAPONS, type GunState } from '../shared/weapons';
 import type { Sound } from './audio';
 import type { Hud } from './hud';
 import type { Input } from './input';
@@ -59,9 +59,9 @@ export class Game {
       const p = this.views.find((v) => v.id === e.id); if (!p) return;
       const [n, pan] = this.hear(p.x, p.z); this.sound.shot(e.w, n, pan);
       const s = Math.sin(p.yaw), c = Math.cos(p.yaw), mx = p.x - s * 0.9 + c * 0.2, my = p.y + 1.15, mz = p.z - c * 0.9 - s * 0.2;
-      for (let i = 0; i < e.p.length; i += 3) { this.view.fx.tracer(mx, my, mz, e.p[i], e.p[i + 1], e.p[i + 2], e.w === 2 ? 0.05 : 0.022); if (i < 9) this.view.fx.burst(e.p[i], e.p[i + 1], e.p[i + 2], 2, 0xcbb894, 1.6, 0.05, 0.3); }
+      if (!WEAPONS[e.w].melee) for (let i = 0; i < e.p.length; i += 3) { this.view.fx.tracer(mx, my, mz, e.p[i], e.p[i + 1], e.p[i + 2], e.w === 2 || e.w === 16 ? 0.055 : 0.022); if (i < 9) this.view.fx.burst(e.p[i], e.p[i + 1], e.p[i + 2], 2, 0xcbb894, 1.6, 0.05, 0.3); }
     } else if (e.e === 'boom') {
-      this.view.fx.boom(e.x, e.y, e.z); const [n, pan] = this.hear(e.x, e.z); this.sound.boom(n, pan);
+      this.view.fx.boom(e.x, e.y, e.z, e.r); const [n, pan] = this.hear(e.x, e.z); if (e.r === 0) { this.sound.clink(n, pan); return; } this.sound.boom(n, pan);
       const d = Math.hypot(e.x - this.move.x, e.y - this.move.y, e.z - this.move.z); if (this.s.shake) this.shake = Math.max(this.shake, clamp(1 - d / 14, 0, 1) * 0.7);
     } else if (e.e === 'hit') {
       this.sound.hit(e.head); this.hud.hit(e.head, e.dmg, e.x, e.y, e.z); this.view.fx.burst(e.x, e.y, e.z, 5, col(e.id), 2.6, 0.07, 0.5); this.view.fx.burst(e.x, e.y, e.z, 3, 0xffd890, 3.4, 0.035, 0.3);
@@ -79,11 +79,12 @@ export class Game {
     // Serveruhr schätzen: der schnellste Weg zählt, Verzögerungen werden langsam ausgeglichen
     const t = q.tick - performance.now() / 1000 * SERVER_HZ; if (!this.hasClock) { this.clock = t; this.hasClock = true; } else this.clock += (t - this.clock) * (t > this.clock ? 0.15 : 0.02);
     const was = this.alive; this.alive = q.hp > 0; this.hp = q.hp; this.respawn = q.respawn;
-    const px = this.move.x, py = this.move.y, pz = this.move.z;
+    const gunBefore = this.gun.weapons[0], px = this.move.x, py = this.move.y, pz = this.move.z;
     this.pending = this.pending.filter((c) => c.seq > q.ack);
     this.move = q.move; this.gun = q.gun;
     if (!this.alive) { this.pending = []; return; }
-    for (const c of this.pending) { stepMove(this.move, c, this.world, WEAPONS[this.gun.weapons[this.gun.slot]].speed); stepGun(this.gun, (c.buttons & Btn.FIRE) !== 0, (c.buttons & Btn.RELOAD) !== 0, c.slot, DT); }
+    if (this.mode === 'kette' && was && this.gun.weapons[0] !== gunBefore) { const up = LADDER.indexOf(this.gun.weapons[0]); this.hud.stage(up + 1, LADDER.length, WEAPONS[this.gun.weapons[0]].name); this.sound.stage(); }
+    for (const c of this.pending) { stepMove(this.move, c, this.world, WEAPONS[this.gun.weapons[this.gun.slot]].speed); if (stepGun(this.gun, (c.buttons & Btn.FIRE) !== 0, (c.buttons & Btn.RELOAD) !== 0, c.slot, DT)) recoilPush(this.move, c.yaw, c.pitch, WEAPONS[this.gun.weapons[this.gun.slot]]); }
     this.move.fx = 0;
     const dx = px - this.move.x, dy = py - this.move.y, dz = pz - this.move.z, d = Math.hypot(dx, dy, dz);
     if (!was || d > 5) { this.prev = { x: this.move.x, y: this.move.y, z: this.move.z }; this.err = { x: 0, y: 0, z: 0 }; }
@@ -107,18 +108,18 @@ export class Game {
     if (m.fx & Fx.LAND) { this.sound.land(); this.stepY -= 0.12; this.view.fx.burst(m.x, m.y + 0.05, m.z, 5, 0xcbb894, 1.4, 0.08, 0.4); } if (m.fx & Fx.SLIDE) this.sound.slide(); if (m.fx & Fx.DASH) { this.sound.dash(); this.hud.dash(); }
     if (m.sliding && Math.random() < 0.4) this.view.fx.burst(m.x, m.y + 0.06, m.z, 1, 0xcbb894, 1.3, 0.09, 0.45);
     if (m.grounded && !m.sliding) { const b = Math.floor(this.walk); this.walk += Math.hypot(m.vx, m.vz) * DT / 2.4; if (Math.floor(this.walk) !== b) this.sound.step(b); }
-    if (stepGun(g, (buttons & Btn.FIRE) !== 0, (buttons & Btn.RELOAD) !== 0, c.slot, DT)) this.shoot(c);
+    if (stepGun(g, (buttons & Btn.FIRE) !== 0, (buttons & Btn.RELOAD) !== 0, c.slot, DT)) { this.shoot(c); recoilPush(m, c.yaw, c.pitch, WEAPONS[g.weapons[g.slot]]); }
     if (rel === 0 && g.reload > 0) this.sound.reload(false); if (rel > 0 && g.reload === 0) this.sound.reload(true);
   }
 
   private shoot(c: Cmd) {
     const m = this.move, w = WEAPONS[this.gun.weapons[this.gun.slot]], ey = m.y + (m.crouched ? EYE_CROUCH : EYE), aim = (c.buttons & Btn.AIM) !== 0;
-    this.sound.shot(w.id); this.view.gun.shot(w.kick); this.recoil += w.kick * (aim ? 0.7 : 1); if (this.s.shake) this.shake = Math.max(this.shake, w.kick * 2);
+    this.sound.shot(w.id); this.view.gun.shot(w.kick, w.melee); this.recoil += w.kick * (aim ? 0.7 : 1); if (this.s.shake) this.shake = Math.max(this.shake, w.kick * 2);
     if (w.proj) return;
     const [rx, , rz] = dirFrom(c.yaw - Math.PI / 2, 0), [fx, fy, fz] = dirFrom(c.yaw, c.pitch), k = aim ? 0 : 0.2;
     shotDirs(c, w, m, this.id).forEach(([dx, dy, dz], i) => {
-      const h = this.world.ray(m.x, ey, m.z, dx, dy, dz, 200), t = h.t, x = m.x + dx * t, y = ey + dy * t, z = m.z + dz * t;
-      this.view.fx.tracer(m.x + rx * k + fx * 0.7, ey - 0.14 + fy * 0.7, m.z + rz * k + fz * 0.7, x, y, z, w.id === 2 ? 0.045 : 0.018);
+      const h = this.world.ray(m.x, ey, m.z, dx, dy, dz, w.range ?? 200), t = h.t, x = m.x + dx * t, y = ey + dy * t, z = m.z + dz * t;
+      if (!w.melee) this.view.fx.tracer(m.x + rx * k + fx * 0.7, ey - 0.14 + fy * 0.7, m.z + rz * k + fz * 0.7, x, y, z, w.id === 2 || w.pierce ? 0.05 : 0.018);
       if (h.solid && i < 5) this.view.fx.burst(x + h.nx * 0.04, y + h.ny * 0.04, z + h.nz * 0.04, 4, h.solid.color, 1.8, 0.055, 0.45, h.nx, h.ny + 0.3, h.nz);
     });
   }
@@ -128,7 +129,7 @@ export class Game {
     const t = this.viewTick; let i = s.length - 1; while (i > 0 && s[i].tick > t) i--;
     const a = s[i], b = s[Math.min(i + 1, s.length - 1)], k = a === b ? 0 : clamp((t - a.tick) / (b.tick - a.tick), 0, 1), old = new Map(a.players.map((p) => [p.id, p]));
     const list = b.players.map((p) => { const o = old.get(p.id); if (!o || !o.alive || Math.hypot(p.x - o.x, p.z - o.z) > 4) return p; return { ...p, x: lerp(o.x, p.x, k), y: lerp(o.y, p.y, k), z: lerp(o.z, p.z, k), yaw: o.yaw + wrapAngle(p.yaw - o.yaw) * k, pitch: lerp(o.pitch, p.pitch, k) }; });
-    const op = new Map(a.projectiles.map((p) => [p.id, p])); return { list, proj: b.projectiles.map((p) => { const o = op.get(p.id); return o ? { id: p.id, x: lerp(o.x, p.x, k), y: lerp(o.y, p.y, k), z: lerp(o.z, p.z, k) } : p; }) };
+    const op = new Map(a.projectiles.map((p) => [p.id, p])); return { list, proj: b.projectiles.map((p) => { const o = op.get(p.id); return o ? { id: p.id, w: p.w, x: lerp(o.x, p.x, k), y: lerp(o.y, p.y, k), z: lerp(o.z, p.z, k) } : p; }) };
   }
 
   frame(dt: number) {
@@ -156,13 +157,18 @@ export class Game {
     v.gun.update(dt, { weapon: w.id, aim, speed, grounded: m.grounded, sliding: m.sliding, reload: this.gun.reload > 0 ? this.gun.reload / w.reload : 0, dx: this.input.dx, dy: this.input.dy, vy: m.vy, visible: this.alive, scoped }); this.input.dx = this.input.dy = 0;
     const st = this.state;
     this.hud.update(dt, {
-      hp: this.hp, alive: this.alive, respawn: this.respawn, killer: this.killer && this.killer !== this.id ? this.info.get(this.killer)?.name ?? '' : '', ammo: this.gun.ammo[this.gun.slot], mag: w.mag, weapon: w, other: WEAPONS[this.gun.weapons[1 - this.gun.slot]].name, reload: this.gun.reload > 0 ? 1 - this.gun.reload / w.reload : 0,
+      hp: this.hp, alive: this.alive, respawn: this.respawn, killer: this.killer && this.killer !== this.id ? this.info.get(this.killer)?.name ?? '' : '', ammo: this.gun.ammo[this.gun.slot], mag: w.mag, weapon: w, other: this.nextName(), reload: this.gun.reload > 0 ? 1 - this.gun.reload / w.reload : 0,
       spring: m.spring, speed, scoped, aim, spread: (w.spread + w.moveSpread * Math.min(1.6, speed / 8.6)) / (cam.fov * Math.PI / 180) * innerHeight, mode: MODES[this.mode], state: st, time: st ? Math.max(0, st.time - (st.over ? 0 : (performance.now() - this.stateAt) / 1000)) : 0, next: st?.over ? Math.max(0, st.next - (performance.now() - this.stateAt) / 1000) : 0,
       id: this.id, team, board: this.input.board || !!st?.over, cam, zone: st && st.zone >= 0 ? this.map.zones[st.zone] : null, ping: this.conn.ping, room: this.room, target: this.lookedAt(list),
     });
     v.render(dt);
   }
 
+  /** Im Gun Game die nächste Waffe, sonst die andere in der Tasche. */
+  private nextName(): string {
+    if (this.mode !== 'kette') return WEAPONS[this.gun.weapons[1 - this.gun.slot]]?.name ?? '';
+    const i = LADDER.indexOf(this.gun.weapons[0]); return i + 1 < LADDER.length ? `danach ${WEAPONS[LADDER[i + 1]].name}` : 'letzte Waffe';
+  }
   private look = 0; private lookName = '';
   private lookedAt(list: RemoteState[]): string {
     if (++this.look % 6) return this.lookName; this.lookName = ''; const m = this.move, [dx, dy, dz] = dirFrom(this.input.yaw, this.input.pitch), ey = m.y + this.eye;

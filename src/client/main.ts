@@ -11,7 +11,7 @@ import { Sound } from './audio';
 import { Game } from './game';
 import { el, Hud } from './hud';
 import { Input } from './input';
-import { localConn, onlineAvailable, onlineConn } from './net';
+import { leaderboard, localConn, onlineAvailable, onlineConn } from './net';
 import { View } from './render/view';
 import { ACTIONS, loadSettings, PRESETS, PRESET_NAMES, saveSettings, type Action, type Gfx, type Preset } from './settings';
 
@@ -42,7 +42,17 @@ function radios(box: HTMLElement, items: [string, string, string?][], get: () =>
 document.querySelectorAll<HTMLElement>('[data-tab]').forEach((t) => (t.onclick = () => {
   document.querySelectorAll('[data-tab]').forEach((o) => o.setAttribute('aria-selected', String(o === t)));
   document.querySelectorAll<HTMLElement>('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== t.dataset.tab));
+  if (t.dataset.tab === 'top') void ranking();
 }));
+
+async function ranking() {
+  const note = $('topnote'); note.textContent = 'Rangliste wird geladen'; $('toplist').hidden = true;
+  const list = await leaderboard();
+  if (!list) { note.textContent = 'Die Rangliste gibt es, sobald das Spiel auf Cloudflare läuft.'; return; }
+  note.textContent = list.length ? 'Gezählt werden Runden in öffentlichen Räumen.' : 'Noch leer. Spiel eine öffentliche Runde online zu Ende, dann stehst du hier als Erster.';
+  $('toplist').hidden = !list.length;
+  $('toprows').replaceChildren(...list.map((p) => { const r = el('tr'); r.append(el('td', '', p.name), el('td', '', String(p.kills)), el('td', '', String(p.deaths)), el('td', '', String(p.wins))); return r; }));
+}
 
 const name = $<HTMLInputElement>('name'); name.value = S.name; name.oninput = () => { S.name = name.value.trim(); save(); };
 const paintWhere = radios($('where'), [], () => (pick.online ? 'online' : 'local'), (v) => { pick.online = v === 'online'; where(); });

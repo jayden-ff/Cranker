@@ -110,7 +110,8 @@ export class RoomObject implements DurableObject {
   }
 
   private async save(list: MatchResult[]) {
-    if (!this.env.DB) return;
+    // Private Räume zählen nicht, sonst wäre die Rangliste leicht zu füllen
+    if (!this.env.DB || !this.room?.opt.id.startsWith('OFFEN')) return;
     const q = this.env.DB.prepare(`INSERT INTO players (id, name, kills, deaths, wins, updated) VALUES (?1, ?2, ?3, ?4, ?5, unixepoch())
       ON CONFLICT(id) DO UPDATE SET name = ?2, kills = kills + ?3, deaths = deaths + ?4, wins = wins + ?5, updated = unixepoch()`);
     try {

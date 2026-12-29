@@ -18,6 +18,7 @@ export class Bot {
   private strafe = 1; private strafeT = 0;
   private stuck = 0; private lx = 0; private lz = 0; private lt = 0;
   private burst = 0;
+  private chase = 0;
   private seq = 0;
 
   /** skill 0..1 */
@@ -33,6 +34,14 @@ export class Bot {
     const w = WEAPONS[me.gun.weapons[me.gun.slot]];
     const eye = m.y + (m.crouched ? EYE_CROUCH : EYE);
 
+    // Kurze Reichweite: zum Gegner hinlaufen statt auf Abstand zu bleiben
+    const reach = w.range ?? (w.far < 30 ? w.far * 0.6 : 0);
+    this.chase -= DT;
+    if (t && reach && this.chase <= 0 && Math.hypot(t.move.x - m.x, t.move.z - m.z) > reach * 0.6) {
+      this.chase = 0.6;
+      const p = nav.path(nav.nearest(m.x, m.y, m.z), nav.nearest(t.move.x, t.move.y, t.move.z));
+      if (p) { this.path = p; this.i = Math.min(1, p.length); }
+    }
     if (this.i >= this.path.length) this.route(me, room, nav);
     let tx = m.x, tz = m.z, ty = m.y, jump = false;
     if (this.i < this.path.length) {
@@ -59,9 +68,11 @@ export class Bot {
       const dx = t.move.x - m.x, dz = t.move.z - m.z;
       dist = Math.hypot(dx, dz);
       const lead = w.proj ? dist / w.proj.speed : 0;
-      const aimY = t.move.y + (w.proj ? 0.3 : t.move.crouched ? 0.6 : 1.15);
+      const aimY = t.move.y + (w.proj?.radius ? 0.3 : t.move.crouched ? 0.6 : 1.15);
       wantYaw = Math.atan2(-(dx + t.move.vx * lead), -(dz + t.move.vz * lead)) + this.errY;
       wantPitch = Math.atan2(aimY - eye, dist) + this.errP;
+      // Bogen ausgleichen
+      if (w.proj) wantPitch += Math.asin(Math.min(1, w.proj.grav * dist / w.proj.speed ** 2)) / 2;
     } else {
       this.seenFor = 0;
       wantYaw = Math.atan2(-(tx - m.x), -(tz - m.z));
@@ -73,7 +84,7 @@ export class Bot {
     // Laufen: Weltrichtung in Tasten übersetzen
     let gx = tx - m.x, gz = tz - m.z;
     const gl = Math.hypot(gx, gz) || 1; gx /= gl; gz /= gl;
-    if (t && dist < 30) {
+    if (t && dist < 30 && !(reach && dist > reach * 0.6)) {
       this.strafeT -= DT;
       if (this.strafeT <= 0) { this.strafeT = 0.35 + this.rnd() * 0.8; this.strafe = this.rnd() < 0.5 ? -1 : 1; }
       const dx = (t.move.x - m.x) / (dist || 1), dz = (t.move.z - m.z) / (dist || 1);
@@ -101,9 +112,9 @@ export class Bot {
       if (w.zoom < 0.5 || dist > 24) b |= Btn.AIM;
       this.burst -= DT;
       if (this.burst < -0.35 + this.skill * 0.25) this.burst = 0.3 + this.rnd() * 0.5;
-      if (off < 0.09 && this.burst > 0 && (w.auto || !(me.move.prev & Btn.FIRE)) && dist < w.far) b |= Btn.FIRE;
+      if (off < (w.melee ? 0.4 : 0.09) && (this.burst > 0 || w.melee) && (w.auto || !(me.move.prev & Btn.FIRE)) && dist < (w.range ?? w.far)) b |= Btn.FIRE;
     }
-    if (!t && me.gun.ammo[me.gun.slot] < w.mag * 0.5) b |= Btn.RELOAD;
+    if (!t && !w.melee && me.gun.ammo[me.gun.slot] < w.mag * 0.5) b |= Btn.RELOAD;
 
     // Festgefahren?
     this.lt += DT;

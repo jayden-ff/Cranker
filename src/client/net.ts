@@ -53,3 +53,10 @@ export async function onlineConn(name: string, token: string, primary: number, m
   ws.send(JSON.stringify({ t: 'join', name, primary, token }));
   return c;
 }
+
+export interface Rank { name: string; kills: number; deaths: number; wins: number }
+/** null = kein Server erreichbar */
+export async function leaderboard(): Promise<Rank[] | null> {
+  if (!location.protocol.startsWith('http')) return null;
+  try { const r = await fetch('/api/leaderboard', { signal: AbortSignal.timeout(6000) }); return r.ok ? ((await r.json()) as Rank[]) : null; } catch { return null; }
+}
