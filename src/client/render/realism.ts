@@ -115,6 +115,8 @@ export function wearParts(m: THREE.MeshStandardMaterial, noise: THREE.Texture, w
         if(vP.y>.65&&vP.y<.75){ float gr=texture2D(tN,vec2(op.z*.35,op.y*3.1+op.x*2.3)).g*.65+texture2D(tN,vec2(op.z*.9,op.y*9.+op.x*7.)).b*.35; diffuseColor.rgb*=mix(.32,1.15,smoothstep(.25,.75,gr)); chip=0.; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(vP.y*(.75+.5*n2.g)+scr*.12*vP.x+chip*.2,.04,1.);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=max(vP.x,chip*.8);')
-      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n ${coat ? 'material.clearcoat*=(1.-vP.x)*(1.-chip)*step(vP.y,.6);' : ''}`);
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n ${coat ? 'material.clearcoat*=(1.-vP.x)*(1.-chip)*step(vP.y,.6);' : ''}`)
+      // Marke für das Gedächtnisbild: hier ist eine Figur, sie hat ihre eigene Bewegung
+      .replace('#include <dithering_fragment>', world ? '#include <dithering_fragment>' : 'gl_FragColor.a=.5;');
   };
 }

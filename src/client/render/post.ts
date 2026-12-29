@@ -12,7 +12,7 @@ export class Post {
   private quad = new FullScreenQuad(); private ao: THREE.ShaderMaterial; private mix: THREE.ShaderMaterial; private out: THREE.ShaderMaterial; private bloom: UnrealBloomPass | null;
   private sun = new THREE.Vector3(); private useHalf: boolean;
   /** Gedächtnisbild statt Mehrfach-Abtastung; `part` ist der Anteil der Auflösung, der pro Bild wirklich gezeichnet wird */
-  temporal: Temporal | null; part = 1; private w = 1; private h = 1;
+  temporal: Temporal | null; part = 1; odd = true; private fresh = 3; private w = 1; private h = 1;
 
   constructor(private r: THREE.WebGLRenderer, g: Gfx, sunDir: [number, number, number], sunColor: number, haze: number, private light: THREE.DirectionalLight, base: number) {
     // Mit echten Schatten wird die Luft abgetastet, sonst reicht der alte Trick im Bildraum
@@ -54,18 +54,25 @@ export class Post {
           gl_FragColor=vec4(occ,sh,hz,1.); }`,
     });
     this.mix = new THREE.ShaderMaterial({
-      depthTest: false, depthWrite: false, defines: { HALF: this.useHalf ? 1 : 0 }, uniforms: { tC: { value: null }, tH: { value: null }, px: { value: new THREE.Vector2() }, RH: { value: new THREE.Vector2(1, 1) }, sunC: { value: new THREE.Color(sunColor) }, hazeC: { value: new THREE.Color(haze) } }, vertexShader: vs,
+      depthTest: false, depthWrite: false, defines: { HALF: this.useHalf ? 1 : 0, FEW: tm ? 1 : 0 }, uniforms: { tC: { value: null }, tH: { value: null }, px: { value: new THREE.Vector2() }, RH: { value: new THREE.Vector2(1, 1) }, sunC: { value: new THREE.Color(sunColor) }, hazeC: { value: new THREE.Color(haze) } }, vertexShader: vs,
       fragmentShader: `varying vec2 vUv; uniform sampler2D tC,tH; uniform vec2 px,RH; uniform vec3 sunC,hazeC;
-        void main(){ vec3 c=texelFetch(tC,ivec2(gl_FragCoord.xy),0).rgb;
+        void main(){ vec4 t=texelFetch(tC,ivec2(gl_FragCoord.xy),0); vec3 c=t.rgb;
           #if HALF
-          vec3 a=vec3(0.); for(int y=-1;y<=2;y++) for(int x=-1;x<=2;x++) a+=textureLod(tH,min(vUv*RH+(vec2(x,y)-.5)*px,RH-px*.5),0.).rgb; a/=16.; c*=mix(vec3(.1,.09,.11),vec3(1.),a.x); c=mix(c,hazeC,a.z*.62)+sunC*a.y*.55;
+          vec3 a=vec3(0.);
+          #if FEW
+          for(int y=0;y<2;y++) for(int x=0;x<2;x++) a+=textureLod(tH,min(vUv*RH+(vec2(x,y)*2.-1.)*px,RH-px*.5),0.).rgb*4.;
+          #else
+          for(int y=-1;y<=2;y++) for(int x=-1;x<=2;x++) a+=textureLod(tH,min(vUv*RH+(vec2(x,y)-.5)*px,RH-px*.5),0.).rgb;
           #endif
-          gl_FragColor=vec4(min(c,vec3(40.)),1.); }`,
+          a/=16.; c*=mix(vec3(.1,.09,.11),vec3(1.),a.x); c=mix(c,hazeC,a.z*.62)+sunC*a.y*.55;
+          #endif
+          gl_FragColor=vec4(min(c,vec3(40.)),t.a); }`,
     });
     this.out = new THREE.ShaderMaterial({
-      depthTest: false, depthWrite: false, defines: { FILM: g.film ? 1 : 0, GLOW: tm && g.bloom ? 1 : 0, SHARP: tm ? '.75' : '.35' }, uniforms: { tC: { value: null }, tG: { value: null }, px: { value: new THREE.Vector2() }, time: { value: 0 } }, vertexShader: vs,
+      depthTest: false, depthWrite: false, defines: { FILM: g.film ? 1 : 0, GLOW: tm && g.bloom ? 1 : 0, // Frisch aufgedeckte Stellen haben noch kein Gedächtnis (Alpha), die werden nicht nachgeschärft
+        SHARP: tm ? 'mix(.2,.75,clamp((t.a-1.)*.25,0.,1.))' : '.35' }, uniforms: { tC: { value: null }, tG: { value: null }, px: { value: new THREE.Vector2() }, time: { value: 0 } }, vertexShader: vs,
       fragmentShader: `varying vec2 vUv; uniform sampler2D tC,tG; uniform vec2 px; uniform float time;
-        void main(){ vec2 q=vUv-.5; float r2=dot(q,q); vec3 c=texture2D(tC,vUv).rgb;
+        void main(){ vec2 q=vUv-.5; float r2=dot(q,q); vec4 t=texture2D(tC,vUv); vec3 c=t.rgb;
         #if FILM
         // Farbsaum nur ganz am Rand, die Bildmitte bleibt zum Zielen scharf
         vec2 o=q*smoothstep(.12,.5,r2)*.0035; c.r=texture2D(tC,vUv+o).r; c.b=texture2D(tC,vUv-o).b;
@@ -88,6 +95,7 @@ export class Post {
     this.bloom = g.bloom ? new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.6, 1.25) : null;
   }
   size(w: number, h: number) {
+    this.fresh = 3;
     this.w = w; this.h = h; this.scene.setSize(w, h); this.comp.setSize(w, h); this.half.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); this.bloom?.setSize(w, h); this.temporal?.size(w, h); this.out.uniforms.px.value.set(1 / w, 1 / h);
   }
   render(s: THREE.Scene, cam: THREE.PerspectiveCamera) {
@@ -107,7 +115,10 @@ export class Post {
     if (tm) { img = tm.resolve(this.comp.texture, this.scene.depthTexture!, (q, t) => this.pass(q, t)); tm.end(cam); }
     if (this.bloom) {
       // Das Leuchten darf nicht ins Gedächtnis geraten, sonst schaukelt es sich auf
-      this.bloom.blendMaterial.colorWrite = !tm; this.bloom.render(r, img, img, 0, false); o.tG.value = this.bloom.renderTargetsHorizontal[0].texture;
+      this.bloom.blendMaterial.colorWrite = !tm;
+      // Weiches Leuchten ändert sich langsam: jedes zweite Bild genügt, im Wechsel mit dem Pfützenspiegel
+      if (!tm || this.fresh > 0 || this.odd) { this.fresh--; this.bloom.render(r, img, img, 0, false); }
+      o.tG.value = this.bloom.renderTargetsHorizontal[0].texture;
     }
     o.tC.value = img.texture; o.time.value = (o.time.value + 0.37) % 7; this.pass(this.out, null);
   }

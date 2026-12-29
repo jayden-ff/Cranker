@@ -4,8 +4,8 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 /**
  * Gedächtnisbild: jedes Bild wird mit weniger Punkten und leicht verschobenem Raster gezeichnet und in ein volles Bild
  * einsortiert, das sich die letzten Bilder merkt. Steht etwas still, sammelt sich mehr Schärfe an als bei echter 1,5-facher Auflösung.
- * Für Bewegung wird jeder Punkt an seinen alten Platz zurückgerechnet: die Karte über die Tiefe, Figuren über einen
- * Kapsel-Test mit ihrem eigenen Versatz, die Waffe klebt am Bildschirm. Was nicht mehr passt, wird an die Nachbarn angeglichen.
+ * Für Bewegung wird jeder Punkt an seinen alten Platz zurückgerechnet: die Karte über die Tiefe, Figuren (sie tragen
+ * eine Marke im Alphakanal) mit ihrem eigenen Versatz, die Waffe klebt am Bildschirm. Was nicht mehr passt, wird an die Nachbarn angeglichen.
  */
 export const MAX_BODIES = 12;
 /** Wo steht wer, und wie weit ist er seit dem letzten Bild gewandert? */
@@ -36,14 +36,14 @@ export class Temporal {
           vec4 r=texture2D(tP,m)*w12.x*w12.y; float s=w12.x*w12.y; vec4 k=vec4(w12.x*w0.y,w0.x*w12.y,w3.x*w12.y,w12.x*w3.y);
           r+=texture2D(tP,vec2(m.x,a.y))*k.x+texture2D(tP,vec2(a.x,m.y))*k.y+texture2D(tP,vec2(z.x,m.y))*k.z+texture2D(tP,vec2(m.x,z.y))*k.w; s+=k.x+k.y+k.z+k.w; return max(vec4(0.),r/s); }
         void main(){ vec2 p=vUv*isz+jit; ivec2 hi=ivec2(isz)-1, c=ivec2(floor(p)); vec2 up=osz/isz;
-          vec3 m1=vec3(0.),m2=vec3(0.),sum=vec3(0.); float ws=0.,best=0.,dmin=2.; vec2 dq=vec2(.5);
-          for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ ivec2 q=clamp(c+ivec2(x,y),ivec2(0),hi); vec3 s=enc(texelFetch(tC,q,0).rgb); vec2 d=vec2(c+ivec2(x,y))+.5-p; float r=dot(d,d),w=exp(-3.2*r);
+          vec3 m1=vec3(0.),m2=vec3(0.),sum=vec3(0.); float ws=0.,best=0.,dmin=2.,mark=1.; vec2 dq=vec2(.5);
+          for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ ivec2 q=clamp(c+ivec2(x,y),ivec2(0),hi); vec4 t=texelFetch(tC,q,0); vec3 s=enc(t.rgb); vec2 d=vec2(c+ivec2(x,y))+.5-p; float r=dot(d,d),w=exp(-3.2*r);
             m1+=s; m2+=s*s; sum+=s*w; ws+=w; best=max(best,exp(-1.1*dot(d*up,d*up)));
-            if(x==0||y==0){ float z=texelFetch(tD,q,0).x; if(z<dmin){ dmin=z; dq=vec2(q)+.5; } } }
+            if(x==0||y==0){ float z=texelFetch(tD,q,0).x; if(z<dmin){ dmin=z; dq=vec2(q)+.5; mark=t.a; } } }
           vec3 col=sum/ws; m1/=9.; m2=sqrt(max(vec3(0.),m2/9.-m1*m1));
           vec4 wp=inv*vec4(vec3(dq/isz,dmin)*2.-1.,1.); vec3 P=wp.xyz/wp.w,O=P; float cap=12.;
           vec4 a=now*vec4(P,1.); vec2 vel=vec2(0.);
-          if(a.w>.9){ for(int i=0;i<${MAX_BODIES};i++){ if(i>=nb) break; vec3 e=P-bp[i]; if(dot(e.xz,e.xz)<1.1&&e.y>.02&&e.y<2.1){ O=P-bd[i]; cap=5.; break; } }
+          if(a.w>.9){ if(mark<.7){ float near=6.; for(int i=0;i<${MAX_BODIES};i++){ if(i>=nb) break; vec3 e=P-bp[i]; e.y-=.9; float q=dot(e,e); if(q<near){ near=q; O=P-bd[i]; } } cap=5.; }
             vec4 b=old*vec4(O,1.); vel=(a.xy/a.w-b.xy/b.w)*.5; } else cap=5.;
           vec2 u=vUv-vel; float mv=length(vel*osz); cap=mix(cap,min(cap,6.),smoothstep(.5,12.,mv));
           vec4 h=hist(u); float W=h.a; if(fresh>.5||u.x<0.||u.y<0.||u.x>1.||u.y>1.) W=0.;

@@ -165,12 +165,15 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
     if (noise) wearMap(mat, m, noise, g.material === 2, WET[map.id]?.[m] ?? 0, m === 'pflaster' ? mirror : null, g.msaa === 1 ? -0.8 : 0);
     return mat;
   };
+  const first = g.msaa === 1 ? new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }) : null; if (first) trash.push(first);
   for (const [m, b] of buckets) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3)); geo.setIndex(b.i); if (noise) geo.setAttribute('edge', new THREE.Float32BufferAttribute(b.e, 4));
     const mesh = new THREE.Mesh(geo, material(m)); mesh.name = m; mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
     group.add(mesh); trash.push(geo, mesh.material as THREE.Material);
+    // Erst nur die Tiefe, dann die teure Oberfläche: jeder Punkt der Wand wird genau einmal gerechnet, Verdecktes gar nicht
+    if (first) { const d = new THREE.Mesh(geo, first); d.name = 'tiefe'; d.renderOrder = -5; d.matrixAutoUpdate = false; group.add(d); }
   }
 
   const spin: MapMesh['spin'] = [];

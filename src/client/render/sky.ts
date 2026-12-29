@@ -8,7 +8,7 @@ import { fbm } from './textures';
 export function skyMesh(map: MapDef, clouds: boolean, rich = false) {
   const l = map.look;
   const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+    side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { top: { value: new THREE.Color(l.skyTop) }, hor: { value: new THREE.Color(l.skyHorizon) }, gnd: { value: new THREE.Color(l.fog) }, sunC: { value: new THREE.Color(l.sunColor) }, sun: { value: new THREE.Vector3(...l.sun).normalize() }, time: { value: 0 } },
     vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.); gl_Position=p.xyww; }',
     fragmentShader: `varying vec3 d; uniform vec3 top,hor,gnd,sunC,sun; uniform float time;
@@ -29,7 +29,7 @@ export function skyMesh(map: MapDef, clouds: boolean, rich = false) {
         #include <colorspace_fragment>
       }`,
   });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), mat); mesh.frustumCulled = false; mesh.renderOrder = -10;
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), mat); mesh.frustumCulled = false; mesh.renderOrder = 3; // zuletzt, dann werden die Wolken nur dort gerechnet, wo man sie sieht
   return mesh;
 }
 
