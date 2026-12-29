@@ -3,7 +3,7 @@ import { HALF_W } from './constants';
 /** Material-Namen steuern nur die Optik, nicht die Physik. */
 export type Mat =
   | 'putz' | 'ziegel' | 'beton' | 'blech' | 'stahl' | 'holz'
-  | 'pflaster' | 'sand' | 'fels' | 'gras' | 'leucht';
+  | 'pflaster' | 'sand' | 'fels' | 'gras' | 'leucht' | 'schnee' | 'eis';
 
 /** 0: +x, 1: -x, 2: +z, 3: -z (Richtung, in die die Rampe ansteigt) */
 export type RampDir = 0 | 1 | 2 | 3;

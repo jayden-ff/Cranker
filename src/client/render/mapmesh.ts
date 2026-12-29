@@ -9,7 +9,7 @@ import { MOVING } from './temporal';
 import { makeSurface } from './textures';
 
 /** Wo es geregnet hat: 0 trocken, 1 viele Pfützen */
-const WET: Record<string, Partial<Record<Mat, number>>> = { federwerk: { pflaster: 1 }, salzhafen: { beton: 0.75, holz: 0.3 } };
+const WET: Record<string, Partial<Record<Mat, number>>> = { federwerk: { pflaster: 1 }, salzhafen: { beton: 0.75, holz: 0.3 }, nachtexpress: { beton: 0.7, pflaster: 0.55 } };
 const HARD: Mat[] = ['blech', 'stahl'];
 
 interface Bucket { p: number[]; n: number[]; u: number[]; c: number[]; e: number[]; i: number[] }
@@ -17,7 +17,7 @@ interface Bucket { p: number[]; n: number[]; u: number[]; c: number[]; e: number
 function shade(c: number, f: number) { const k = new THREE.Color(c); k.multiplyScalar(f); return k.getHex(); }
 
 /** Zusätzliche Kanten, Rahmen und Sockel. Nur Optik, die Kollision bleibt der schlichte Quader. */
-function trims(s: Solid): Solid[] {
+function trims(s: Solid, snow: boolean): Solid[] {
   if (s.ramp !== undefined || s.clip) return [];
   const w = s.x1 - s.x0, d = s.z1 - s.z0, h = s.y1 - s.y0, out: Solid[] = [];
   const add = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, mat: Mat, color: number) => out.push({ x0, y0, z0, x1, y1, z1, mat, color });
@@ -46,6 +46,8 @@ function trims(s: Solid): Solid[] {
     const c = shade(s.color, 0.6);
     for (const z of [s.z0 - 0.03, s.z1 - 0.1]) add(s.x0, s.y0 - 0.15, z, s.x1, s.y1 + 0.02, z + 0.13, 'stahl', c);
   }
+  // Schneehaube auf allem, was oben offen liegt
+  if (snow && s.mat !== 'schnee' && s.mat !== 'eis' && h > 0.35 && s.y1 > 1.25 && w > 1.1 && d > 1.1) add(s.x0 - 0.06, s.y1 - 0.05, s.z0 - 0.06, s.x1 + 0.06, s.y1 + 0.05, s.z1 + 0.06, 'schnee', 0xf2f6fa);
   return out;
 }
 
@@ -79,6 +81,19 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
   const buckets = new Map<Mat, Bucket>(), cell = g.textures === 0 && g.shadows === 0 ? 1.6 : 1.25, baked = g.shadows === 0;
   const bucket = (m: Mat) => { let b = buckets.get(m); if (!b) buckets.set(m, (b = { p: [], n: [], u: [], c: [], e: [], i: [] })); return b; };
 
+  const lamps = map.look.lamps ? map.decor.filter((d) => d.kind === 'lamp').map((d) => [d.x, d.y + (d.h ?? 1) + 0.1, d.z]) : [], power = map.look.lamps ?? 0;
+  /** Warmes Lampenlicht an einem Punkt. Steckt danach in den Eckfarben und kostet beim Spielen nichts. */
+  const lampAt = (x: number, y: number, z: number, n: number[]) => {
+    let sum = 0;
+    for (const [a, b, c] of lamps) {
+      const dx = a - x, dy = b - y, dz = c - z, q = dx * dx + dy * dy + dz * dz; if (q > 100) continue;
+      const l = Math.sqrt(q) || 1, k = Math.max(0, (dx * n[0] + dy * n[1] + dz * n[2]) / l); if (!k) continue;
+      if (l > 0.6 && !w.sees(x + n[0] * 0.06, y + n[1] * 0.06, z + n[2] * 0.06, a, b, c)) continue;
+      sum += power * (0.25 + 0.75 * k) * (1 - l / 10) ** 2 / (1 + q * 0.05);
+    }
+    return sum;
+  };
+
   /** Fläche aus Ursprung + zwei Kanten, in Zellen unterteilt. Verdeckte Zellen entfallen. */
   const face = (s: Solid, o: number[], a: number[], b: number[], n: number[], fine: boolean) => {
     const la = Math.hypot(a[0], a[1], a[2]), lb = Math.hypot(b[0], b[1], b[2]);
@@ -103,7 +118,8 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
       if (noise) k.e.push(u * la + off[0], (1 - u) * la + off[1], v * lb + off[2], (1 - v) * lb + off[3]);
       let l = 1;
       if (fine) { const [ao, lit] = bake(w, x, y, z, n[0], n[1], n[2], sun); l = 0.5 + 0.5 * ao; if (baked) l *= 0.66 + 0.34 * lit; }
-      k.c.push(tint.r * l, tint.g * l, tint.b * l);
+      const warm = lamps.length ? lampAt(x, y, z, n) : 0;
+      k.c.push(tint.r * (l + warm), tint.g * (l + warm * 0.56), tint.b * (l + warm * 0.12));
     }
     for (let j = 0; j < nb; j++) for (let i = 0; i < na; i++) {
       if (fine) {
@@ -151,7 +167,7 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
     }
   };
 
-  for (const s of real) { solid(s, true); if (g.decor) for (const t of trims(s)) solid(t, false); }
+  for (const s of real) { solid(s, true); if (g.decor) for (const t of trims(s, !!map.look.snow)) solid(t, false); }
 
   const group = new THREE.Group(), trash: { dispose(): void }[] = [], size = [0, 256, 512, 1024][g.textures];
   const material = (m: Mat): THREE.Material => {
@@ -183,7 +199,7 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
   const deco = new Parts(), bulbs = new Parts();
   for (const d of map.decor) {
     const s = d.s ?? 1, c = d.color ?? 0x888888, rot = (d.rot ?? 0) * Math.PI / 2, dark = shade(c, 0.55), h = d.h ?? 1, x = d.x, y = d.y, z = d.z;
-    const big = d.kind === 'gear' || d.kind === 'sign';
+    const big = ['gear', 'sign', 'walze', 'lok'].includes(d.kind);
     if (!g.decor && !big) continue;
     switch (d.kind) {
       case 'gear': {
@@ -192,6 +208,43 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
         const holder = new THREE.Group(); holder.position.set(x, y, z);
         if (d.rot === undefined) holder.rotation.x = Math.PI / 2; else holder.rotation.y = rot;
         holder.add(mesh); group.add(holder); spin.push({ o: mesh, speed: (0.9 / s) * (d.rot !== undefined && s < 2 ? -1.7 : 1), axis: 'z' });
+        break;
+      }
+      case 'walze': case 'schluessel': {
+        const p = new Parts();
+        if (d.kind === 'walze') {
+          p.cyl(c, s, s, h, 0, 0, 0, Math.PI / 2, 0, 0, 28); for (const k of [-0.49, -0.17, 0.17, 0.49]) p.cyl(dark, s * 1.03, s * 1.03, 0.22, 0, 0, k * h, Math.PI / 2, 0, 0, 28);
+          const r = rng(12); for (let i = 0; i < (g.decor ? 150 : 40); i++) { const a = r() * 6.283, k = (Math.floor(r() * 26) / 25 - 0.5) * h * 0.92; p.add(new THREE.BoxGeometry(0.14, 0.09, 0.09), 0xe9dcc0, Math.cos(a) * (s + 0.05), Math.sin(a) * (s + 0.05), k, 0, 0, a); }
+        } else {
+          p.cyl(c, s * 0.16, s * 0.16, 1.6, 0, 0, -0.4, Math.PI / 2); p.cyl(dark, s * 0.26, s * 0.26, 0.3, 0, 0, 0.3, Math.PI / 2);
+          for (const k of [-1, 1]) p.add(new THREE.TorusGeometry(s * 0.46, s * 0.13, 8, 22), c, k * s * 0.62, 0, 0.35);
+        }
+        const geo = p.build(), mesh = new THREE.Mesh(geo, plain), holder = new THREE.Group(); trash.push(geo); mesh.receiveShadow = true;
+        // Die Walze ist rund: ihr Schatten ändert sich beim Drehen nicht und bleibt im festen Schattenbild
+        mesh.castShadow = d.kind === 'walze'; holder.position.set(x, y, z); holder.rotation.y = d.kind === 'walze' ? Math.PI / 2 : rot; holder.add(mesh); group.add(holder); spin.push({ o: mesh, speed: 0.35, axis: 'z' });
+        break;
+      }
+      case 'tanne': deco.cyl(0x6a4a30, 0.14 * s, 0.2 * s, h + 0.6 * s, x, y + (h + 0.6 * s) / 2, z); for (let k = 0; k < 4; k++) { const r = (1.55 - k * 0.33) * s, yy = y + h + (0.55 + k * 0.85) * s; deco.add(new THREE.ConeGeometry(r, 1.35 * s, 9), shade(c, 0.8 + k * 0.1), x, yy, z, 0, k * 0.5 + x, 0).add(new THREE.ConeGeometry(r * 0.74, 0.98 * s, 9), 0xeef4f8, x, yy + 0.24 * s, z, 0, k * 0.5 + x, 0); } break;
+      case 'gleis': {
+        for (const q of [-0.95, 0.95]) deco.box(0x7b868c, h, 0.1, 0.1, x, y + 0.1, z + q);
+        for (let k = -h / 2 + 0.6; k < h / 2; k += 1.2) deco.add(new THREE.BoxGeometry(0.36, 0.1, 2.9), shade(c, 0.7), x + k, y + 0.02, z);
+        break;
+      }
+      case 'lok': {
+        const f = (d.rot ?? 0) % 4 === 2 ? 1 : -1; // Fahrtrichtung
+        deco.cyl(c, s, s, h, x, y + 2, z, 0, 0, Math.PI / 2, 22); for (const k of [-0.48, -0.1, 0.28]) deco.cyl(0xc9962f, s * 1.03, s * 1.03, 0.16, x + k * h * f * -1, y + 2, z, 0, 0, Math.PI / 2, 22);
+        deco.cyl(0x26343a, s * 0.9, s * 0.9, 0.2, x + f * h * 0.51, y + 2, z, 0, 0, Math.PI / 2, 22).cyl(0x26343a, 0.42, 0.24, 1.1, x + f * h * 0.36, y + 3.55, z).cyl(0xc9962f, 0.34, 0.4, 0.6, x + f * h * 0.02, y + 3.3, z);
+        bulbs.add(new THREE.SphereGeometry(0.26, 12, 8), 0xffffff, x + f * (h * 0.51 + 0.18), y + 2.5, z);
+        for (const q of [-1.35, 1.35]) { for (const k of [-3.2, -1.2, 0.8, 2.8, 4.8]) deco.cyl(0xb23a34, 0.62, 0.62, 0.18, x - f * k, y + 0.72, z + q, Math.PI / 2, 0, 0, 18).cyl(0xc9962f, 0.16, 0.16, 0.24, x - f * k, y + 0.72, z + q, Math.PI / 2); deco.box(0x7b868c, 8.2, 0.12, 0.08, x - f * 0.8, y + 0.62, z + q * 1.09); }
+        // Aufziehschlüssel am Heck, wie es sich für Blechspielzeug gehört
+        for (const k of [-1, 1]) deco.add(new THREE.TorusGeometry(0.42, 0.12, 8, 18), 0xc9962f, x - f * 6.9, y + 2.6 + k * 0.5, z, 0, Math.PI / 2, 0); deco.cyl(0xc9962f, 0.12, 0.12, 0.9, x - f * 6.75, y + 2.6, z, 0, 0, Math.PI / 2);
+        break;
+      }
+      case 'uhr': {
+        const o = Math.cos(rot), put = (geo: THREE.BufferGeometry, col: number, px: number, py: number, off: number, rz = 0) => deco.add(geo, col, x + px, y + py, z + off * o, 0, 0, rz);
+        put(new THREE.CylinderGeometry(s, s, 0.2, 32).rotateX(Math.PI / 2), 0xf0e4c8, 0, 0, 0); put(new THREE.TorusGeometry(s, 0.13, 8, 36), c, 0, 0, 0.08);
+        for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; put(new THREE.BoxGeometry(0.07, k % 3 ? 0.16 : 0.32, 0.05), 0x26343a, Math.sin(a) * s * 0.8, Math.cos(a) * s * 0.8, 0.12, -a); }
+        for (const [a, l] of [[-0.9, 0.5], [1.05, 0.72]]) put(new THREE.BoxGeometry(0.1, s * l, 0.05), 0x26343a, Math.sin(a) * s * l / 2, Math.cos(a) * s * l / 2, 0.16, -a);
         break;
       }
       case 'chimney': deco.cyl(c, s * 0.7, s, h, x, y + h / 2, z).cyl(0xe9dcc0, s * 0.8, s * 0.8, 0.7, x, y + h - 1.6, z).cyl(dark, s * 0.85, s * 0.75, 0.6, x, y + h, z); break;

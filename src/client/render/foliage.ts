@@ -5,7 +5,7 @@ import { rng } from '../../shared/math';
 
 /** Dürres Gras und Unkraut am Fuß von Wänden: ein Draw-Call, der Wind läuft im Vertex-Shader. */
 export function grass(map: MapDef, w: World, amount: 1 | 2, time: { value: number }): THREE.Group | null {
-  const dry = map.id === 'kesselschlucht', ground = dry ? 'sand' : 'pflaster'; if (map.id === 'salzhafen') return null;
+  const dry = map.id === 'kesselschlucht', ground = dry ? 'sand' : 'pflaster'; if (!dry && map.id !== 'federwerk') return null;
   const r = rng(4711), pos: number[] = [], nor: number[] = [], tip: number[] = [];
   for (let b = 0; b < 9; b++) {
     const a = r() * 6.28, d = r() * 0.09, h = 0.6 + r() * 0.4, lean = 0.15 + r() * 0.35, x = Math.cos(a) * d, z = Math.sin(a) * d, cx = Math.cos(a), cz = Math.sin(a), wd = 0.011 + r() * 0.006;
