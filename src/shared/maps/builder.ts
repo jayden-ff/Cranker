@@ -1,0 +1,82 @@
+import type { Mat, RampDir, Solid } from '../collision';
+
+export interface Spawn { x: number; y: number; z: number; yaw: number; team: 0 | 1 }
+export interface Zone { x: number; y: number; z: number; r: number }
+
+/** Reine Deko ohne Kollision. Der Client weiß, wie sie aussieht. */
+export interface Decor {
+  kind: 'gear' | 'chimney' | 'pipe' | 'lamp' | 'tree' | 'cable' | 'sign' | 'window' | 'crane' | 'tank' | 'flag' | 'ship';
+  x: number; y: number; z: number;
+  /** Drehung um y in Vierteln */
+  rot?: number;
+  s?: number;
+  h?: number;
+  color?: number;
+  text?: string;
+}
+
+export interface MapLook {
+  skyTop: number; skyHorizon: number; ground: number;
+  sun: [number, number, number]; sunColor: number; sunPower: number;
+  ambient: number; ambientGround: number; ambientPower: number;
+  fog: number; fogNear: number; fogFar: number;
+  water?: { y: number; color: number };
+}
+
+export interface MapDef {
+  id: string;
+  name: string;
+  blurb: string;
+  solids: Solid[];
+  decor: Decor[];
+  spawns: Spawn[];
+  zones: Zone[];
+  look: MapLook;
+  /** darunter ist man raus */
+  killY: number;
+}
+
+export class Builder {
+  solids: Solid[] = [];
+  decor: Decor[] = [];
+  spawns: Spawn[] = [];
+  zones: Zone[] = [];
+  private flip = false;
+
+  /** Quader über Mittelpunkt x/z, Breite w (x), Tiefe d (z), Unterkante y, Höhe h */
+  box(x: number, z: number, w: number, d: number, y: number, h: number, mat: Mat, color: number, clip = false) {
+    if (this.flip) { x = -x; z = -z; }
+    this.solids.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y0: y, y1: y + h, mat, color, ...(clip ? { clip } : {}) });
+    return this;
+  }
+
+  ramp(x: number, z: number, w: number, d: number, y: number, h: number, dir: RampDir, mat: Mat, color: number) {
+    if (this.flip) { x = -x; z = -z; dir = (dir ^ 1) as RampDir; }
+    this.solids.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y0: y, y1: y + h, mat, color, ramp: dir });
+    return this;
+  }
+
+  deco(d: Decor) {
+    this.decor.push(this.flip ? { ...d, x: -d.x, z: -d.z, rot: (d.rot ?? 0) + 2 } : d);
+    return this;
+  }
+
+  /** yaw in Grad, 0 schaut nach -z */
+  spawn(x: number, z: number, deg: number, y = 0) {
+    const yaw = ((deg + (this.flip ? 180 : 0)) * Math.PI) / 180;
+    this.spawns.push({ x: this.flip ? -x : x, y, z: this.flip ? -z : z, yaw, team: this.flip ? 1 : 0 });
+    return this;
+  }
+
+  zone(x: number, z: number, r: number, y = 0) {
+    this.zones.push({ x, y, z, r });
+    return this;
+  }
+
+  /** Baut etwas und dasselbe noch einmal um 180° gedreht. So sind beide Seiten fair. */
+  both(fn: (b: Builder) => void) {
+    fn(this);
+    this.flip = true; fn(this); this.flip = false;
+    return this;
+  }
+}

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Cranker</title>
+<meta name="description" content="Schneller Arena-Shooter im Browser. Aufziehen, losrennen, zerlegen.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23123f46'/%3E%3Cpath d='M14 14h4v13h-4z' fill='%23e3a32c'/%3E%3Ccircle cx='10' cy='10' r='5' fill='none' stroke='%23e3a32c' stroke-width='3'/%3E%3Ccircle cx='22' cy='10' r='5' fill='none' stroke='%23e3a32c' stroke-width='3'/%3E%3C/svg%3E">
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="hud" hidden>
+  <div id="pain"></div><div id="streaks"></div>
+  <div id="scope" hidden><i></i><i></i></div>
+  <div id="cross"><i></i><i></i><i></i><i></i></div><div id="dot" hidden></div><div id="hitmark"><i></i><i></i></div>
+  <div id="numbers"></div><div id="hurts"></div><div id="target"></div><div id="banner"></div>
+  <div id="zonemark" hidden><b></b><span id="zonedist"></span></div>
+  <div id="top"><span id="tred" class="teamnum"></span><span id="clock">5:00</span><span id="tblue" class="teamnum"></span><div id="teams" hidden></div><div id="solo" hidden></div></div>
+  <ul id="feed"></ul>
+  <div id="life"><b id="hp">100</b><div id="hpbar"></div></div>
+  <div id="spring" title="Federspannung"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" pathLength="100"/><circle class="v" cx="50" cy="50" r="42" pathLength="100"/><path d="M50 4v12"/></svg><b id="speed">0</b><span>m/s</span></div>
+  <div id="arms"><div><b id="ammo">0</b><span id="mag"></span></div><p><span id="gun"></span><small id="other"></small></p><div id="reload" hidden></div></div>
+  <div id="dead" hidden><b id="deadby"></b><span id="deadin"></span></div>
+  <div id="board" hidden><h2 id="boardtitle"></h2><p id="boardsub"></p><table><thead><tr><th>Spieler</th><th>Abschüsse</th><th>Tode</th><th>Punkte</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <div id="fps" hidden></div>
+  <div id="touch" hidden><div id="pad"></div><div id="knob"></div>
+    <button data-btn="menu" style="left:16px;top:12px">Menü</button><button data-btn="FIRE" class="fire">Feuer</button><button data-btn="JUMP" style="right:22px;bottom:26px">Sprung</button><button data-btn="CROUCH" style="right:106px;bottom:22px">Rutsch</button><button data-btn="DASH" style="right:190px;bottom:30px">Stoß</button><button data-btn="AIM" style="right:24px;bottom:200px">Zielen</button><button data-btn="RELOAD" style="right:106px;bottom:214px">Laden</button><button data-btn="swap" style="right:190px;bottom:116px">Waffe</button>
+  </div>
+</div>
+
+<main id="menu">
+  <header><h1>Cranker</h1></header>
+  <nav role="tablist">
+    <button role="tab" data-tab="play" aria-selected="true">Spielen</button><button role="tab" data-tab="arms" aria-selected="false">Waffen</button><button role="tab" data-tab="gfx" aria-selected="false">Grafik</button><button role="tab" data-tab="ctl" aria-selected="false">Steuerung</button>
+  </nav>
+  <section data-panel="play">
+    <label class="field">Dein Name<input id="name" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Blechling"></label>
+    <div class="seg" id="where" role="radiogroup" aria-label="Spielart"><button role="radio" data-v="local">Übung mit Bots</button><button role="radio" data-v="online">Online</button></div>
+    <p id="netinfo" class="note"></p>
+    <div id="maps" class="seg" role="radiogroup" aria-label="Map"></div>
+    <div id="modes" class="list" role="radiogroup" aria-label="Spielmodus"></div>
+    <div id="localopt" class="pair"><label class="field">Bots<input type="range" id="bots" min="1" max="11"><output></output></label><label class="field">Stärke<input type="range" id="skill" min="0" max="1" step="0.05"><output></output></label></div>
+    <div id="onlineopt" hidden><label class="field">Privater Raum (Code, sonst leer lassen)<input id="roomcode" maxlength="8" autocomplete="off" spellcheck="false" placeholder="z. B. BLECH7"></label></div>
+  </section>
+  <section data-panel="arms" hidden><div id="guns" class="list" role="radiogroup" aria-label="Hauptwaffe"></div><p class="note">Dazu trägst du immer den Bolzer als Zweitwaffe. Ein Wechsel gilt ab dem nächsten Leben.</p></section>
+  <section data-panel="gfx" hidden><div id="presets" class="seg" role="radiogroup" aria-label="Grafikstufe"></div><div id="gfxopts" class="opts"></div></section>
+  <section data-panel="ctl" hidden><div id="ctlopts" class="opts"></div><div id="keys" class="opts"></div></section>
+  <p id="error" role="alert"></p>
+</main>
+<button id="go"><svg viewBox="0 0 200 200" aria-hidden="true"><circle class="rim" cx="100" cy="100" r="94"/><circle class="tick" cx="100" cy="100" r="80" pathLength="60"/><g class="key"><path d="M91 84h18v44H91z"/><path fill-rule="evenodd" d="M100 86C84 42 34 44 36 72c2 26 42 28 64 14 22 14 62 12 64-14 2-28-48-30-64 14zM58 62c-12 2-12 18 0 19 9 0 18-4 24-9-6-6-15-11-24-10zm84 0c12 2 12 18 0 19-9 0-18-4-24-9 6-6 15-11 24-10z"/></g></svg><span id="golabel">Aufziehen</span></button>
+<button id="quit" hidden>Runde verlassen</button>
+<script type="module" src="/src/client/main.ts"></script>
+</body>
+</html>

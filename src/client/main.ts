@@ -1,0 +1,146 @@
+import '@fontsource/bowlby-one/latin-400.css';
+import '@fontsource/barlow/latin-500.css';
+import '@fontsource/barlow/latin-600.css';
+import '@fontsource/barlow/latin-700.css';
+import './style.css';
+import { World } from '../shared/collision';
+import { getMap, isMap, MAP_IDS, type MapId } from '../shared/maps';
+import { isMode, MODES, MODE_IDS, type ModeId } from '../shared/modes';
+import { PRIMARIES, WEAPONS } from '../shared/weapons';
+import { Sound } from './audio';
+import { Game } from './game';
+import { el, Hud } from './hud';
+import { Input } from './input';
+import { localConn, onlineAvailable, onlineConn } from './net';
+import { View } from './render/view';
+import { ACTIONS, loadSettings, PRESETS, PRESET_NAMES, saveSettings, type Action, type Gfx, type Preset } from './settings';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const q = new URLSearchParams(location.search);
+const S = loadSettings();
+const forced = q.get('grafik') as Preset | null;
+if (forced && PRESETS[forced]) { S.preset = forced; S.gfx = { ...PRESETS[forced] }; }
+
+const pick = { online: false, mode: 'ffa' as ModeId, map: MAP_IDS[0] as MapId, bots: 7, skill: 0.4 };
+try { const p = JSON.parse(localStorage.getItem('cranker.pick') ?? '{}'); if (isMode(p.mode)) pick.mode = p.mode; if (isMap(p.map)) pick.map = p.map; if (p.bots >= 1 && p.bots <= 11) pick.bots = p.bots; if (p.skill >= 0 && p.skill <= 1) pick.skill = p.skill; } catch { /* Standard */ }
+
+const sound = new Sound(), input = new Input(S), hud = new Hud();
+let view = newView(), game: Game | null = null, shown: MapId | null = null, orbit = 0.6;
+sound.volume(S.volume);
+
+function newView() { const c = document.createElement('canvas'); $('stage').replaceChildren(c); return new View(c, S.gfx); }
+function backdrop() { const m = getMap(pick.map); view.load(m, new World(m.solids), S.gfx); view.gun.root.visible = false; shown = pick.map; }
+
+// ---- Menü ----
+const save = () => { saveSettings(S); try { localStorage.setItem('cranker.pick', JSON.stringify(pick)); } catch { /* egal */ } };
+function radios(box: HTMLElement, items: [string, string, string?][], get: () => string, set: (v: string) => void) {
+  const paint = () => box.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === get())));
+  if (items.length) box.replaceChildren(...items.map(([v, a, b]) => { const e = el('button') as HTMLButtonElement; e.dataset.v = v; e.setAttribute('role', 'radio'); if (b) e.append(el('b', '', a), el('span', '', b)); else e.textContent = a; return e; }));
+  box.onclick = (e) => { const b = (e.target as HTMLElement).closest('button'); if (b && !b.disabled) { set(b.dataset.v!); paint(); save(); } };
+  paint(); return paint;
+}
+document.querySelectorAll<HTMLElement>('[data-tab]').forEach((t) => (t.onclick = () => {
+  document.querySelectorAll('[data-tab]').forEach((o) => o.setAttribute('aria-selected', String(o === t)));
+  document.querySelectorAll<HTMLElement>('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== t.dataset.tab));
+}));
+
+const name = $<HTMLInputElement>('name'); name.value = S.name; name.oninput = () => { S.name = name.value.trim(); save(); };
+const paintWhere = radios($('where'), [], () => (pick.online ? 'online' : 'local'), (v) => { pick.online = v === 'online'; where(); });
+function where() { $('localopt').hidden = pick.online; $('onlineopt').hidden = !pick.online; paintWhere(); }
+radios($('modes'), MODE_IDS.map((m) => [m, MODES[m].name, MODES[m].blurb]), () => pick.mode, (v) => (pick.mode = v as ModeId));
+radios($('maps'), MAP_IDS.map((m) => [m, getMap(m).name]), () => pick.map, (v) => { pick.map = v as MapId; if (!game && shown !== pick.map) backdrop(); });
+radios($('guns'), PRIMARIES.map((i) => [String(i), WEAPONS[i].name, WEAPONS[i].hint]), () => String(S.primary), (v) => { S.primary = Number(v); game?.loadout(S.primary); });
+for (const [id, k, f] of [['bots', 'bots', String], ['skill', 'skill', (v: number) => (v < 0.25 ? 'locker' : v < 0.55 ? 'normal' : v < 0.8 ? 'stark' : 'brutal')]] as const) {
+  const i = $<HTMLInputElement>(id), o = i.nextElementSibling!; i.value = String(pick[k]); const p = () => (o.textContent = f(Number(i.value))); i.oninput = () => { pick[k] = Number(i.value); p(); save(); }; p();
+}
+
+// ---- Einstellungen ----
+let regfx = 0;
+/** Neue Grafik sofort anwenden, damit man im Menü sieht, was sich ändert. */
+function applyGfx() {
+  save(); clearTimeout(regfx);
+  regfx = window.setTimeout(() => {
+    if (view.needsNewCanvas(S.gfx)) { view.dispose(); view = newView(); game?.setView(view); }
+    if (game?.map) view.load(game.map, game.world, S.gfx); else backdrop();
+  }, 60);
+}
+const paintPreset = radios($('presets'), (Object.keys(PRESETS) as Preset[]).map((p) => [p, PRESET_NAMES[p]]), () => S.preset, (v) => { S.preset = v as Preset; S.gfx = { ...PRESETS[v as Preset] }; gfxOptions(); applyGfx(); });
+function select(label: string, opts: [string | number, string][], val: string | number, set: (v: string) => void) { const l = el('label', '', label), s = el('select') as HTMLSelectElement; for (const [v, t] of opts) { const o = el('option', '', t) as HTMLOptionElement; o.value = String(v); s.append(o); } s.value = String(val); s.onchange = () => set(s.value); l.append(s); return l; }
+function range(label: string, a: number, b: number, st: number, val: number, f: (v: number) => string, set: (v: number) => void, live = true) { const l = el('label', '', label), w = el('div', 'rng'), i = el('input') as HTMLInputElement, o = el('output', '', f(val)); i.type = 'range'; i.min = String(a); i.max = String(b); i.step = String(st); i.value = String(val); i.oninput = () => { o.textContent = f(Number(i.value)); if (live) set(Number(i.value)); }; if (!live) i.onchange = () => set(Number(i.value)); w.append(i, o); l.append(w); return l; }
+function check(label: string, val: boolean, set: (v: boolean) => void) { const l = el('label', '', label), i = el('input') as HTMLInputElement; i.type = 'checkbox'; i.checked = val; i.onchange = () => set(i.checked); l.append(i); return l; }
+function gfxOptions() {
+  const g = S.gfx, own = <K extends keyof Gfx>(k: K, v: Gfx[K]) => { S.gfx[k] = v; S.preset = 'eigen'; paintPreset(); applyGfx(); };
+  const n = (k: 'shadows' | 'material' | 'textures' | 'ao' | 'water' | 'particles' | 'msaa', label: string, o: [number, string][]) => select(label, o, g[k], (v) => own(k, Number(v) as never));
+  $('gfxopts').replaceChildren(
+    range('Auflösung', 0.25, 2, 0.05, g.scale, (v) => Math.round(v * 100) + ' %', (v) => own('scale', v), false),
+    check('Auflösung bei Rucklern senken', g.autoScale, (v) => own('autoScale', v)),
+    n('shadows', 'Schatten', [[0, 'Eingebacken'], [1, 'Nur Map'], [2, 'Map und Figuren'], [3, 'Ultra (4096)']]),
+    n('material', 'Oberflächen', [[0, 'Einfach'], [1, 'Realistisch'], [2, 'Lack und Spiegelung']]),
+    n('textures', 'Texturen', [[0, 'Aus'], [1, 'Niedrig'], [2, 'Hoch'], [3, 'Ultra']]),
+    n('msaa', 'Kantenglättung', [[0, 'Aus'], [4, '4x'], [8, '8x']]),
+    n('ao', 'Umgebungsschatten', [[0, 'Eingebacken'], [1, 'Hoch'], [2, 'Ultra']]),
+    n('water', 'Wasser', [[0, 'Einfach'], [1, 'Wellen'], [2, 'Echte Spiegelung']]),
+    n('particles', 'Partikel', [[0, 'Wenig'], [1, 'Normal'], [2, 'Viel']]),
+    check('Leuchten', g.bloom, (v) => own('bloom', v)), check('Lichtstrahlen', g.shafts, (v) => own('shafts', v)), check('Details an Gebäuden', g.decor, (v) => own('decor', v)),
+    check('FPS anzeigen', S.fps, (v) => { S.fps = v; save(); }),
+  );
+}
+gfxOptions();
+const pc = (v: number) => Math.round(v * 100) + ' %';
+$('ctlopts').replaceChildren(
+  range('Maus-Tempo', 0.1, 4, 0.05, S.sens, (v) => v.toFixed(2), (v) => { S.sens = v; save(); }), range('Tempo beim Zielen', 0.2, 2, 0.05, S.aimSens, (v) => v.toFixed(2), (v) => { S.aimSens = v; save(); }),
+  range('Sichtfeld', 70, 130, 1, S.fov, (v) => v + '°', (v) => { S.fov = v; save(); }), range('Lautstärke', 0, 1, 0.05, S.volume, pc, (v) => { S.volume = v; sound.volume(v); save(); }), check('Kamera wackelt bei Treffern', S.shake, (v) => { S.shake = v; save(); }),
+);
+const keyName = (c: string) => c.replace(/^Key|^Digit/, '').replace('ShiftLeft', 'Shift links').replace('Space', 'Leertaste').replace('ControlLeft', 'Strg links').replace(/^Arrow/, 'Pfeil ');
+$('keys').replaceChildren(...(Object.keys(ACTIONS) as Action[]).map((a) => {
+  const r = el('div', 'row', ACTIONS[a][1]), b = el('button', '', keyName(S.keys[a])) as HTMLButtonElement; r.append(b);
+  b.onclick = () => { b.textContent = 'Taste drücken'; b.classList.add('wait'); addEventListener('keydown', (e) => { e.preventDefault(); e.stopImmediatePropagation(); if (e.code !== 'Escape') S.keys[a] = e.code; b.textContent = keyName(S.keys[a]); b.classList.remove('wait'); save(); }, { once: true, capture: true }); };
+  return r;
+}), el('p', 'note', 'Linke Maustaste schießt, rechte zielt, Mausrad wechselt die Waffe, Seitentasten lösen den Federstoß aus.'));
+
+// ---- Spiel starten ----
+const error = (t: string) => ($('error').textContent = t);
+function showMenu(on: boolean) { $('menu').hidden = !on; $('go').hidden = !on; $('hud').hidden = on; $('touch').hidden = on || !input.touch; $('quit').hidden = !on || !game; $('golabel').textContent = game ? 'Weiter' : 'Aufziehen'; }
+function leave(why = '') { game?.close(); game = null; hud.spawned(); input.unlock(); backdrop(); showMenu(true); error(why); }
+input.onLock = (l) => showMenu(!l);
+$('quit').onclick = () => leave();
+
+async function start() {
+  const b = $<HTMLButtonElement>('go'); error(''); sound.start();
+  const locked = input.lock(document.body);
+  if (!game) {
+    b.disabled = true;
+    try {
+      const code = $<HTMLInputElement>('roomcode').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (pick.online && code && code.length < 4) throw new Error('Der Raum-Code braucht mindestens 4 Zeichen');
+      const conn = pick.online ? await onlineConn(S.name, S.token, S.primary, pick.mode, code || null, code ? pick.map : null) : localConn(S.name || 'Du', S.primary, pick.map, pick.mode, pick.skill, pick.bots);
+      game = new Game(conn, view, input, hud, sound, S); game.onEnd = (w) => leave(w);
+    } catch (e) { input.unlock(); error(e instanceof Error ? e.message : 'Das hat nicht geklappt'); showMenu(true); b.disabled = false; return; }
+    b.disabled = false;
+  }
+  if (!(await locked)) { error('Der Browser gibt die Maus noch nicht frei. Warte eine Sekunde und klick noch mal.'); showMenu(true); }
+}
+$('go').onclick = () => void start();
+input.bindTouch($('pad'), $('knob'), document.querySelectorAll('#touch button'));
+
+const invite = q.get('raum'); if (invite) $<HTMLInputElement>('roomcode').value = invite.toUpperCase().slice(0, 8);
+if (isMode(q.get('modus'))) pick.mode = q.get('modus') as ModeId;
+void onlineAvailable().then((ok) => { const b = $('where').querySelector<HTMLButtonElement>('[data-v=online]')!; b.disabled = !ok; $('netinfo').textContent = ok ? '' : 'Online geht, sobald das Spiel auf Cloudflare läuft.'; $('netinfo').hidden = ok; if (ok) { pick.online = true; } where(); });
+where();
+
+// ---- Hauptschleife ----
+let last = performance.now(), fpsT = 0, frames = 0;
+function frame(now: number) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.25, Math.max(0.0005, (now - last) / 1000)); last = now;
+  if (game) game.frame(dt);
+  if (!game && shown) {
+    orbit += dt * 0.045; const c = view.cam; c.fov = 58; c.updateProjectionMatrix(); c.position.set(Math.sin(orbit) * 27, 12.5, Math.cos(orbit) * 19); c.lookAt(0, 1.5, 0);
+    if (innerWidth > 820) c.rotateY(0.24);
+    view.render(dt);
+  }
+  frames++; fpsT += dt; if (fpsT > 0.5) { $('fps').hidden = !S.fps; if (S.fps) $('fps').textContent = `${Math.round(frames / fpsT)} FPS, ${view.calls} Aufrufe, ${Math.round(view.tris / 1000)}k Dreiecke`; frames = 0; fpsT = 0; }
+}
+addEventListener('resize', () => view.resize());
+void document.fonts.load('20px "Bowlby One"').finally(() => { backdrop(); showMenu(true); requestAnimationFrame(frame); });
+if (import.meta.env.DEV || q.has('test')) Object.assign(window, { cranker: { input, S, get game() { return game; }, get view() { return view; }, start } });

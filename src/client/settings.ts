@@ -1,0 +1,70 @@
+export interface Gfx {
+  /** Renderauflösung relativ zum Bildschirm */
+  scale: number;
+  autoScale: boolean;
+  shadows: 0 | 1 | 2 | 3;
+  material: 0 | 1 | 2;
+  textures: 0 | 1 | 2 | 3;
+  ao: 0 | 1 | 2;
+  bloom: boolean;
+  shafts: boolean;
+  msaa: 0 | 4 | 8;
+  water: 0 | 1 | 2;
+  particles: 0 | 1 | 2;
+  decor: boolean;
+}
+export type Preset = 'potato' | 'niedrig' | 'mittel' | 'hoch' | 'ultra';
+export const PRESETS: Record<Preset, Gfx> = {
+  potato: { scale: 0.5, autoScale: true, shadows: 0, material: 0, textures: 0, ao: 0, bloom: false, shafts: false, msaa: 0, water: 0, particles: 0, decor: false },
+  niedrig: { scale: 0.75, autoScale: true, shadows: 0, material: 0, textures: 1, ao: 0, bloom: false, shafts: false, msaa: 0, water: 0, particles: 1, decor: true },
+  mittel: { scale: 1, autoScale: true, shadows: 1, material: 1, textures: 1, ao: 0, bloom: false, shafts: false, msaa: 4, water: 1, particles: 1, decor: true },
+  hoch: { scale: 1, autoScale: true, shadows: 2, material: 1, textures: 2, ao: 1, bloom: true, shafts: false, msaa: 4, water: 1, particles: 2, decor: true },
+  ultra: { scale: 1.5, autoScale: false, shadows: 3, material: 2, textures: 3, ao: 2, bloom: true, shafts: true, msaa: 8, water: 2, particles: 2, decor: true },
+};
+export const PRESET_NAMES: Record<Preset, string> = { potato: 'Potato', niedrig: 'Niedrig', mittel: 'Mittel', hoch: 'Hoch', ultra: 'Ultra' };
+
+export const ACTIONS = {
+  vor: ['KeyW', 'Vorwärts'], zurueck: ['KeyS', 'Rückwärts'], links: ['KeyA', 'Links'], rechts: ['KeyD', 'Rechts'],
+  sprung: ['Space', 'Springen'], rutschen: ['ShiftLeft', 'Rutschen / Ducken'], stoss: ['KeyE', 'Federstoß'],
+  laden: ['KeyR', 'Nachladen'], waffe1: ['Digit1', 'Hauptwaffe'], waffe2: ['Digit2', 'Zweitwaffe'], tafel: ['Tab', 'Punktetafel'],
+} as const;
+export type Action = keyof typeof ACTIONS;
+
+export interface Settings {
+  name: string; token: string; primary: number;
+  preset: Preset | 'eigen'; gfx: Gfx;
+  fov: number; sens: number; aimSens: number; volume: number; shake: boolean; fps: boolean;
+  keys: Record<Action, string>;
+}
+
+const KEY = 'cranker.v1';
+
+function guess(): Preset {
+  const cores = navigator.hardwareConcurrency || 4;
+  const touch = matchMedia('(pointer: coarse)').matches;
+  let gpu = '';
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+    gpu = (gl && String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER))) || '';
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch { /* egal */ }
+  if (/swiftshader|llvmpipe|software|basic render/i.test(gpu)) return 'potato';
+  if (touch) return cores >= 8 ? 'niedrig' : 'potato';
+  if (/RTX|RX [6-9]\d{3}|Apple M\d (Pro|Max|Ultra)/i.test(gpu)) return 'hoch';
+  if (/GTX|Radeon|Apple|Arc/i.test(gpu)) return 'mittel';
+  return cores <= 4 ? 'potato' : 'niedrig';
+}
+
+export function loadSettings(): Settings {
+  let raw: Partial<Settings> = {};
+  try { raw = JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { /* neu anfangen */ }
+  const preset = raw.preset ?? guess();
+  const keys = Object.fromEntries(Object.entries(ACTIONS).map(([k, v]) => [k, v[0]])) as Record<Action, string>;
+  return {
+    name: '', primary: 0, fov: 100, sens: 1, aimSens: 0.8, volume: 0.6, shake: true, fps: false, ...raw,
+    token: raw.token ?? (crypto.randomUUID?.() ?? ''),
+    preset, gfx: preset === 'eigen' ? { ...PRESETS.mittel, ...raw.gfx } : { ...PRESETS[preset] }, keys: { ...keys, ...raw.keys },
+  };
+}
+export function saveSettings(s: Settings) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* privater Modus */ } }

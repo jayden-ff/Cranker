@@ -1,0 +1,125 @@
+import * as THREE from 'three';
+import { Water } from 'three/addons/objects/Water.js';
+import type { World } from '../../shared/collision';
+import type { MapDef } from '../../shared/maps';
+import type { PlayerInfo, RemoteState } from '../../shared/protocol';
+import type { Gfx } from '../settings';
+import { Effects } from './effects';
+import { Figure, ViewModel } from './figures';
+import { buildMap, type MapMesh } from './mapmesh';
+import { Post } from './post';
+import { skyline, skyMesh, waterMesh, waveNormals } from './sky';
+
+/** Alles, was gezeichnet wird. Wird bei neuer Map oder neuen Grafikoptionen komplett neu aufgebaut. */
+export class View {
+  renderer: THREE.WebGLRenderer; scene!: THREE.Scene; cam = new THREE.PerspectiveCamera(75, 1, 0.05, 420);
+  fx!: Effects; gun!: ViewModel; private map: MapMesh | null = null; private post: Post | null = null; private figs = new Map<number, Figure>(); private figMat!: THREE.Material;
+  private zone!: THREE.Mesh; private sky!: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>; private water: THREE.Object3D | null = null; private waves: THREE.Texture | null = null; private light!: THREE.DirectionalLight; private env: THREE.WebGLRenderTarget | null = null;
+  private gfx!: Gfx; private dyn = 1; private ema = 16; private hold = 0; private time = 0; private antialias: boolean; private low = false;
+  calls = 0; tris = 0;
+
+  constructor(public canvas: HTMLCanvasElement, g: Gfx) {
+    this.antialias = g.msaa > 0 && !this.wantsPost(g);
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.antialias, powerPreference: 'high-performance', stencil: false });
+    this.renderer.info.autoReset = false; this.cam.rotation.order = 'YXZ';
+  }
+  private wantsPost(g: Gfx) { return g.bloom || g.ao > 0 || g.shafts; }
+  /** Direkte Kantenglättung lässt sich nur mit einer frischen Zeichenfläche umschalten. */
+  needsNewCanvas(g: Gfx) { return (g.msaa > 0 && !this.wantsPost(g)) !== this.antialias && !this.wantsPost(g); }
+
+  load(def: MapDef, world: World, g: Gfx) {
+    this.clear(); this.gfx = g; this.dyn = 1; this.low = g.material === 0;
+    const r = this.renderer, l = def.look, sc = (this.scene = new THREE.Scene());
+    r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1; r.shadowMap.enabled = g.shadows > 0; r.shadowMap.type = THREE.PCFShadowMap;
+    sc.fog = new THREE.Fog(l.fog, l.fogNear, l.fogFar);
+    this.sky = skyMesh(def, !this.low); sc.add(this.sky);
+    if (g.decor) sc.add(skyline(def));
+    sc.add(new THREE.HemisphereLight(l.ambient, l.ambientGround, l.ambientPower * (this.low ? 1.5 : 0.95)));
+    const sun = (this.light = new THREE.DirectionalLight(l.sunColor, l.sunPower * (this.low ? 0.72 : 1))); sun.position.set(...l.sun).normalize().multiplyScalar(80); sc.add(sun);
+    if (g.shadows) {
+      const b = new THREE.Box3(); for (const s of def.solids) { b.expandByPoint(new THREE.Vector3(s.x0, Math.max(-1, s.y0), s.z0)); b.expandByPoint(new THREE.Vector3(s.x1, s.y1, s.z1)); }
+      const cam = sun.shadow.camera; sun.updateMatrixWorld(); const m = new THREE.Matrix4().lookAt(sun.position, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)); m.setPosition(sun.position); b.applyMatrix4(m.invert());
+      cam.left = b.min.x; cam.right = b.max.x; cam.bottom = b.min.y; cam.top = b.max.y; cam.near = -b.max.z; cam.far = -b.min.z; cam.updateProjectionMatrix();
+      sun.castShadow = true; const s = Math.min([0, 1536, 2048, 4096][g.shadows], r.capabilities.maxTextureSize); sun.shadow.mapSize.set(s, s); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035; sun.shadow.radius = g.shadows === 3 ? 1.6 : 1.2;
+      sun.shadow.autoUpdate = g.shadows > 1; sun.shadow.needsUpdate = true;
+    }
+    this.map = buildMap(def, g, g.textures > 1 ? r.capabilities.getMaxAnisotropy() : 2); sc.add(this.map.group);
+    this.figMat = g.material === 0 ? new THREE.MeshLambertMaterial({ vertexColors: true }) : g.material === 1 ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.05 }) : new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.12 });
+    if (g.material > 0) {
+      const pm = new THREE.PMREMGenerator(r), only = new THREE.Scene(), k = skyMesh(def, false); k.material.toneMapped = false; only.add(k); this.env = pm.fromScene(only, 0.02, 0.1, 50); sc.environment = this.env.texture; sc.environmentIntensity = 0.45; k.geometry.dispose(); k.material.dispose();
+      if (g.material === 2) {
+        // Ultra: Spiegelungen zeigen die echte Umgebung der Map statt nur den Himmel
+        const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(0.1, 300, rt); cc.position.set(-15, 5, 14); cc.update(r, sc);
+        const e = pm.fromCubemap(rt.texture); this.env.dispose(); this.env = e; sc.environment = e.texture; sc.environmentIntensity = 0.6; rt.dispose();
+      }
+      pm.dispose();
+    }
+    if (l.water) {
+      if (g.water > 0) this.waves = waveNormals(g.water === 2 ? 512 : 256);
+      if (g.water === 2) {
+        this.waves!.repeat.set(1, 1);
+        const w = new Water(new THREE.PlaneGeometry(420, 420), { textureWidth: 1024, textureHeight: 1024, waterNormals: this.waves!, sunDirection: new THREE.Vector3(...l.sun).normalize(), sunColor: l.sunColor, waterColor: 0x0f4a50, distortionScale: 1.6, fog: true });
+        w.rotation.x = -Math.PI / 2; w.position.y = l.water.y; (w.material as THREE.ShaderMaterial).uniforms.size.value = 5; this.water = w;
+      } else this.water = waterMesh(def, g, this.waves);
+      sc.add(this.water);
+    }
+    if (def.id === 'kesselschlucht') for (const [y, o] of [[-15.5, 1], [-11, 0.4], [-7.5, 0.22]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshBasicMaterial({ color: 0xc4664a, transparent: o < 1, opacity: o, depthWrite: o === 1, fog: false })); m.rotation.x = -Math.PI / 2; m.position.y = y; sc.add(m); }
+    this.fx = new Effects(g.particles, g.bloom, (x, y, z) => world.floor(x, y, z, 0.01)); sc.add(this.fx.group);
+    this.gun = new ViewModel(this.figMat, this.figMat); this.cam.add(this.gun.root); sc.add(this.cam);
+    this.zone = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })); this.zone.visible = false; sc.add(this.zone);
+    this.post = this.wantsPost(g) ? new Post(r, g, l.sun, l.sunColor) : null; r.autoClear = true;
+    this.resize(); r.compile(sc, this.cam);
+  }
+
+  setZone(z: { x: number; y: number; z: number; r: number } | null, color: number) { this.zone.visible = !!z; if (z) { this.zone.position.set(z.x, z.y + 0.6, z.z); this.zone.scale.set(z.r, 1.2, z.r); (this.zone.material as THREE.MeshBasicMaterial).color.set(color); } }
+
+  players(list: RemoteState[], info: Map<number, PlayerInfo>, team: number, dt: number) {
+    const seen = new Set<number>();
+    for (const p of list) {
+      seen.add(p.id); const i = info.get(p.id); if (!i) continue;
+      let f = this.figs.get(p.id);
+      if (f && f.color !== i.color) { this.scene.remove(f.root); this.figs.delete(p.id); f = undefined; }
+      if (!f) { f = new Figure(this.figMat, i.color, this.gfx.shadows > 1); if (team >= 0 && i.team === team) f.root.add((f.tag = nameTag(i.name))); this.figs.set(p.id, f); this.scene.add(f.root); }
+      f.update(p, dt);
+    }
+    for (const [id, f] of this.figs) if (!seen.has(id)) { this.scene.remove(f.root); this.figs.delete(id); }
+  }
+  color(id: number) { return this.figs.get(id)?.color ?? 0xefe3c8; }
+
+  resize() {
+    const w = innerWidth, h = innerHeight, k = Math.min(devicePixelRatio || 1, this.gfx.scale > 1 ? 3 : 2) * this.gfx.scale * this.dyn;
+    this.renderer.setPixelRatio(1); const pw = Math.max(160, Math.round(w * k)), ph = Math.max(90, Math.round(h * k));
+    this.renderer.setSize(pw, ph, false); this.post?.size(pw, ph); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
+  }
+
+  render(dt: number) {
+    this.time += dt; this.sky.material.uniforms.time.value = this.time;
+    for (const s of this.map!.spin) s.o.rotation.z += s.speed * dt;
+    if (this.water) { if (this.gfx.water === 2) ((this.water as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time.value = this.time * 0.6; else this.waves?.offset.set(this.time * 0.02, this.time * 0.013); }
+    this.fx.update(dt); this.renderer.info.reset();
+    if (this.post) this.post.render(this.scene, this.cam); else this.renderer.render(this.scene, this.cam);
+    this.calls = this.renderer.info.render.calls; this.tris = this.renderer.info.render.triangles;
+    // Auflösung automatisch anpassen, wenn die Bilder nicht mehr hinterherkommen
+    if (this.gfx.autoScale && dt < 0.25) {
+      this.ema += (dt * 1000 - this.ema) * 0.05; this.hold -= dt;
+      if (this.hold <= 0) {
+        if (this.ema > 20 && this.dyn > 0.5) { this.dyn = Math.max(0.5, this.dyn - 0.1); this.hold = 1.2; this.resize(); }
+        else if (this.ema < 17.2 && this.dyn < 1) { this.dyn = Math.min(1, this.dyn + 0.05); this.hold = 4; this.resize(); }
+      }
+    }
+  }
+
+  private clear() {
+    this.post?.dispose(); this.post = null; this.map?.dispose(); this.map = null; this.fx?.dispose(); this.env?.dispose(); this.env = null; this.waves?.dispose(); this.waves = null; this.water = null; this.figs.clear(); this.light?.dispose();
+    if (this.gun) this.cam.remove(this.gun.root);
+    this.scene?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.material && !Array.isArray(m.material)) m.material.dispose(); });
+  }
+  dispose() { this.clear(); this.renderer.dispose(); this.renderer.forceContextLoss(); }
+}
+
+function nameTag(name: string) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 48; const q = c.getContext('2d')!;
+  q.font = '600 30px Barlow, sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.lineWidth = 6; q.strokeStyle = '#14262a'; q.fillStyle = '#efe3c8'; q.strokeText(name, 128, 24); q.fillText(name, 128, 24);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false })); s.scale.set(2.1, 0.4, 1); s.position.y = 2.2; return s;
+}
