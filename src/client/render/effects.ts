@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 0, 1), c = new THREE.Color();
+const RINGS = 24;
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 interface Bit { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; w: number; life: number; max: number; size: number; g: number }
@@ -42,6 +43,8 @@ export class Effects {
   private booms: { mesh: THREE.Mesh; t: number; r: number }[] = []; private balls: THREE.Mesh[] = [];
   private ballGeo = new THREE.SphereGeometry(0.14, 8, 6); private ballMats: THREE.MeshBasicMaterial[];
 
+  private rings: THREE.InstancedMesh; private ring: { p: THREE.Vector3; n: THREE.Vector3; t: number; max: number; r0: number; r1: number; go: number }[] = []; private rh = 0;
+
   private smoke: Smoke | null = null; private vents: [number, number, number, number][] = []; private ventT = 0;
 
   constructor(private level: 0 | 1 | 2, glow: boolean, private floor: (x: number, y: number, z: number) => number, air?: { sun: THREE.Color; fog: THREE.Fog; vents: [number, number, number, number][] }) {
@@ -56,7 +59,11 @@ export class Effects {
     this.bits.frustumCulled = this.trace.frustumCulled = false;
     for (let i = 0; i < 6; i++) { const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb35a).multiplyScalar(glow ? 2 : 1), ...add })); mesh.visible = false; this.booms.push({ mesh, t: 0, r: 3 }); this.group.add(mesh); }
     this.ballMats = [0xffa040, 0x59d0d6, 0xf1e4c4, 0xe8573d].map((k, i) => new THREE.MeshBasicMaterial({ color: new THREE.Color(k).multiplyScalar(glow && i === 0 ? 2.4 : 1) }));
-    this.group.add(this.bits, this.trace);
+    // Federwindungen: Ringe, die bei Kniffen aufspringen. Ein Draw-Call, und nur solange welche zu sehen sind
+    this.rings = new THREE.InstancedMesh(new THREE.TorusGeometry(1, 0.028, level ? 5 : 3, level ? 26 : 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb545).multiplyScalar(glow ? 1.2 : 0.9), ...add }), RINGS);
+    this.rings.frustumCulled = this.rings.visible = false;
+    for (let i = 0; i < RINGS; i++) { this.rings.setMatrixAt(i, ZERO); this.ring.push({ p: new THREE.Vector3(), n: new THREE.Vector3(), t: 0, max: 1, r0: 0, r1: 0, go: 0 }); }
+    this.group.add(this.bits, this.trace, this.rings);
   }
 
   burst(x: number, y: number, z: number, n: number, color: number, speed: number, size: number, life: number, nx = 0, ny = 0.4, nz = 0, g = 16) {
@@ -72,6 +79,11 @@ export class Effects {
   /** Staubwolke am Einschlag */
   dust(x: number, y: number, z: number, nx: number, ny: number, nz: number, color: number) { const l = c.set(color); this.smoke?.puff(x, y, z, nx * 1.4, ny * 1.4 + 0.2, nz * 1.4, 0.7, 0.28, 0.4, 0.25 + (l.r + l.g + l.b) / 3 * 0.8); }
   tracer(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w = 0.02) { const t = this.tr[this.th]; this.th = (this.th + 1) % 64; t.a.set(ax, ay, az); t.b.set(bx, by, bz); t.t = 0.09; t.w = w; }
+  /** Windungen, die sich entlang (nx, ny, nz) auseinanderziehen */
+  coil(x: number, y: number, z: number, nx: number, ny: number, nz: number, r: number, reach = 1.1, life = 0.32, turns = 3) {
+    for (let i = 0; i < turns; i++) { const o = this.ring[this.rh]; this.rh = (this.rh + 1) % RINGS; o.p.set(x, y, z); o.n.set(nx, ny, nz).normalize(); o.max = o.t = life * (1 + i * 0.12); o.r0 = r * 0.5; o.r1 = r * (1 - i * 0.2); o.go = reach * i / 2; }
+    this.rings.visible = true;
+  }
   boom(x: number, y: number, z: number, r = 3.4) {
     if (r === 0) { this.burst(x, y, z, 9, 0x8fe3e6, 3, 0.05, 0.5); return; }
     const b = this.booms.reduce((p, o) => (o.t < p.t ? o : p)); b.t = 0.28; b.r = r; b.mesh.position.set(x, y, z); b.mesh.visible = true;
@@ -108,6 +120,16 @@ export class Effects {
       this.trace.setMatrixAt(i, m.compose(v, q, s.set(t.w * (1 - f), t.w * (1 - f), l)));
     });
     if (moved) this.trace.instanceMatrix.needsUpdate = true;
+    if (this.rings.visible) {
+      let any = false;
+      this.ring.forEach((o, i) => {
+        if (o.t <= 0) return; o.t -= dt; if (o.t <= 0) { this.rings.setMatrixAt(i, ZERO); return; }
+        any = true; const f = 1 - o.t / o.max, e = 1 - (1 - f) * (1 - f), k = o.r0 + (o.r1 - o.r0) * e;
+        q.setFromUnitVectors(up, o.n); v.copy(o.p).addScaledVector(o.n, 0.05 + o.go * e); this.rings.setMatrixAt(i, m.compose(v, q, s.set(k, k, Math.max(0.01, k * (1 - f)))));
+      });
+      this.rings.instanceMatrix.needsUpdate = true; this.rings.visible = any;
+      (this.rings.material as THREE.MeshBasicMaterial).opacity = 0.5;
+    }
     for (const b of this.booms) if (b.t > 0) { b.t -= dt; const f = 1 - b.t / 0.28; b.mesh.visible = b.t > 0; b.mesh.scale.setScalar(0.4 + b.r * 0.9 * Math.sqrt(Math.min(1, f))); (b.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - f) * 0.7; }
   }
   dispose() { this.group.traverse((o) => { const k = o as THREE.Mesh; if (k.isMesh) { k.geometry.dispose(); (k.material as THREE.Material).dispose(); } }); this.ballGeo.dispose(); this.ballMats.forEach((q) => q.dispose()); }

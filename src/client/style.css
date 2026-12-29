@@ -181,3 +181,9 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 }
 #modes button[data-n]:not([data-n=""])::after { content: attr(data-n); display: inline-block; margin-top: 7px; padding: 1px 9px 2px; background: var(--tinte0); color: #fff; font-weight: 700; font-size: 14px; }
 #zonemark { z-index: 1; }
+
+/* Kette der Kniffe: Zähne über der Feder, lackiert = geschafft */
+#flow { position: absolute; left: 50%; bottom: calc(100% + 16px); transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; font: var(--fett); font-size: 17px; color: #fff; white-space: nowrap; -webkit-text-stroke: 4px var(--tinte0); paint-order: stroke fill; }
+#flow div { display: flex; gap: 3px; } #flow i { width: 22px; height: 9px; background: var(--tief); box-shadow: 0 0 0 1px var(--tinte0); clip-path: polygon(3px 0, calc(100% - 3px) 0, 100% 100%, 0 100%); } #flow i.on { background: var(--lack); } #flow.hot { font-size: 23px; color: #ffd02e; } #flow.hot i.on { background: #ffd02e; }
+#tricks { display: grid; gap: 4px; } #tricks p { background: var(--hell); padding: 9px 12px 11px; font-size: 15px; } #tricks b { display: block; font: var(--fett); font-size: 18px; margin-bottom: 4px; }
+@media (pointer: coarse) { #flow { font-size: 14px; bottom: calc(100% + 8px); } #flow.hot { font-size: 17px; } #flow i { width: 16px; height: 7px; } }

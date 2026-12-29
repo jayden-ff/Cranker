@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Move } from '../shared/movement';
 import type { Mode } from '../shared/modes';
 import type { PlayerInfo, ServerMsg } from '../shared/protocol';
 import { LADDER, WEAPONS, type Weapon } from '../shared/weapons';
@@ -16,10 +17,10 @@ function pale(c: number) { let k = 0, o = c; while (light(o) < 0.3 && k < 1) { k
 
 export interface HudData {
   hp: number; alive: boolean; respawn: number; killer: string; ammo: number; mag: number; weapon: Weapon; other: string; reload: number; spring: number; speed: number; scoped: boolean; aim: boolean; spread: number;
-  mode: Mode; state: Extract<ServerMsg, { t: 'state' }> | null; time: number; next: number; id: number; team: number; color: number; board: boolean; cam: THREE.PerspectiveCamera; zone: { x: number; y: number; z: number; text: string } | null; running: boolean; ping: number; room: string; target: string;
+  mode: Mode; state: Extract<ServerMsg, { t: 'state' }> | null; time: number; next: number; id: number; team: number; color: number; board: boolean; cam: THREE.PerspectiveCamera; zone: { x: number; y: number; z: number; text: string } | null; running: boolean; chain: number; hot: number; ping: number; room: string; target: string;
 }
 
-const IDS = ['hp', 'hpfill', 'speed', 'spring', 'springfill', 'springkey', 'ammo', 'ammoslot', 'ammofill', 'gun', 'other', 'belt', 'cross', 'dot', 'scope', 'hitmark', 'target', 'banner', 'dead', 'deadby', 'deadin', 'clock', 'solo', 'tred', 'tblue', 'zonemark', 'zonedist', 'board', 'pain', 'streaks', 'numbers', 'hurts', 'feed'] as const;
+const IDS = ['hp', 'hpfill', 'speed', 'spring', 'springfill', 'springkey', 'ammo', 'ammoslot', 'ammofill', 'gun', 'other', 'belt', 'cross', 'dot', 'scope', 'hitmark', 'target', 'banner', 'dead', 'deadby', 'deadin', 'clock', 'solo', 'tred', 'tblue', 'zonemark', 'zonedist', 'board', 'pain', 'streaks', 'numbers', 'hurts', 'feed', 'flow', 'flowname'] as const;
 type Id = (typeof IDS)[number];
 
 /**
@@ -28,7 +29,7 @@ type Id = (typeof IDS)[number];
  * und alles, was sich laufend bewegt, bewegt sich über transform statt über Größe oder Position.
  */
 export class Hud {
-  private e = Object.fromEntries(IDS.map((i) => [i, $(i)])) as Record<Id, HTMLElement>; private arms = Array.from(this.e.cross.children) as HTMLElement[];
+  private e = Object.fromEntries(IDS.map((i) => [i, $(i)])) as Record<Id, HTMLElement>; private teeth = Array.from(this.e.flow.querySelectorAll('i')); private arms = Array.from(this.e.cross.children) as HTMLElement[];
   private holes = matchMedia('(pointer: coarse)').matches ? 10 : 20; private last: Record<string, string | number | boolean> = {}; private v = new THREE.Vector3(); private nums: { e: HTMLElement; p: THREE.Vector3; t: number }[] = []; private hitT = 0; private boardT = 0; private bannerT = 0; private speedT = 0; private seen: HudData['state'] = null;
   private is(k: string, v: string | number | boolean) { if (this.last[k] === v) return false; this.last[k] = v; return true; }
   private text(id: Id, v: string | number) { if (this.is(id, v)) this.e[id].textContent = String(v); }
@@ -43,6 +44,8 @@ export class Hud {
   }
   hurt(dx: number, dz: number) { const a = el('i', 'hurt'); a.dataset.a = String(Math.atan2(-dx, -dz)); this.e.hurts.append(a); setTimeout(() => a.remove(), 900); this.flash('pain', 0.9, 420); }
   dash() { this.flash('streaks', 0.8, 320); }
+  /** Name des letzten Kniffs über der Feder */
+  trick(name: string) { this.text('flowname', name); }
   spawned() { this.e.hurts.replaceChildren(); }
   private say(t: string, s: number) { this.text('banner', t); this.show('banner', true); this.bannerT = s; }
   killed(name: string, head: boolean) { this.say(head ? `Kopftreffer: ${name}` : `${name} zerlegt`, 1.5); }
@@ -68,6 +71,11 @@ export class Hud {
     const sp = Math.round(d.spring * 100);
     if (this.is('springv', sp)) { e.springfill.style.transform = `translateY(${100 - sp}%)`; e.springkey.style.transform = `rotate(${(sp * 3.6).toFixed(0)}deg)`; }
     if (this.is('ready', d.spring >= 0.5)) e.spring.classList.toggle('ready', d.spring >= 0.5);
+    // Kette: ein Zahn pro Kniff. Überdreht: alle Zähne lackiert, sie laufen mit der Zeit ab
+    this.show('flow', d.alive && (d.chain > 0 || d.hot > 0));
+    const teeth = d.hot > 0 ? Math.ceil(d.hot / Move.HOT_TIME * 5) : Math.min(5, d.chain);
+    if (this.is('teeth', teeth)) this.teeth.forEach((t, i) => t.classList.toggle('on', i < teeth));
+    if (this.is('hot', d.hot > 0)) e.flow.classList.toggle('hot', d.hot > 0);
     this.speedT -= dt; if (this.speedT <= 0) { this.speedT = 0.1; this.text('speed', d.speed.toFixed(0) + ' m/s'); }
     this.show('scope', d.scoped); this.show('cross', d.alive && !d.scoped && !(d.aim && w.pellets === 1)); this.show('dot', d.alive && d.aim && !d.scoped); this.text('target', d.alive ? d.target : '');
     const g = Math.round(Math.min(70, 3 + d.spread * 0.8)); if (this.is('gap', g)) this.arms.forEach((a, i) => { a.style.transform = i < 2 ? `translateY(${i ? g : -g}px)` : `translateX(${i > 2 ? g : -g}px)`; });

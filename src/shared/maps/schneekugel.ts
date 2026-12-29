@@ -74,7 +74,7 @@ export function schneekugel(): MapDef {
   });
   return {
     id: 'schneekugel', name: 'Schneekugel', blurb: 'Winterdorf unter Glas, gekämpft wird auf den Dächern',
-    solids: b.solids, decor: b.decor, spawns: b.spawns, zones: b.zones, killY: -10,
+    solids: b.solids, decor: b.decor, spawns: b.spawns, zones: b.zones, area: [31.5, 26], killY: -10,
     look: {
       skyTop: 0x5f93c4, skyHorizon: 0xf3dfdf, ground: 0xb9c8d6,
       sun: [0.62, 0.52, 0.5], sunColor: 0xffdcb8, sunPower: 2.5,

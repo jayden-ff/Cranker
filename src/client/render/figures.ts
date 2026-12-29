@@ -129,7 +129,7 @@ export class Figure {
     const want = r.sliding ? 0.62 : r.crouched ? 0.66 : 1; this.squash += (want - this.squash) * Math.min(1, dt * 14);
     this.tilt.scale.y = this.squash; this.tilt.position.y = Math.abs(Math.sin(this.phase)) * 0.05 * run * (r.grounded ? 1 : 0);
     this.tilt.rotation.x = r.sliding ? 0.35 : -0.1 * run * Math.sign(fwd || 1);
-    this.hand.rotation.x = r.pitch; this.key.rotation.z += dt * (1 + this.speed * 0.7);
+    this.hand.rotation.x = r.pitch; this.key.rotation.z += dt * (r.hot ? 26 : 1 + this.speed * 0.7);
     this.legs.forEach((l, i) => {
       l.position.y = 0.64 * this.squash; l.scale.y = this.squash;
       l.rotation.x = r.sliding ? 1.2 - i * 0.35 : r.grounded ? Math.sin(this.phase + i * Math.PI) * 0.75 * run : 0.5 - i * 0.9;

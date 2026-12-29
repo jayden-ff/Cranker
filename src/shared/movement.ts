@@ -7,6 +7,12 @@ import { clamp } from './math';
  *
  * Grundidee: Tempo ist eine Ressource. Rutschen, Springen und Wandsprünge halten den Schwung,
  * und Schwung zieht die Feder auf. Eine aufgezogene Feder entlädt sich als Federstoß.
+ *
+ * Vier Kniffe bauen darauf auf:
+ * - Abpraller: ein Federstoß gegen eine Wand wirft einen zurück, mit Tempo und einem Teil der Spannung.
+ * - Stempel: Rutschen in der Luft lässt einen fallen und staucht die Feder, der nächste Sprung oder Federstoß gibt die Wucht zurück.
+ * - Drehwurm: wer sich im Flug um sich selbst dreht, zieht sich auf wie mit dem Schlüssel.
+ * - Überdreht: fünf verschiedene Kniffe am Stück lösen für kurze Zeit die Bremse.
  */
 export const Move = {
   RUN: 8.6,
@@ -34,6 +40,27 @@ export const Move = {
   DASH_SPEED: 17,
   DASH_COST: 0.5,
   DASH_CD: 0.35,
+  /** so lange nach dem Federstoß prallt man noch ab */
+  BOUNCE_TIME: 0.5,
+  /** und so lange nach einem Abpraller den nächsten */
+  BOUNCE_AGAIN: 0.7,
+  BOUNCE_MIN: 5,
+  BOUNCE_OUT: 14,
+  BOUNCE_MAX: 22,
+  BOUNCES: 3,
+  DIVE: 9,
+  DIVE_HEIGHT: 1.9,
+  /** ab dieser Fallgeschwindigkeit staucht die Landung die Feder; ein normaler Sprung bleibt darunter */
+  PRESS_MIN: 9.5,
+  PRESS_TIME: 0.5,
+  PRESS_UP: 6,
+  /** schneller als das zählt eine Drehung nicht (Radiant pro Schritt), sonst wäre ein Sprung im Winkel schon eine Umdrehung */
+  SPIN_RATE: 0.3,
+  CHAIN_TIME: 2.4,
+  CHAIN_HOT: 5,
+  HOT_TIME: 4,
+  HOT_CAP: 20,
+  HOT_RUN: 1.12,
 } as const;
 
 export interface MoveState {
@@ -50,19 +77,57 @@ export interface MoveState {
   /** Federspannung 0..1 */
   spring: number;
   prev: number;
+  /** Blickrichtung im letzten Schritt, Drehung seit dem Absprung und gezählte Vierteldrehungen */
+  yaw: number; spin: number; spinQ: number;
+  /** gestauchte Feder 0..1 und wie lange sie noch hält */
+  press: number; pressT: number;
+  dashT: number; bounceT: number; bounces: number;
+  /** Kniffe am Stück, Restzeit, die letzten beiden Kniffe und die Restzeit von Überdreht */
+  chain: number; chainT: number; last: number; last2: number; hot: number;
   /** nur für Effekte: was in diesem Schritt passiert ist */
   fx: number;
 }
 
-export const Fx = { JUMP: 1, LAND: 2, SLIDE: 4, DASH: 8, WALLJUMP: 16, VAULT: 32 } as const;
+export const Fx = { JUMP: 1, LAND: 2, SLIDE: 4, DASH: 8, WALLJUMP: 16, VAULT: 32, BOUNCE: 64, STAMP: 128, DIVE: 256, RELEASE: 512, CLICK: 1024, TWIST: 2048, LINK: 4096, HOT: 8192 } as const;
+
+export const Trick = { SLIDE: 1, WALL: 2, VAULT: 3, DASH: 4, BOUNCE: 5, STAMP: 6, SPIN: 7 } as const;
+export const TRICK_NAMES = ['', 'Rutscher', 'Wandsprung', 'Hochzieher', 'Federstoß', 'Abpraller', 'Stempel', 'Drehwurm'];
 
 export const newMove = (x = 0, y = 0, z = 0): MoveState => ({
   x, y, z, vx: 0, vy: 0, vz: 0, grounded: false, crouched: false, sliding: false,
   coyote: 0, jumpBuf: 0, slideCd: 0, dashCd: 0, wallT: 0, wallX: 0, wallZ: 0, wallJumps: 0,
-  spring: 0.5, prev: 0, fx: 0,
+  spring: 0.5, prev: 0, yaw: 0, spin: 0, spinQ: 0, press: 0, pressT: 0, dashT: 0, bounceT: 0, bounces: 0,
+  chain: 0, chainT: 0, last: 0, last2: 0, hot: 0, fx: 0,
 });
 
 export const heightOf = (s: { crouched: boolean }) => (s.crouched ? HEIGHT_CROUCH : HEIGHT);
+
+const wind = (s: MoveState, by: number) => { s.spring = clamp(s.spring + by, 0, 1); };
+
+/** Hängt einen Kniff an die Kette. Nur Abwechslung zählt: was unter den letzten beiden war, bringt nichts. */
+function link(s: MoveState, k: number): boolean {
+  if (s.chainT > 0 && (k === s.last || k === s.last2)) return false;
+  s.chain = s.chainT > 0 ? Math.min(99, s.chain + 1) : 1;
+  s.last2 = s.chain > 1 ? s.last : 0; s.last = k; s.chainT = Move.CHAIN_TIME;
+  s.fx |= Fx.LINK;
+  if (s.chain > 2) wind(s, 0.05);
+  if (s.chain >= Move.CHAIN_HOT) { if (s.hot === 0) s.fx |= Fx.HOT; s.hot = Move.HOT_TIME; }
+  return true;
+}
+
+/** Drehung im Flug: jede Vierteldrehung rastet einmal ein, ab der halben zieht sie die Feder auf. */
+function twist(s: MoveState, yaw: number) {
+  let d = yaw - s.yaw; d -= Math.PI * 2 * Math.round(d / (Math.PI * 2));
+  s.yaw = yaw;
+  if (s.grounded) { s.spin = 0; s.spinQ = 0; return; }
+  if (Math.hypot(s.vx, s.vz) < 5) return;
+  s.spin += clamp(d, -Move.SPIN_RATE, Move.SPIN_RATE);
+  if (s.spinQ >= 4 || Math.abs(s.spin) < (s.spinQ + 1) * Math.PI / 2) return;
+  s.spinQ++; s.fx |= Fx.CLICK;
+  if (s.spinQ === 2) { link(s, Trick.SPIN); wind(s, 0.08); }
+  else if (s.spinQ === 3) wind(s, 0.06);
+  else if (s.spinQ === 4) { wind(s, 0.12); s.fx |= Fx.TWIST; }
+}
 
 const slope = { x: 0, y: 1, z: 0 };
 
@@ -81,6 +146,12 @@ export function stepMove(s: MoveState, cmd: Cmd, w: World, speedMul: number) {
   s.slideCd = Math.max(0, s.slideCd - DT);
   s.dashCd = Math.max(0, s.dashCd - DT);
   s.wallT = Math.max(0, s.wallT - DT);
+  s.dashT = Math.max(0, s.dashT - DT);
+  s.bounceT = Math.max(0, s.bounceT - DT);
+  s.hot = Math.max(0, s.hot - DT);
+  if ((s.chainT = Math.max(0, s.chainT - DT)) === 0) s.chain = 0;
+  if (s.grounded && (s.pressT = Math.max(0, s.pressT - DT)) === 0) s.press = 0;
+  twist(s, cmd.yaw);
   s.coyote = s.grounded ? Move.COYOTE : Math.max(0, s.coyote - DT);
   s.jumpBuf = pressed & Btn.JUMP ? Move.JUMP_BUFFER : Math.max(0, s.jumpBuf - DT);
 
@@ -107,15 +178,20 @@ export function stepMove(s: MoveState, cmd: Cmd, w: World, speedMul: number) {
   // Ducken und Rutschen
   let speed = Math.hypot(s.vx, s.vz);
   const wantCrouch = (b & Btn.CROUCH) !== 0;
+  if (pressed & Btn.CROUCH && !s.grounded && s.coyote === 0 && s.vy > -Move.DIVE) {
+    // Stempel: nur mit genug Luft nach unten, damit Ducken kurz vor der Landung weiter zum Rutschen führt
+    const drop = s.y - w.floor(s.x, s.y + 0.02, s.z);
+    if (drop > Move.DIVE_HEIGHT && drop < 40) { s.vy = -Move.DIVE; s.dashT = 0; s.fx |= Fx.DIVE; }
+  }
   if (wantCrouch) {
     s.crouched = true;
     if (s.grounded && !s.sliding && speed > Move.SLIDE_MIN) {
       s.sliding = true;
       if (s.slideCd === 0) {
-        const to = Math.max(speed, Math.min(Move.SLIDE_BOOST, speed + 4.5));
+        const to = Math.max(speed, Math.min(Move.SLIDE_BOOST, speed + 4.5) + s.press * 3);
         s.vx *= to / speed; s.vz *= to / speed; speed = to;
         s.slideCd = Move.SLIDE_CD;
-        s.fx |= Fx.SLIDE;
+        s.fx |= Fx.SLIDE; link(s, Trick.SLIDE);
       }
     }
   } else if (s.crouched && w.free(s.x, s.y, s.z, HEIGHT)) s.crouched = false;
@@ -126,16 +202,18 @@ export function stepMove(s: MoveState, cmd: Cmd, w: World, speedMul: number) {
     let dx = wx, dz = wz;
     if (wl === 0) { dx = -sin; dz = -cos; }
     const along = Math.max(0, s.vx * dx + s.vz * dz);
-    const v = Math.max(Move.DASH_SPEED, Math.min(along + 5, 21));
+    const v = Math.max(Move.DASH_SPEED, Math.min(along + 5, 21)) + s.press * 3;
     s.vx = dx * v; s.vz = dz * v;
     s.vy = Math.max(s.vy, s.grounded ? 2.2 : 3.4);
     s.spring -= Move.DASH_COST;
     s.dashCd = Move.DASH_CD;
     s.grounded = false; s.coyote = 0; s.sliding = false;
-    s.fx |= Fx.DASH;
+    s.dashT = Move.BOUNCE_TIME; s.bounceT = 0;
+    if (s.press > 0) { s.press = 0; s.fx |= Fx.RELEASE; }
+    s.fx |= Fx.DASH; link(s, Trick.DASH);
   }
 
-  const max = Move.RUN * speedMul * (b & Btn.AIM ? Move.AIM_FACTOR : 1);
+  const max = Move.RUN * speedMul * (b & Btn.AIM ? Move.AIM_FACTOR : 1) * (s.hot > 0 ? Move.HOT_RUN : 1);
   if (s.grounded) {
     // Wer im Moment der Landung springt, verliert keinen Schwung.
     const hop = s.jumpBuf > 0 || (b & Btn.JUMP) !== 0;
@@ -172,7 +250,8 @@ export function stepMove(s: MoveState, cmd: Cmd, w: World, speedMul: number) {
     const sp = Math.hypot(s.vx, s.vz);
     const cap = sp < max * 0.8 ? max * 0.8 : Move.AIR_CAP;
     const add = cap - cur;
-    if (add > 0) {
+    // Nach einem Abpraller drückt man meist noch zur Wand: das soll den Schwung nicht auffressen
+    if (add > 0 && !(s.bounceT > 0 && cur < 0)) {
       const a = Math.min(add, (sp < max * 0.8 ? 28 : Move.AIR_ACCEL) * DT);
       s.vx += wx * a; s.vz += wz * a;
     }
@@ -185,8 +264,9 @@ export function stepMove(s: MoveState, cmd: Cmd, w: World, speedMul: number) {
 
   // weiche Obergrenze
   speed = Math.hypot(s.vx, s.vz);
-  if (speed > Move.SOFT_CAP) {
-    const k = 1 - (1 - Move.SOFT_CAP / speed) * 3 * DT;
+  const soft = s.hot > 0 ? Move.HOT_CAP : Move.SOFT_CAP;
+  if (speed > soft) {
+    const k = 1 - (1 - soft / speed) * 3 * DT;
     s.vx *= k; s.vz *= k;
   }
 
@@ -195,7 +275,8 @@ export function stepMove(s: MoveState, cmd: Cmd, w: World, speedMul: number) {
   if ((s.jumpBuf > 0 || (b & Btn.JUMP && s.grounded)) && (s.grounded || s.coyote > 0)) {
     // Rampen geben Höhe mit: die Bewegung den Hang hinauf wird zum Teil in Sprungkraft umgesetzt.
     const climb = s.grounded ? Math.max(0, -(s.vx * slope.x + s.vz * slope.z) / slope.y) : 0;
-    s.vy = Move.JUMP + Math.min(5, climb * 0.55);
+    s.vy = Math.min(15, Move.JUMP + Math.min(5, climb * 0.55) + s.press * Move.PRESS_UP);
+    if (s.press > 0) { s.press = 0; s.fx |= Fx.RELEASE; }
     s.grounded = false; s.coyote = 0; s.jumpBuf = 0; s.sliding = false;
     s.fx |= Fx.JUMP; jumped = true;
   } else if (s.jumpBuf > 0 && s.wallT > 0 && s.wallJumps < Move.WALLJUMPS) {
@@ -204,32 +285,36 @@ export function stepMove(s: MoveState, cmd: Cmd, w: World, speedMul: number) {
     s.vx += s.wallX * Move.WALLJUMP_OUT + wx * 1.5; s.vz += s.wallZ * Move.WALLJUMP_OUT + wz * 1.5;
     s.vy = Move.WALLJUMP_UP;
     s.wallJumps++; s.wallT = 0; s.jumpBuf = 0;
-    s.fx |= Fx.WALLJUMP; jumped = true;
+    s.fx |= Fx.WALLJUMP; jumped = true; link(s, Trick.WALL);
   }
 
   if (!s.grounded) s.vy = Math.max(-40, s.vy - Move.GRAVITY * DT);
   else s.vy = 0;
 
   const wasGrounded = s.grounded, fall = s.vy;
-  collide(s, w, wasGrounded, f > 0 || wl > 0, wx, wz);
+  collide(s, w, wasGrounded, f > 0 || wl > 0, wx, wz, cmd.pitch);
   if (!wasGrounded && s.grounded && !jumped) {
-    s.wallJumps = 0;
+    s.wallJumps = 0; s.bounces = 0; s.bounceT = 0;
     if (fall < -5) s.fx |= Fx.LAND;
+    if (wantCrouch && fall < -Move.PRESS_MIN) {
+      s.press = clamp((-fall - Move.PRESS_MIN) / 10, 0.15, 1); s.pressT = Move.PRESS_TIME;
+      s.fx |= Fx.STAMP; link(s, Trick.STAMP);
+    }
   }
 
   // Schwung zieht die Feder auf
   speed = Math.hypot(s.vx, s.vz);
-  s.spring = clamp(s.spring + (0.045 + Math.max(0, speed - Move.RUN) * 0.055) * DT, 0, 1);
+  wind(s, (0.045 + Math.max(0, speed - Move.RUN) * 0.055 + (s.hot > 0 ? 0.12 : 0)) * DT);
 }
 
-function collide(s: MoveState, w: World, wasGrounded: boolean, pushing: boolean, wx: number, wz: number) {
+function collide(s: MoveState, w: World, wasGrounded: boolean, pushing: boolean, wx: number, wz: number, pitch: number) {
   const h = heightOf(s);
   const dist = Math.max(Math.abs(s.vx), Math.abs(s.vy), Math.abs(s.vz)) * DT;
   const n = Math.max(1, Math.ceil(dist / 0.28)), dt = DT / n;
   let grounded = false;
   for (let i = 0; i < n; i++) {
-    axis(s, w, 0, s.vx * dt, h, wasGrounded, pushing, wx, wz);
-    axis(s, w, 1, s.vz * dt, h, wasGrounded, pushing, wx, wz);
+    axis(s, w, 0, s.vx * dt, h, wasGrounded, pushing, wx, wz, pitch);
+    axis(s, w, 1, s.vz * dt, h, wasGrounded, pushing, wx, wz, pitch);
     // senkrecht
     const dy = s.vy * dt;
     s.y += dy;
@@ -256,7 +341,14 @@ function collide(s: MoveState, w: World, wasGrounded: boolean, pushing: boolean,
   s.grounded = grounded;
 }
 
-function axis(s: MoveState, w: World, ax: 0 | 1, d: number, h: number, wasGrounded: boolean, pushing: boolean, wx: number, wz: number) {
+/** Eine Achse bewegen, danach der Spielfeldrand: über die Außenmauern kommt niemand, egal wie hoch er fliegt. */
+function axis(s: MoveState, w: World, ax: 0 | 1, d: number, h: number, wasGrounded: boolean, pushing: boolean, wx: number, wz: number, pitch: number) {
+  slideAxis(s, w, ax, d, h, wasGrounded, pushing, wx, wz, pitch);
+  if (ax === 0) { const lim = w.limX - HALF_W; if (Math.abs(s.x) > lim + 1e-6) { s.x = Math.sign(s.x) * lim; s.vx = 0; } }
+  else { const lim = w.limZ - HALF_W; if (Math.abs(s.z) > lim + 1e-6) { s.z = Math.sign(s.z) * lim; s.vz = 0; } }
+}
+
+function slideAxis(s: MoveState, w: World, ax: 0 | 1, d: number, h: number, wasGrounded: boolean, pushing: boolean, wx: number, wz: number, pitch: number) {
   if (d === 0) return;
   if (ax === 0) s.x += d; else s.z += d;
   const c = w.near(s.x - HALF_W, s.z - HALF_W, s.x + HALF_W, s.z + HALF_W);
@@ -290,11 +382,24 @@ function axis(s: MoveState, w: World, ax: 0 | 1, d: number, h: number, wasGround
     const toward = -(wx * nx + wz * nz);
     if (pushing && toward > 0.35 && rise > 0 && rise <= Move.VAULT && s.vy < 4.5 && w.free(s.x - nx * 0.15, top + 0.02, s.z - nz * 0.15, h)) {
       s.vy = Math.sqrt(2 * Move.GRAVITY * (rise + 0.12));
-      s.fx |= Fx.VAULT;
+      s.fx |= Fx.VAULT; link(s, Trick.VAULT);
       return; // Geschwindigkeit in Laufrichtung bleibt erhalten
     }
     if (rise > 0.9) { s.wallT = 0.16; s.wallX = nx; s.wallZ = nz; }
     if (s.vy > 0 && rise <= Move.VAULT && toward > 0.35) return;
   }
+  const into = Math.abs(ax === 0 ? s.vx : s.vz);
+  if (s.dashT > 0 && rise > 0.9 && into > Move.BOUNCE_MIN && s.bounces < Move.BOUNCES) { bounce(s, nx, nz, into, pitch); return; }
   if (ax === 0) s.vx = 0; else s.vz = 0;
+}
+
+/** Abpraller: Einfallswinkel gleich Ausfallswinkel, etwas schneller als vorher. Wer nach oben schaut, prallt höher ab. */
+function bounce(s: MoveState, nx: number, nz: number, into: number, pitch: number) {
+  if (nx) s.vx = nx * into; else s.vz = nz * into;
+  const sp = Math.hypot(s.vx, s.vz), k = Math.max(sp, Move.BOUNCE_OUT, Math.min(sp + 1.5, Move.BOUNCE_MAX)) / sp;
+  s.vx *= k; s.vz *= k;
+  s.vy = Math.max(s.vy, 5.6 + Math.max(0, Math.sin(pitch)) * 5);
+  wind(s, [0.25, 0.15, 0.1][s.bounces]);
+  s.bounces++; s.dashT = Move.BOUNCE_AGAIN; s.bounceT = 0.45; s.wallX = nx; s.wallZ = nz; s.wallT = 0;
+  s.fx |= Fx.BOUNCE; link(s, Trick.BOUNCE);
 }

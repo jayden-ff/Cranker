@@ -42,6 +42,8 @@ export interface MapDef {
   spawns: Spawn[];
   zones: Zone[];
   look: MapLook;
+  /** halbe Breite und Tiefe des Spielfelds: Innenseite der Außenmauern, oder ein Stück hinter dem letzten Steg */
+  area: [number, number];
   /** darunter ist man raus */
   killY: number;
 }

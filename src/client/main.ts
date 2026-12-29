@@ -32,7 +32,7 @@ sound.volume(S.volume); sound.musicVolume(S.music, false);
 
 function newView() { const c = document.createElement('canvas'); $('stage').replaceChildren(c); const v = new View(c, S.gfx); v.onReady = () => ($('loading').hidden = true); return v; }
 let stand = getMap(pick.map).spawns[0];
-function backdrop() { const m = getMap(pick.map), w = new World(m.solids); view.load(m, w, S.gfx);
+function backdrop() { const m = getMap(pick.map), w = new World(m.solids, ...m.area); view.load(m, w, S.gfx);
   // Für die Werkstatt: der Startpunkt mit dem weitesten freien Blick
   let far = 0; for (const s of m.spawns) { const d = w.ray(s.x, s.y + 1.4, s.z, -Math.sin(s.yaw), 0, -Math.cos(s.yaw), 40).t; if (d > far) { far = d; stand = s; } }
   view.gun.root.visible = false; $('loading').hidden = view.ready; shown = pick.map; document.body.dataset.map = pick.map; }
@@ -156,6 +156,12 @@ $('ctlopts').replaceChildren(
   range('Sichtfeld', 70, 130, 1, S.fov, (v) => v + '°', (v) => { S.fov = v; save(); }), range('Musik im Menü', 0, 1, 0.05, S.music, pc, (v) => { S.music = v; sound.start(); sound.musicVolume(v, !$('menu').hidden); save(); }), range('Lautstärke', 0, 1, 0.05, S.volume, pc, (v) => { S.volume = v; sound.volume(v); save(); }), check('Kamera wackelt bei Treffern', S.shake, (v) => { S.shake = v; save(); }),
 );
 const keyName = (c: string) => c.replace(/^Key|^Digit/, '').replace('ShiftLeft', 'Shift links').replace('Space', 'Leertaste').replace('ControlLeft', 'Strg links').replace(/^Arrow/, 'Pfeil ');
+$('tricks').replaceChildren(...([
+  ['Abpraller', 'Federstoß gegen eine Wand: du prallst ab wie eine Murmel und bekommst Spannung zurück. Schau nach oben, dann geht es höher.'],
+  ['Stempel', 'In der Luft auf Rutschen drücken: du stampfst runter und die Feder staucht sich. Gleich danach springen schleudert dich hoch, ein Federstoß nach vorn.'],
+  ['Drehwurm', 'Dreh dich im Flug um dich selbst. Ab einer halben Drehung zieht das deine Feder auf.'],
+  ['Überdreht', 'Fünf verschiedene Kniffe am Stück: vier Sekunden mehr Tempo, und die Feder lädt sich schneller.'],
+] as const).map(([a, t]) => { const p = el('p'); p.append(el('b', '', a), el('span', '', t)); return p; }));
 $('keys').replaceChildren(...(Object.keys(ACTIONS) as Action[]).map((a) => {
   const r = el('div', 'row', ACTIONS[a][1]), b = el('button', '', keyName(S.keys[a])) as HTMLButtonElement; r.append(b);
   b.onclick = () => { b.textContent = 'Taste drücken'; b.classList.add('wait'); addEventListener('keydown', (e) => { e.preventDefault(); e.stopImmediatePropagation(); if (e.code !== 'Escape') S.keys[a] = e.code; b.textContent = keyName(S.keys[a]); b.classList.remove('wait'); save(); }, { once: true, capture: true }); };

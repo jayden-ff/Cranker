@@ -45,7 +45,8 @@ export class World {
   private found: Solid[] = [];
   private hit: RayHit = { t: 0, nx: 0, ny: 0, nz: 0, solid: null };
 
-  constructor(solids: Solid[]) {
+  /** limX, limZ: halbe Größe des Spielfelds um den Nullpunkt, dahinter ist für Figuren Schluss */
+  constructor(solids: Solid[], readonly limX = Infinity, readonly limZ = Infinity) {
     this.solids = solids;
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const s of solids) {

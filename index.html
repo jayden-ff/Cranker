@@ -26,7 +26,7 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
   <div id="top"><b id="tred" class="teamnum"></b><div><span id="clock">5:00</span><small id="solo"></small></div><b id="tblue" class="teamnum"></b></div>
   <ul id="feed"></ul>
   <div id="belt">
-    <b id="hp">100</b><div class="slot" id="hpslot"><i id="hpfill"></i></div><span id="speed">0 m/s</span>
+    <div id="flow" hidden><span id="flowname"></span><div><i></i><i></i><i></i><i></i><i></i></div></div><b id="hp">100</b><div class="slot" id="hpslot"><i id="hpfill"></i></div><span id="speed">0 m/s</span>
     <div id="spring" title="Federspannung, ein Strich ist ein Federstoß"><i id="springfill"></i><svg id="springkey" viewBox="10 18 180 132"><path fill-rule="evenodd" d="M88 146V96C60 122 18 108 18 68S64 16 100 46C136 16 182 28 182 68S140 122 112 96V146ZM58 51a17 17 0 1 0 0 34a17 17 0 1 0 0-34zM142 51a17 17 0 1 0 0 34a17 17 0 1 0 0-34z"/></svg></div>
     <div class="slot" id="ammoslot"><i id="ammofill"></i></div><p><span id="gun"></span><small id="other"></small></p><b id="ammo">0</b>
   </div>
@@ -62,7 +62,7 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
       <h3>Deine Zahlen</h3><div id="stats" class="opts"></div><p class="note">Nur fürs Aussehen, kein Vorteil im Spiel. Dein Fortschritt liegt in diesem Browser.</p></section>
     <section data-panel="top" hidden><p id="topnote" class="note"></p><table id="toplist" hidden><thead><tr><th>Spieler</th><th>Abschüsse</th><th>Tode</th><th>Siege</th></tr></thead><tbody id="toprows"></tbody></table></section>
     <section data-panel="gfx" hidden><div id="presets" class="seg" role="radiogroup" aria-label="Grafikstufe"></div><div id="gfxopts" class="opts"></div></section>
-    <section data-panel="ctl" hidden><div id="ctlopts" class="opts"></div><div id="keys" class="opts"></div></section>
+    <section data-panel="ctl" hidden><h3>Kniffe</h3><div id="tricks"></div><h3>Einstellungen</h3><div id="ctlopts" class="opts"></div><div id="keys" class="opts"></div></section>
   </div>
   <div id="launch">
     <p id="error" role="alert"></p>

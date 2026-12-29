@@ -68,7 +68,7 @@ export function nachtexpress(): MapDef {
   });
   return {
     id: 'nachtexpress', name: 'Nachtexpress', blurb: 'Bahnhof bei Nacht, Züge zum Durchrennen',
-    solids: b.solids, decor: b.decor, spawns: b.spawns, zones: b.zones, killY: -10,
+    solids: b.solids, decor: b.decor, spawns: b.spawns, zones: b.zones, area: [38, 22.5], killY: -10,
     look: {
       skyTop: 0x0d1d3f, skyHorizon: 0x4f6d98, ground: 0x25324c,
       sun: [0.42, 0.8, -0.3], sunColor: 0xb9d2ff, sunPower: 1.9,

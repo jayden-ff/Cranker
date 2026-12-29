@@ -11,7 +11,7 @@ const JOBS: Job[] = [
   { deed: 'win', n: 1, text: 'Eine Runde gewinnen' }, gun(2, 8), { deed: 'multi', n: 5, text: '5 Mehrfach-Abschüsse' }, gun(4, 10), { deed: 'far', n: 5, text: '5 Abschüsse ab 35 Metern' }, gun(5, 8), { deed: 'kill', n: 40, text: '40 Gegner zerlegen' }, gun(0, 20),
 ];
 export const JOB_XP = 150;
-interface Data { xp: number; look: number; rounds: number; wins: number; kills: number; deaths: number; heads: number; streak: number; shots: number; hits: number; jobs: [number, number][]; next: number; taught: boolean }
+interface Data { xp: number; look: number; rounds: number; wins: number; kills: number; deaths: number; heads: number; streak: number; shots: number; hits: number; jobs: [number, number][]; next: number; taught: boolean; tricks: boolean }
 
 const KEY = 'cranker.profil';
 /** So viel Erfahrung braucht man insgesamt für ein Level. */
@@ -20,7 +20,7 @@ export const levelOf = (xp: number) => { let l = 1; while (xp >= xpFor(l + 1)) l
 
 /** Fortschritt des Spielers. Bleibt im Browser, kostet also weder Server noch Datenbank. */
 export class Profile {
-  d: Data = { xp: 0, look: 0, rounds: 0, wins: 0, kills: 0, deaths: 0, heads: 0, streak: 0, shots: 0, hits: 0, jobs: [[0, 0], [1, 0], [2, 0]], next: 3, taught: false };
+  d: Data = { xp: 0, look: 0, rounds: 0, wins: 0, kills: 0, deaths: 0, heads: 0, streak: 0, shots: 0, hits: 0, jobs: [[0, 0], [1, 0], [2, 0]], next: 3, taught: false, tricks: false };
   onJob: (text: string) => void = () => {}; onLevel: (level: number, fresh: string[]) => void = () => {};
   constructor() {
     try {

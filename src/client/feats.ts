@@ -12,6 +12,9 @@ export interface KillInfo { by: number; id: number; w: number; head: boolean }
 const MULTI = ['', '', 'Doppelpack', 'Dreierpack', 'Viererpack', 'Kettenreaktion'];
 const STREAK: Record<number, string> = { 5: 'Läuft wie geölt', 10: 'Heißgelaufen', 15: 'Nicht zu bremsen', 20: 'Reif fürs Museum' };
 
+/** So viele Schritte der Einstiegshilfe sind Grundlagen, danach kommen die Kniffe */
+const BASICS = (touch: boolean) => (touch ? 4 : 5);
+
 /** Auszeichnungen, Erfahrung, Rundenabschluss und die Einstiegshilfe. Rechnet nur bei Ereignissen, nicht pro Bild. */
 export class Feats {
   private runs = new Map<number, number>(); private chain = 0; private chainAt = 0; private nemesis = 0; private first = true;
@@ -19,7 +22,7 @@ export class Feats {
   constructor(private me: Profile, private sound: Sound, private s: Settings, private touch: boolean) {
     me.onJob = (t) => { this.news.push(`Auftrag erledigt: ${t}`); this.xp += JOB_XP; this.toast(`Auftrag erledigt: ${t}`); };
     me.onLevel = (l, fresh) => { const t = `Level ${l}${fresh.length ? `, neu in der Werkstatt: ${fresh.join(', ')}` : ''}`; this.news.push(t); this.toast(t); };
-    $('points').replaceChildren(); $('tip').hidden = true; $('toast').hidden = true; if (!me.d.taught) this.teach(0);
+    $('points').replaceChildren(); $('tip').hidden = true; $('toast').hidden = true; if (!me.d.taught) this.teach(0); else if (!me.d.tricks) this.teach(BASICS(touch));
   }
   reset() { this.runs.clear(); this.chain = this.nemesis = this.xp = this.shots = this.hits = this.best = this.heads = 0; this.first = true; this.medals.clear(); this.news = []; $('sum').hidden = true; $('points').replaceChildren(); }
   close() { this.me.save(); clearTimeout(this.hide); clearTimeout(this.pointsT); clearTimeout(this.note); $('tip').hidden = $('toast').hidden = $('sum').hidden = true; $('points').replaceChildren(); }
@@ -68,11 +71,15 @@ export class Feats {
   // ---- Einstiegshilfe: ein Schritt nach dem anderen, bis man ihn einmal gemacht hat ----
   private lessons(): [string, string][] {
     const k = (a: keyof Settings['keys']) => this.s.keys[a].replace(/^Key|^Digit/, '').replace('ShiftLeft', 'Shift').replace('Space', 'Leertaste').replace('ControlLeft', 'Strg').replace(/^Arrow/, 'Pfeil ');
-    return this.touch ? [['MOVE', 'Links wischen: laufen. Rechts wischen: umsehen.'], ['FIRE', 'Feuer halten und dabei wischen: schießen und zielen zugleich.'], ['DASH', 'Stoß: die Feder schleudert dich in Laufrichtung.'], ['SLIDE', 'Im Laufen auf Rutsch tippen: du wirst schneller und schwerer zu treffen.']]
-      : [['MOVE', `Laufen: ${k('vor')} ${k('links')} ${k('zurueck')} ${k('rechts')}`], ['FIRE', 'Schießen: linke Maustaste. Zielen: rechte.'], ['JUMP', `Springen: ${k('sprung')}. An einer Wand geht es noch mal.`], ['DASH', `Federstoß: ${k('stoss')}. Schleudert dich in Laufrichtung.`], ['SLIDE', `Rutschen: im Laufen ${k('rutschen')} halten.`]];
+    return this.touch ? [['MOVE', 'Links wischen: laufen. Rechts wischen: umsehen.'], ['FIRE', 'Feuer halten und dabei wischen: schießen und zielen zugleich.'], ['DASH', 'Stoß: die Feder schleudert dich in Laufrichtung.'], ['SLIDE', 'Im Laufen auf Rutsch tippen: du wirst schneller und schwerer zu treffen.'],
+        ['BOUNCE', 'Kniff: Stoß gegen eine Wand, und du prallst ab.'], ['STAMP', 'Kniff: Spring irgendwo runter, tipp in der Luft auf Rutsch und dann auf Sprung.'], ['SPIN', 'Kniff: Dreh dich im Flug halb um dich selbst. Das zieht die Feder auf.']]
+      : [['MOVE', `Laufen: ${k('vor')} ${k('links')} ${k('zurueck')} ${k('rechts')}`], ['FIRE', 'Schießen: linke Maustaste. Zielen: rechte.'], ['JUMP', `Springen: ${k('sprung')}. An einer Wand geht es noch mal.`], ['DASH', `Federstoß: ${k('stoss')}. Schleudert dich in Laufrichtung.`], ['SLIDE', `Rutschen: im Laufen ${k('rutschen')} halten.`],
+        ['BOUNCE', `Kniff: ${k('stoss')} gegen eine Wand, und du prallst ab.`], ['STAMP', `Kniff: Spring irgendwo runter, drück in der Luft ${k('rutschen')} und dann ${k('sprung')}.`], ['SPIN', 'Kniff: Dreh dich im Flug halb um dich selbst. Das zieht die Feder auf.']];
   }
-  private teach(i: number) { const l = this.lessons(); this.step = i; if (i >= l.length) { this.step = -1; this.me.d.taught = true; this.me.save(); $('tip').textContent = 'Abschüsse ziehen deine Feder auf. Viel Spaß!'; this.note = window.setTimeout(() => ($('tip').hidden = true), 3500); return; } $('tip').textContent = l[i][1]; $('tip').hidden = false; }
-  learn(what: string) { if (this.step < 0 || this.lessons()[this.step][0] !== what) return; const i = this.step; this.step = -1; this.note = window.setTimeout(() => this.teach(i + 1), 700); }
+  private teach(i: number) { const l = this.lessons(); this.step = i; if (i >= l.length) { this.step = -1; this.me.d.taught = this.me.d.tricks = true; this.me.save(); $('tip').textContent = 'Fünf verschiedene Kniffe am Stück: du bist überdreht und viel schneller.'; $('tip').hidden = false; this.note = window.setTimeout(() => ($('tip').hidden = true), 3500); return; } $('tip').textContent = l[i][1]; $('tip').hidden = false;
+    // Wer schon spielen kann, soll nicht an einem Kniff hängen bleiben
+    if (i >= BASICS(this.touch)) { if (!this.me.d.taught) { this.me.d.taught = true; this.me.save(); } this.note = window.setTimeout(() => this.teach(i + 1), 20000); } }
+  learn(what: string) { if (this.step < 0 || this.lessons()[this.step][0] !== what) return; const i = this.step; this.step = -1; clearTimeout(this.note); this.note = window.setTimeout(() => this.teach(i + 1), 700); }
   get teaching() { return this.step >= 0; }
   dash() { this.me.deed('dash'); this.learn('DASH'); }
 }
