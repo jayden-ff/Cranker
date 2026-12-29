@@ -93,13 +93,8 @@ export class View {
   }
 
   render(dt: number) {
-    this.time += dt; this.sky.material.uniforms.time.value = this.time;
-    for (const s of this.map!.spin) s.o.rotation.z += s.speed * dt;
-    if (this.water) { if (this.gfx.water === 2) ((this.water as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time.value = this.time * 0.6; else this.waves?.offset.set(this.time * 0.02, this.time * 0.013); }
-    this.fx.update(dt); this.renderer.info.reset();
-    if (this.post) this.post.render(this.scene, this.cam); else this.renderer.render(this.scene, this.cam);
-    this.calls = this.renderer.info.render.calls; this.tris = this.renderer.info.render.triangles;
-    // Auflösung automatisch anpassen, wenn die Bilder nicht mehr hinterherkommen
+    // Auflösung automatisch anpassen, wenn die Bilder nicht mehr hinterherkommen.
+    // Muss vor dem Zeichnen passieren, sonst bleibt die Zeichenfläche ein Bild lang leer.
     if (this.gfx.autoScale && dt < 0.25) {
       this.ema += (dt * 1000 - this.ema) * 0.05; this.hold -= dt;
       if (this.hold <= 0) {
@@ -107,6 +102,12 @@ export class View {
         else if (this.ema < 17.2 && this.dyn < 1) { this.dyn = Math.min(1, this.dyn + 0.05); this.hold = 4; this.resize(); }
       }
     }
+    this.time += dt; this.sky.material.uniforms.time.value = this.time;
+    for (const s of this.map!.spin) s.o.rotation.z += s.speed * dt;
+    if (this.water) { if (this.gfx.water === 2) ((this.water as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time.value = this.time * 0.6; else this.waves?.offset.set(this.time * 0.02, this.time * 0.013); }
+    this.fx.update(dt); this.renderer.info.reset();
+    if (this.post) this.post.render(this.scene, this.cam); else this.renderer.render(this.scene, this.cam);
+    this.calls = this.renderer.info.render.calls; this.tris = this.renderer.info.render.triangles;
   }
 
   private clear() {
