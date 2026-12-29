@@ -44,6 +44,8 @@ export class View {
     sc.fog = new THREE.Fog(l.fog, l.fogNear, l.fogFar);
     this.sky = skyMesh(def, !this.low, this.wantsPost(g)); sc.add(this.sky);
     if (g.decor) sc.add(skyline(def));
+    if (l.dome && real) sc.add(domeMesh(def));
+    if (l.snow) sc.add((this.snow = new Snow(world, [160, 700, 1800][g.particles])).mesh);
     sc.add(new THREE.HemisphereLight(l.ambient, real ? new THREE.Color(l.ambientGround).lerp(new THREE.Color(0x8a8a8a), 0.4) : l.ambientGround, l.ambientPower * (this.low ? 2.3 : 0.62)));
     const sun = (this.light = new THREE.DirectionalLight(real ? new THREE.Color(l.sunColor).lerp(new THREE.Color(0xfff6ea), 0.35) : l.sunColor, l.sunPower * (this.low ? 0.72 : 1.3))); sun.position.set(...l.sun).normalize().multiplyScalar(80); sc.add(sun);
     if (g.shadows) {
@@ -84,8 +86,6 @@ export class View {
       sc.add(this.water);
     }
     if (def.id === 'kesselschlucht') for (const [y, o] of [[-15.5, 1], [-11, 0.4], [-7.5, 0.22]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshBasicMaterial({ color: 0xc4664a, transparent: o < 1, opacity: o, depthWrite: o === 1, fog: false })); m.rotation.x = -Math.PI / 2; m.position.y = y; sc.add(m); }
-    if (l.dome && real) sc.add(domeMesh(def));
-    if (l.snow) sc.add((this.snow = new Snow(world, [160, 700, 1800][g.particles])).mesh);
     this.fx = new Effects(g.particles, g.bloom, (x, y, z) => world.floor(x, y, z, 0.01), real ? { sun: new THREE.Color(l.sunColor), fog: sc.fog as THREE.Fog, vents: def.decor.filter((d) => d.kind === 'chimney').map((d) => [d.x, d.y + (d.h ?? 1) + 0.5, d.z, d.s ?? 1]) } : undefined); sc.add(this.fx.group);
     this.gun = new ViewModel(this.figMat, this.figMat); this.cam.add(this.gun.root); sc.add(this.cam);
     this.zone = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })); this.zone.visible = false; sc.add(this.zone);
