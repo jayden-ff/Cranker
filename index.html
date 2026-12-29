@@ -8,7 +8,7 @@
 // Während eines Updates kann die alte Seite auf eine Datei zeigen, die es nicht mehr gibt: dann einmal frisch laden
 addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; try { if (Date.now() - (sessionStorage.frisch || 0) < 20000) return; sessionStorage.frisch = Date.now(); } catch { return; } setTimeout(() => location.reload(), 3000); }, true);
 </script>
-<meta name="claude:search" content="Cranker, ein schneller 3D-Arena-Shooter im Browser mit aufziehbaren Blechfiguren. Drei Maps, vier Modi mit Gun Game über 20 Waffen, Bots, Grafik von Potato bis Ultra, Maus und Tastatur oder Touch. Ego-Shooter, Multiplayer-FPS.">
+<meta name="claude:search" content="Cranker, ein schneller 3D-Arena-Shooter im Browser mit aufziehbaren Blechfiguren. Drei Maps, sieben Modi mit Gun Game über 20 Waffen, Bots, Grafik von Potato bis Ultra, Maus und Tastatur oder Touch. Ego-Shooter, Multiplayer-FPS.">
 <meta name="description" content="Schneller Arena-Shooter im Browser. Aufziehen, losrennen, zerlegen.">
 <meta name="theme-color" content="#1b2224"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -54,7 +54,7 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
   <div id="maps" role="radiogroup" aria-label="Map"></div>
   <div id="sheet" hidden>
     <header><h2 id="sheettitle"></h2><button data-tab="play">Zurück</button></header>
-    <section data-panel="arms" hidden><p class="note">Jeder Streifen ist eine Sekunde Dauerfeuer. Ein Loch ist ein Schuss, je höher, desto mehr Schaden.</p><div id="guns" role="radiogroup" aria-label="Hauptwaffe"></div><p class="note">Dazu trägst du immer den Bolzer als Zweitwaffe. Ein Wechsel gilt ab dem nächsten Leben. Im Gun Game bestimmt die Reihenfolge deine Waffe.</p></section>
+    <section data-panel="arms" hidden><p class="note">Jeder Streifen ist eine Sekunde Dauerfeuer. Ein Loch ist ein Schuss, je höher, desto mehr Schaden.</p><div id="guns" role="radiogroup" aria-label="Hauptwaffe"></div><p class="note">Dazu trägst du immer den Bolzer als Zweitwaffe. Ein Wechsel gilt ab dem nächsten Leben. Im Gun Game bestimmt die Reihenfolge deine Waffe, und wer rostet, hat nur den Schraubenschlüssel.</p></section>
     <section data-panel="shop" hidden><div id="xp" class="xpbar"><i></i><span></span></div>
       <h3>Aufträge</h3><div id="jobs"></div>
       <h3>Aufsatz</h3><div id="hats" class="looks" role="radiogroup" aria-label="Aufsatz"></div>

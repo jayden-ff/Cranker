@@ -53,7 +53,7 @@ export class Feats {
   over(st: State, my: number, mode: ModeId) {
     const p = st.players.find((q) => q.id === my); if (!p) return;
     const teams = MODES[mode].teams, list = [...st.players].sort((a, b) => b.score - a.score || a.deaths - b.deaths), rank = list.indexOf(p) + 1;
-    const won = teams ? st.teams[p.team] > st.teams[1 - p.team] : rank === 1;
+    const won = teams ? st.over === MODES[mode].sides[p.team].wins : rank === 1;
     // Wer erst zum Schluss dazukommt und nichts tut, bekommt keinen Rundenbonus
     const active = this.shots > 0 || p.score > 0, bonus = active ? (won ? 100 : 40) + (!teams && rank > 1 && rank < 4 ? 20 : 0) : 0;
     if (active) { this.me.d.rounds++; this.me.deed('round'); if (won) { this.me.d.wins++; this.me.deed('win'); } }

@@ -2,7 +2,7 @@ import { World } from '../shared/collision';
 import { Btn, CMDS_PER_PACKET, DT, EYE, EYE_CROUCH, SERVER_HZ, type Cmd } from '../shared/constants';
 import { getMap, type MapDef, type MapId } from '../shared/maps';
 import { clamp, dirFrom, lerp, wrapAngle } from '../shared/math';
-import { MODES, type ModeId } from '../shared/modes';
+import { GOLD_SPEED, MAX_KEYS, MODES, type ModeId } from '../shared/modes';
 import { Fx, newMove, stepMove, type MoveState } from '../shared/movement';
 import { encodeCmds, type GameEvent, type PlayerInfo, type RemoteState, type ServerMsg, type Snapshot } from '../shared/protocol';
 import { shotDirs } from '../shared/room';
@@ -12,6 +12,7 @@ import type { Feats } from './feats';
 import type { Hud } from './hud';
 import type { Input } from './input';
 import type { Conn } from './net';
+import type { Shown } from './render/items';
 import type { View } from './render/view';
 import type { Settings } from './settings';
 
@@ -75,7 +76,42 @@ export class Game {
       const h = e.y + 0.9; this.view.fx.burst(e.x, h, e.z, 22, col(e.id), 5, 0.17, 1.6); this.view.fx.burst(e.x, h, e.z, 8, 0xc9962f, 5, 0.1, 1.6); this.view.fx.burst(e.x, h, e.z, 6, 0xefe3c8, 4, 0.13, 1.6);
       if (e.id === this.id) { this.sound.die(); this.killer = e.by; this.deathCam = { x: e.x, y: e.y, z: e.z }; }
       else if (e.by === this.id) { this.sound.kill(); this.hud.killed(name(e.id), e.head); }
-    } else if (e.e === 'spawn' && e.id === this.id) { this.input.yaw = e.yaw; this.input.pitch = 0; this.input.slot = 0; this.pending = []; this.err = { x: 0, y: 0, z: 0 }; this.recoil = 0; this.hud.spawned(); }
+    } else if (e.e === 'mode') this.news(e, name);
+    else if (e.e === 'spawn' && e.id === this.id) { this.input.yaw = e.yaw; this.input.pitch = 0; this.input.slot = 0; this.pending = []; this.err = { x: 0, y: 0, z: 0 }; this.recoil = 0; this.hud.spawned(); }
+  }
+
+  /** Was in den Modi mit Schlüsseln, Feder und Rost passiert */
+  private news(e: Extract<GameEvent, { e: 'mode' }>, name: (id: number) => string) {
+    const me = e.id === this.id;
+    if (e.k === 'gold') { this.hud.note(me ? 'Die Feder ist dein: renn!' : `${name(e.id)} hat die Feder`); if (me) this.sound.stage(); else this.sound.clink(1, 0); }
+    else if (e.k === 'rust') { this.hud.note(me ? 'Du rostest! Steck alle an' : `${name(e.id)} rostet: Abstand halten`, 2.6); this.sound.bell(); }
+    else if (e.k === 'last') { this.hud.note(me ? 'Nur du hast noch Lack!' : `Nur ${name(e.id)} hat noch Lack`, 2.6); this.sound.bell(); }
+    else if (!me) return;
+    else if (e.k === 'key') { this.hud.note(e.n >= MAX_KEYS ? 'Gürtel voll: ab zum Schließfach' : e.n === 1 ? 'Schlüssel geschnappt' : `${e.n} Schlüssel am Gürtel`); this.sound.clink(1, 0); }
+    else if (e.k === 'back') { this.hud.note('Schlüssel gerettet'); this.sound.clink(1, 0); }
+    else { this.hud.note(e.n === 1 ? '1 Punkt fürs Team' : `${e.n} Punkte fürs Team`, 2); this.sound.stage(); }
+  }
+
+  /** Alles, was liegt oder getragen wird */
+  private loot(list: RemoteState[]): Shown[] {
+    const s = this.state; if (!s) return [];
+    const out: Shown[] = s.items.map((i) => ({ kind: i.kind, x: i.x, y: i.y + 0.45, z: i.z, s: i.kind === 2 ? 1.25 : 1 }));
+    for (const p of list) {
+      if (!p.alive) continue;
+      if (p.id === s.gold) out.push({ kind: 2, x: p.x, y: p.y + 2.05, z: p.z, s: 0.7 });
+      const i = this.info.get(p.id), n = i?.carry ?? 0;
+      for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2 + performance.now() / 700, r = n > 1 ? 0.38 : 0; out.push({ kind: 1 - i!.team, x: p.x + Math.cos(a) * r, y: p.y + 2.4, z: p.z + Math.sin(a) * r, s: 0.45 }); }
+    }
+    return out;
+  }
+
+  /** Wohin der Pfeil zeigt und was daran steht */
+  private marker(list: RemoteState[], team: number): { x: number; y: number; z: number; text: string } | null {
+    const s = this.state; if (!s || s.over) return null;
+    if (s.zone >= 0) return { ...this.map.zones[s.zone], text: this.mode === 'schluessel' ? 'Schließfach' : '' };
+    const f = s.items.find((i) => i.kind === 2); if (f) return { ...f, text: 'Goldene Feder' };
+    const chase = s.gold && s.gold !== this.id ? s.gold : this.mode === 'rost' && team === 0 && s.teams[1] === 1 ? s.players.find((p) => p.team === 1)?.id : 0;
+    const p = chase ? list.find((q) => q.id === chase && q.alive) : null; return p ? { x: p.x, y: p.y, z: p.z, text: this.info.get(p.id)?.name ?? '' } : null;
   }
 
   private snap(q: Snapshot) {
@@ -145,7 +181,7 @@ export class Game {
     this.acc = Math.min(this.acc + dt, 0.15); while (this.acc >= DT) { this.acc -= DT; this.tick(); }
     const { list, proj } = this.interpolate(); this.views = list;
     const me = this.info.get(this.id), team = me?.team ?? -1, v = this.view, cam = v.cam, m = this.move, k = this.acc / DT, w = WEAPONS[this.gun.weapons[this.gun.slot]];
-    v.players(list, this.info, team, Math.max(dt, 0.001)); v.fx.projectiles(proj);
+    v.players(list, this.info, team, Math.max(dt, 0.001)); v.fx.projectiles(proj); v.items.update(dt, this.loot(list));
     const decay = Math.exp(-dt * 12); this.err.x *= decay; this.err.y *= decay; this.err.z *= decay; this.stepY *= Math.exp(-dt * 14); this.recoil *= Math.exp(-dt * 9); this.shake *= Math.exp(-dt * 8);
     const aim = this.alive && this.input.aiming && this.gun.reload === 0, scoped = aim && w.id === 2, speed = Math.hypot(m.vx, m.vz);
     this.eye += ((m.crouched ? EYE_CROUCH : EYE) - this.eye) * Math.min(1, dt * 16);
@@ -167,7 +203,7 @@ export class Game {
     this.hud.update(dt, {
       hp: this.hp, alive: this.alive, respawn: this.respawn, killer: this.killer && this.killer !== this.id ? this.info.get(this.killer)?.name ?? '' : '', ammo: this.gun.ammo[this.gun.slot], mag: w.mag, weapon: w, other: this.nextName(), reload: this.gun.reload > 0 ? 1 - this.gun.reload / w.reload : 0,
       spring: m.spring, speed, scoped, aim, spread: (w.spread + w.moveSpread * Math.min(1.6, speed / 8.6)) / (cam.fov * Math.PI / 180) * innerHeight, mode: MODES[this.mode], state: st, time: st ? Math.max(0, st.time - (st.over ? 0 : (performance.now() - this.stateAt) / 1000)) : 0, next: st?.over ? Math.max(0, st.next - (performance.now() - this.stateAt) / 1000) : 0,
-      id: this.id, team, color: me?.color ?? 0xefe3c8, board: this.input.board || !!st?.over, cam, zone: st && st.zone >= 0 ? this.map.zones[st.zone] : null, ping: this.conn.ping, room: this.room, target: this.lookedAt(list),
+      id: this.id, team, color: me?.color ?? 0xefe3c8, board: this.input.board || !!st?.over, cam, zone: this.marker(list, team), running: speed > GOLD_SPEED, ping: this.conn.ping, room: this.room, target: this.lookedAt(list),
     });
     v.render(dt);
   }
