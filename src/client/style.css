@@ -178,3 +178,5 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 @media (max-height: 560px) {
   #rows .row { height: 25px; } #board { max-height: calc(100% - 50px); display: flex; flex-direction: column; } #board:has(#sum:not([hidden])) { top: 46px; } #rows { order: 2; overflow: hidden; } #sum { margin: 0 0 5px; } #sum .xpbar, #sum .note { display: none; }
 }
+#modes button[data-n]:not([data-n=""])::after { content: attr(data-n); display: inline-block; margin-top: 7px; padding: 1px 9px 2px; background: var(--tinte0); color: #fff; font-weight: 700; font-size: 14px; }
+#zonemark { z-index: 1; }

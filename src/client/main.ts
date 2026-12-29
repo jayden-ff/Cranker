@@ -12,7 +12,7 @@ import { Feats } from './feats';
 import { Game } from './game';
 import { el, Hud } from './hud';
 import { Input } from './input';
-import { leaderboard, localConn, onlineAvailable, onlineConn } from './net';
+import { leaderboard, localConn, onlineAvailable, onlineConn, playing } from './net';
 import { Profile } from './profile';
 import { View } from './render/view';
 import { ACTIONS, loadSettings, PRESETS, PRESET_NAMES, saveSettings, type Action, type Gfx, type Preset } from './settings';
@@ -198,7 +198,14 @@ $('invite').onclick = () => {
 addEventListener('pointerdown', () => { sound.start(); sound.music(!$('menu').hidden && !game); }, { once: true });
 addEventListener('pagehide', () => me.save());
 if (isMode(q.get('modus'))) pick.mode = q.get('modus') as ModeId;
-void onlineAvailable().then((ok) => { const b = $('where').querySelector<HTMLButtonElement>('[data-v=online]')!; b.disabled = !ok; $('netinfo').textContent = ok ? '' : 'Online geht, sobald das Spiel auf Cloudflare läuft.'; $('netinfo').hidden = ok; if (ok) { pick.online = true; } where(); });
+void onlineAvailable().then((ok) => { const b = $('where').querySelector<HTMLButtonElement>('[data-v=online]')!; b.disabled = !ok; $('netinfo').textContent = ok ? '' : 'Online geht, sobald das Spiel auf Cloudflare läuft.'; $('netinfo').hidden = ok; if (ok) { pick.online = true; void crowd(); } where(); });
+/** Zeigt an den Modi, wo gerade jemand spielt. Höchstens eine Anfrage pro Minute und nur im Menü. */
+let asked = 0;
+async function crowd() {
+  asked = performance.now(); const n = await playing();
+  $('modes').querySelectorAll<HTMLElement>('button').forEach((b) => { const c = n[b.dataset.v!] ?? 0; b.dataset.n = c ? `${c} online` : ''; });
+}
+setInterval(() => { if (asked && !game && !document.hidden && performance.now() - asked > 60000) void crowd(); }, 5000);
 where();
 
 // ---- Hauptschleife ----

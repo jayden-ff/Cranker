@@ -54,6 +54,11 @@ export async function onlineConn(name: string, token: string, primary: number, m
   return c;
 }
 
+/** Wie viele Menschen gerade in öffentlichen Räumen spielen, nach Modus */
+export async function playing(): Promise<Record<string, number>> {
+  try { const r = await fetch('/api/online', { signal: AbortSignal.timeout(6000) }); return r.ok ? ((await r.json()) as Record<string, number>) : {}; } catch { return {}; }
+}
+
 export interface Rank { name: string; kills: number; deaths: number; wins: number }
 /** null = kein Server erreichbar */
 export async function leaderboard(): Promise<Rank[] | null> {
