@@ -23,4 +23,4 @@ Der Server entscheidet über Bewegung, Treffer, Leben und Punkte. Der Client sch
 
 ## Auf Cloudflare
 
-`npm run deploy` lädt alles hoch. Die Bestenliste braucht eine D1-Datenbank, siehe Kommentar in `wrangler.jsonc`, danach `npx wrangler d1 migrations apply cranker --remote`.
+`npm run deploy` lädt alles hoch. Die Rangliste liegt in der D1-Datenbank `cranker`. Neue Migrationen: `npx wrangler d1 migrations apply cranker --remote`.

@@ -7,7 +7,7 @@ import { MODES, ZONE_TIME, type ModeId } from './modes';
 import { heightOf, newMove, stepMove, type MoveState } from './movement';
 import { Nav } from './nav';
 import { decodeCmds, encodeSnap, type ClientMsg, type GameEvent, type PlayerInfo, type RemoteState, type ServerMsg } from './protocol';
-import { LADDER, newGun, PRIMARIES, stepGun, WEAPONS, type GunState } from './weapons';
+import { LADDER, newGun, PRIMARIES, recoilPush, stepGun, WEAPONS, type GunState } from './weapons';
 
 const HISTORY = 16;
 const TEAM_COLORS = [0xd8432b, 0x2a78b5];
@@ -24,7 +24,7 @@ export interface Player {
   events: GameEvent[];
 }
 
-interface Projectile { id: number; owner: Player; w: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number }
+interface Projectile { id: number; owner: Player; w: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; bounce: number }
 
 export interface MatchResult { token: string; name: string; kills: number; deaths: number; won: boolean }
 export interface RoomOptions {
@@ -149,7 +149,7 @@ export class Room {
     p.move = newMove(best.x, best.y, best.z);
     p.move.grounded = true;
     p.yaw = best.yaw; p.pitch = 0; p.bot?.reset(best.yaw);
-    p.gun = newGun(this.mode === 'kette' ? LADDER[Math.min(LADDER.length - 1, p.stage >> 1)] : p.primary);
+    p.gun = this.mode === 'kette' ? newGun(LADDER[Math.min(LADDER.length - 1, p.stage)], -1) : newGun(p.primary);
     p.hp = MAX_HP; p.alive = true; p.hurtAgo = 99; p.shield = 1.5; p.hist = [];
     this.events.push({ e: 'spawn', id: p.id, yaw: best.yaw });
   }
@@ -213,18 +213,27 @@ export class Room {
   private shoot(p: Player, c: Cmd) {
     p.shield = 0;
     const w = WEAPONS[p.gun.weapons[p.gun.slot]], m = p.move;
+    // erst nach dem Schuss wirken lassen, damit die Schusslinie stimmt
+    const back = () => recoilPush(m, c.yaw, c.pitch, w);
     const ox = m.x, oy = m.y + (m.crouched ? EYE_CROUCH : EYE), oz = m.z;
     const dirs = shotDirs(c, w, m, p.id);
     if (w.proj) {
       const [dx, dy, dz] = dirs[0];
-      this.projectiles.push({ id: this.pid++ & 255, owner: p, w: w.id, x: ox, y: oy - 0.1, z: oz, vx: dx * w.proj.speed, vy: dy * w.proj.speed, vz: dz * w.proj.speed, life: 4 });
+      this.projectiles.push({ id: this.pid++ & 255, owner: p, w: w.id, x: ox, y: oy - 0.1, z: oz, vx: dx * w.proj.speed, vy: dy * w.proj.speed, vz: dz * w.proj.speed, life: w.proj.fuse ?? 4, bounce: w.proj.bounce ?? 0 });
       this.events.push({ e: 'shot', id: p.id, w: w.id, p: [] });
+      back();
       return;
     }
     const seen = clamp(c.viewTick, this.tick - 12, this.tick), ends: number[] = [];
     const dmg = new Map<Player, { d: number; head: boolean; x: number; y: number; z: number }>();
     for (const [dx, dy, dz] of dirs) {
-      let t = this.world.ray(ox, oy, oz, dx, dy, dz, 200).t, hit: Player | null = null, head = false;
+      let t = this.world.ray(ox, oy, oz, dx, dy, dz, w.range ?? 200).t, hit: Player | null = null, head = false;
+      const land = (o: Player, at: number, hd: boolean) => {
+        const f = lerp(1, w.min, clamp((at - w.near) / (w.far - w.near), 0, 1));
+        const e = dmg.get(o) ?? { d: 0, head: false, x: ox + dx * at, y: oy + dy * at, z: oz + dz * at };
+        // Nahkampf fächert mehrere Strahlen auf, zählt aber nur einmal
+        e.d = (w.melee ? 0 : e.d) + w.damage * f * (hd ? w.head : 1); e.head ||= hd; dmg.set(o, e);
+      };
       for (const o of this.players.values()) {
         if (!o.alive || this.friends(o, p)) continue;
         const q = this.at(o, seen);
@@ -232,17 +241,18 @@ export class Room {
         const h = heightOf({ crouched: q.c });
         const tb = box(ox, oy, oz, dx, dy, dz, q.x, q.y, q.z, HALF_W + 0.05, h - HEAD_H), th = box(ox, oy, oz, dx, dy, dz, q.x, q.y + h - HEAD_H, q.z, 0.3, HEAD_H + 0.06);
         const tt = Math.min(tb, th);
+        if (w.pierce) { if (tt < t) land(o, tt, th <= tb); continue; }
         if (tt < t) { t = tt; hit = o; head = th <= tb; }
       }
       ends.push(r2(ox + dx * t), r2(oy + dy * t), r2(oz + dz * t));
-      if (hit) {
-        const f = lerp(1, w.min, clamp((t - w.near) / (w.far - w.near), 0, 1));
-        const e = dmg.get(hit) ?? { d: 0, head: false, x: ox + dx * t, y: oy + dy * t, z: oz + dz * t };
-        e.d += w.damage * f * (head ? w.head : 1); e.head ||= head; dmg.set(hit, e);
-      }
+      if (hit) land(hit, t, head);
     }
     this.events.push({ e: 'shot', id: p.id, w: w.id, p: ends });
-    for (const [o, e] of dmg) this.damage(o, p, e.d, w.id, e.head, e.x, e.y, e.z);
+    for (const [o, e] of dmg) {
+      if (w.push && o.shield <= 0) { const [fx, , fz] = dirFrom(c.yaw, 0); o.move.vx += fx * w.push; o.move.vz += fz * w.push; o.move.vy = Math.max(o.move.vy, 5); o.move.grounded = false; }
+      this.damage(o, p, e.d, w.id, e.head, e.x, e.y, e.z);
+    }
+    back();
   }
 
   /** Wo stand der Gegner, als der Schütze ihn gesehen hat? */
@@ -259,23 +269,31 @@ export class Room {
   private stepProjectiles(dt: number) {
     const keep: Projectile[] = [];
     for (const q of this.projectiles) {
-      q.life -= dt; q.vy -= 5 * dt;
-      const sp = Math.hypot(q.vx, q.vy, q.vz), dx = q.vx / sp, dy = q.vy / sp, dz = q.vz / sp, len = sp * dt;
-      let t = this.world.ray(q.x, q.y, q.z, dx, dy, dz, len).t, hit = t < len, direct: Player | null = null;
+      const pr = WEAPONS[q.w].proj!;
+      q.life -= dt; q.vy -= pr.grav * dt;
+      const sp = Math.hypot(q.vx, q.vy, q.vz) || 1e-6, dx = q.vx / sp, dy = q.vy / sp, dz = q.vz / sp, len = sp * dt;
+      const wall = this.world.ray(q.x, q.y, q.z, dx, dy, dz, len);
+      let t = wall.t, hit = t < len, direct: Player | null = null;
       for (const o of this.players.values()) {
         if (!o.alive || this.friends(o, q.owner)) continue;
         const tt = box(q.x, q.y, q.z, dx, dy, dz, o.move.x, o.move.y, o.move.z, HALF_W + 0.12, heightOf(o.move));
         if (tt < t || (tt <= len && !hit)) { t = tt; hit = true; direct = o; }
       }
       q.x += dx * t; q.y += dy * t; q.z += dz * t;
-      if (hit) this.explode(q, direct); else if (q.life > 0 && q.y > -20) keep.push(q);
+      if (hit && !direct && q.bounce > 0) {
+        const { nx, ny, nz } = wall, into = q.vx * nx + q.vy * ny + q.vz * nz, k = pr.fuse ? 0.55 : 0.9;
+        q.vx = (q.vx - 2 * into * nx) * k; q.vy = (q.vy - 2 * into * ny) * k; q.vz = (q.vz - 2 * into * nz) * k;
+        q.x += nx * 0.03; q.y += ny * 0.03; q.z += nz * 0.03; q.bounce--; hit = false;
+      }
+      if (hit || (pr.fuse && q.life <= 0)) this.explode(q, direct); else if (q.life > 0 && q.y > -20) keep.push(q);
     }
     this.projectiles = keep;
   }
 
   private explode(q: Projectile, direct: Player | null) {
     const w = WEAPONS[q.w], pr = w.proj!;
-    this.events.push({ e: 'boom', x: r2(q.x), y: r2(q.y), z: r2(q.z), by: q.owner.id });
+    this.events.push({ e: 'boom', r: pr.radius, x: r2(q.x), y: r2(q.y), z: r2(q.z), by: q.owner.id });
+    if (pr.radius === 0) { if (direct) this.damage(direct, q.owner, w.damage, w.id, false, q.x, q.y, q.z); return; }
     for (const o of this.players.values()) {
       if (!o.alive || (o !== q.owner && this.friends(o, q.owner))) continue;
       const cy = o.move.y + heightOf(o.move) * 0.5, dx = o.move.x - q.x, dy = cy - q.y, dz = o.move.z - q.z;
@@ -309,9 +327,10 @@ export class Room {
     else if (this.mode === 'team') { by.score = by.kills; this.teams[by.team]++; }
     else if (this.mode === 'kurbel') by.score += 2;
     else {
+      // Nur die aktuelle Waffe zählt, ein spät explodierender Wecker überspringt nichts
+      if (w !== LADDER[by.stage]) return;
       by.stage++; by.score = by.stage;
-      const next = LADDER[Math.min(LADDER.length - 1, by.stage >> 1)];
-      if (next !== by.gun.weapons[0]) { by.gun = newGun(next); by.gun.cooldown = 0.25; }
+      if (by.stage < LADDER.length) { by.gun = newGun(LADDER[by.stage], -1); by.gun.cooldown = 0.25; by.gun.prevFire = true; }
     }
   }
 

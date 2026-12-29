@@ -10,8 +10,8 @@ export class Effects {
   group = new THREE.Group();
   private bits: THREE.InstancedMesh; private data: Bit[]; private head = 0; private active = 0;
   private trace: THREE.InstancedMesh; private tr: { a: THREE.Vector3; b: THREE.Vector3; t: number; w: number }[] = []; private th = 0;
-  private booms: { mesh: THREE.Mesh; t: number }[] = []; private balls: THREE.Mesh[] = [];
-  private ballGeo = new THREE.SphereGeometry(0.14, 8, 6); private ballMat: THREE.MeshBasicMaterial;
+  private booms: { mesh: THREE.Mesh; t: number; r: number }[] = []; private balls: THREE.Mesh[] = [];
+  private ballGeo = new THREE.SphereGeometry(0.14, 8, 6); private ballMats: THREE.MeshBasicMaterial[];
 
   constructor(private level: 0 | 1 | 2, glow: boolean, private floor: (x: number, y: number, z: number) => number) {
     const n = [90, 320, 900][level];
@@ -22,8 +22,8 @@ export class Effects {
     for (let i = 0; i < n; i++) { this.bits.setMatrixAt(i, ZERO); this.bits.setColorAt(i, c.set(0xffffff)); }
     for (let i = 0; i < 64; i++) { this.trace.setMatrixAt(i, ZERO); this.tr.push({ a: new THREE.Vector3(), b: new THREE.Vector3(), t: 0, w: 0 }); }
     this.bits.frustumCulled = this.trace.frustumCulled = false;
-    for (let i = 0; i < 6; i++) { const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb35a).multiplyScalar(glow ? 2 : 1), ...add })); mesh.visible = false; this.booms.push({ mesh, t: 0 }); this.group.add(mesh); }
-    this.ballMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffa040).multiplyScalar(glow ? 2.4 : 1) });
+    for (let i = 0; i < 6; i++) { const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb35a).multiplyScalar(glow ? 2 : 1), ...add })); mesh.visible = false; this.booms.push({ mesh, t: 0, r: 3 }); this.group.add(mesh); }
+    this.ballMats = [0xffa040, 0x59d0d6, 0xf1e4c4, 0xe8573d].map((k, i) => new THREE.MeshBasicMaterial({ color: new THREE.Color(k).multiplyScalar(glow && i === 0 ? 2.4 : 1) }));
     this.group.add(this.bits, this.trace);
   }
 
@@ -38,13 +38,14 @@ export class Effects {
     this.bits.instanceColor!.needsUpdate = true; this.active = 1;
   }
   tracer(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w = 0.02) { const t = this.tr[this.th]; this.th = (this.th + 1) % 64; t.a.set(ax, ay, az); t.b.set(bx, by, bz); t.t = 0.09; t.w = w; }
-  boom(x: number, y: number, z: number) {
-    const b = this.booms.reduce((p, o) => (o.t < p.t ? o : p)); b.t = 0.28; b.mesh.position.set(x, y, z); b.mesh.visible = true;
+  boom(x: number, y: number, z: number, r = 3.4) {
+    if (r === 0) { this.burst(x, y, z, 9, 0x8fe3e6, 3, 0.05, 0.5); return; }
+    const b = this.booms.reduce((p, o) => (o.t < p.t ? o : p)); b.t = 0.28; b.r = r; b.mesh.position.set(x, y, z); b.mesh.visible = true;
     this.burst(x, y, z, 26, 0xf2b04a, 6, 0.12, 0.7); this.burst(x, y, z, 18, 0x4a4540, 3.5, 0.26, 1.1, 0, 1, 0, 2);
   }
-  projectiles(l: { x: number; y: number; z: number }[]) {
-    while (this.balls.length < l.length) { const b = new THREE.Mesh(this.ballGeo, this.ballMat); this.balls.push(b); this.group.add(b); }
-    this.balls.forEach((b, i) => { b.visible = i < l.length; if (b.visible) { b.position.set(l[i].x, l[i].y, l[i].z); if (Math.random() < 0.6) this.burst(l[i].x, l[i].y, l[i].z, 1, 0xd8cdb8, 0.4, 0.09, 0.4, 0, 0, 0, 0); } });
+  projectiles(l: { w: number; x: number; y: number; z: number }[]) {
+    while (this.balls.length < l.length) { const b = new THREE.Mesh(this.ballGeo, this.ballMats[0]); this.balls.push(b); this.group.add(b); }
+    this.balls.forEach((b, i) => { b.visible = i < l.length; if (b.visible) { const k = l[i].w === 11 ? 1 : l[i].w === 12 ? 2 : l[i].w === 18 ? 3 : 0; b.material = this.ballMats[k]; b.scale.setScalar([1, 0.6, 1.5, 1.3][k]); b.position.set(l[i].x, l[i].y, l[i].z); if (k !== 1 && Math.random() < 0.6) this.burst(l[i].x, l[i].y, l[i].z, 1, 0xd8cdb8, 0.4, 0.09, 0.4, 0, 0, 0, 0); } });
   }
   update(dt: number) {
     if (this.active) {
@@ -68,7 +69,7 @@ export class Effects {
       this.trace.setMatrixAt(i, m.compose(v, q, s.set(t.w * (1 - f), t.w * (1 - f), l)));
     });
     if (moved) this.trace.instanceMatrix.needsUpdate = true;
-    for (const b of this.booms) if (b.t > 0) { b.t -= dt; const f = 1 - b.t / 0.28; b.mesh.visible = b.t > 0; b.mesh.scale.setScalar(0.4 + 3 * Math.sqrt(Math.min(1, f))); (b.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - f) * 0.7; }
+    for (const b of this.booms) if (b.t > 0) { b.t -= dt; const f = 1 - b.t / 0.28; b.mesh.visible = b.t > 0; b.mesh.scale.setScalar(0.4 + b.r * 0.9 * Math.sqrt(Math.min(1, f))); (b.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - f) * 0.7; }
   }
-  dispose() { this.group.traverse((o) => { const k = o as THREE.Mesh; if (k.isMesh) { k.geometry.dispose(); (k.material as THREE.Material).dispose(); } }); this.ballGeo.dispose(); this.ballMat.dispose(); }
+  dispose() { this.group.traverse((o) => { const k = o as THREE.Mesh; if (k.isMesh) { k.geometry.dispose(); (k.material as THREE.Material).dispose(); } }); this.ballGeo.dispose(); this.ballMats.forEach((q) => q.dispose()); }
 }

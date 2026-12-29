@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { World, type Solid } from '../src/shared/collision';
 import { Btn, type Cmd } from '../src/shared/constants';
 import { MAP_IDS } from '../src/shared/maps';
-import { MODE_IDS } from '../src/shared/modes';
+import { MODE_IDS, MODES } from '../src/shared/modes';
 import { heightOf, newMove, stepMove, type MoveState } from '../src/shared/movement';
 import { decodeCmds, decodeSnap, encodeCmds } from '../src/shared/protocol';
 import { Room } from '../src/shared/room';
+import { LADDER, newGun, WEAPONS } from '../src/shared/weapons';
 
 const S = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, ramp?: 0 | 1 | 2 | 3): Solid => ({ x0, y0, z0, x1, y1, z1, mat: 'beton', color: 0, ramp });
 const floor = S(-200, -1, -200, 200, 0, 200);
@@ -74,5 +75,31 @@ describe('Raum', () => {
     // 10-faches Tempo senden: der Server darf höchstens das Zeitbudget ausführen
     for (let i = 0; i < 60; i++) { for (let k = 0; k < 2; k++) room.receive(p.id, encodeCmds(Array.from({ length: 10 }, () => ({ ...cmd(Btn.F, -Math.PI / 2), seq: ++seq })))); room.step(); }
     expect(Math.abs(p.move.x - x)).toBeLessThan(8.6 * 2.7);
+  });
+});
+
+describe('Gun Game', () => {
+  it('hat 20 verschiedene Waffen in der Reihe', () => {
+    expect(new Set(LADDER).size).toBe(20); expect(LADDER.length).toBe(MODES.kette.goal);
+    WEAPONS.forEach((w, i) => expect(w.id).toBe(i)); expect(new Set(WEAPONS.map((w) => w.name)).size).toBe(WEAPONS.length);
+    expect(WEAPONS[LADDER[19]].melee).toBe(true);
+  });
+  it.each(LADDER.map((id, stage) => [WEAPONS[id].name, stage] as const))('Bots treffen mit %s', (_n, stage) => {
+    const id = LADDER[stage]; let own = 0;
+    const room = new Room({ id: 'T', map: 'federwerk', mode: 'kette', fill: 8, botSkill: 0.7, rotate: false, seed: 11 });
+    room.join('Zuschauer', 0, null, (d) => { if (typeof d === 'string') { const m = JSON.parse(d); if (m.t === 'ev') for (const e of m.l) if (e.e === 'kill' && e.w === id && e.by !== e.id) own++; } });
+    for (let i = 0; i < 30 * 45 && !own; i++) {
+      for (const p of room.players.values()) if (p.stage !== stage) { p.stage = p.score = stage; p.gun = newGun(id, -1); }
+      room.step();
+    }
+    expect(own).toBeGreaterThan(0);
+  });
+  it('wer mit der letzten Waffe trifft, gewinnt', () => {
+    const room = new Room({ id: 'T', map: 'salzhafen', mode: 'kette', fill: 8, botSkill: 1, rotate: false, seed: 4 });
+    room.join('Ich', 0, null, () => {});
+    for (let i = 0; i < 30 * 590 && !room.over; i++) room.step();
+    const best = Math.max(...[...room.players.values()].map((p) => p.stage));
+    console.log('Gun Game:', room.over, 'nach', Math.round(600 - room.time), 's, Stufe', best);
+    expect(best).toBeGreaterThan(8);
   });
 });
