@@ -160,7 +160,7 @@ export class Game {
     this.hud.update(dt, {
       hp: this.hp, alive: this.alive, respawn: this.respawn, killer: this.killer && this.killer !== this.id ? this.info.get(this.killer)?.name ?? '' : '', ammo: this.gun.ammo[this.gun.slot], mag: w.mag, weapon: w, other: this.nextName(), reload: this.gun.reload > 0 ? 1 - this.gun.reload / w.reload : 0,
       spring: m.spring, speed, scoped, aim, spread: (w.spread + w.moveSpread * Math.min(1.6, speed / 8.6)) / (cam.fov * Math.PI / 180) * innerHeight, mode: MODES[this.mode], state: st, time: st ? Math.max(0, st.time - (st.over ? 0 : (performance.now() - this.stateAt) / 1000)) : 0, next: st?.over ? Math.max(0, st.next - (performance.now() - this.stateAt) / 1000) : 0,
-      id: this.id, team, board: this.input.board || !!st?.over, cam, zone: st && st.zone >= 0 ? this.map.zones[st.zone] : null, ping: this.conn.ping, room: this.room, target: this.lookedAt(list),
+      id: this.id, team, color: me?.color ?? 0xefe3c8, board: this.input.board || !!st?.over, cam, zone: st && st.zone >= 0 ? this.map.zones[st.zone] : null, ping: this.conn.ping, room: this.room, target: this.lookedAt(list),
     });
     v.render(dt);
   }
