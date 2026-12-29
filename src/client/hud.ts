@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Zone } from '../shared/maps';
 import type { Mode } from '../shared/modes';
 import type { PlayerInfo, ServerMsg } from '../shared/protocol';
-import { WEAPONS, type Weapon } from '../shared/weapons';
+import { LADDER, WEAPONS, type Weapon } from '../shared/weapons';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
@@ -62,7 +62,7 @@ export class Hud {
     // Bei großen Magazinen steht ein Loch für mehrere Schuss, sonst werden die Löcher zu fein
     const per = Math.ceil(d.mag / this.holes), slots = Math.ceil(d.mag / per), full = d.reload > 0 ? Math.floor(d.reload * slots) : Math.ceil(d.ammo / per);
     if (this.is('gunid', w.id)) { this.text('gun', w.name); e.belt.classList.toggle('melee', !!w.melee); e.ammoslot.style.setProperty('--n', String(slots)); }
-    this.text('ammo', w.melee ? '' : d.ammo); this.text('other', d.other);
+    this.text('ammo', w.melee ? '' : d.ammo); this.text('other', d.mode.id === 'kette' ? '' : d.other);
     if (this.is('full', full / slots)) e.ammofill.style.transform = `translateX(${(100 - full / slots * 100).toFixed(3)}%)`;
     if (this.is('reload', d.reload > 0)) e.ammoslot.classList.toggle('reload', d.reload > 0);
     const sp = Math.round(d.spring * 100);
@@ -96,7 +96,7 @@ export class Hud {
     if (teams) { this.text('tred', s.teams[0]); this.text('tblue', s.teams[1]); this.text('solo', `bis ${d.mode.goal}, du bist ${d.team === 0 ? 'Rot' : 'Blau'}`); return; }
     const me = s.players.find((p) => p.id === d.id); if (!me) { this.text('solo', ''); return; }
     const rank = 1 + s.players.filter((p) => p.score > me.score).length;
-    this.text('solo', d.mode.id === 'kette' ? `Platz ${rank}, Waffe ${Math.min(me.score + 1, d.mode.goal)} von ${d.mode.goal}` : `Platz ${rank}, ${me.score} von ${d.mode.goal}`);
+    this.text('solo', d.mode.id === 'kette' ? `Platz ${rank}, Waffe ${Math.min(me.score + 1, d.mode.goal)} von ${d.mode.goal}, ${me.score + 1 < LADDER.length ? 'danach ' + WEAPONS[LADDER[me.score + 1]].name : 'letzte Waffe'}` : `Platz ${rank}, ${me.score} von ${d.mode.goal}`);
   }
 
   /** Jede Zeile ist ein Blechstreifen, der bis zum Punktestand lackiert ist. Ganz rechts ist das Ziel. */

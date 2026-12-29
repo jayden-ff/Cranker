@@ -127,6 +127,7 @@ table { width: 100%; border-collapse: collapse; } th { font-size: 14px; font-wei
 @media (pointer: coarse) {
   #belt { left: auto; right: 274px; margin: 0; bottom: 10px; width: 282px; height: 50px; grid-template: 20px 17px / 54px 1fr 54px 1fr 40px; column-gap: 5px; row-gap: 1px; } .slot { height: 20px; } #hp, #ammo { font-size: 22px; } #speed, #belt p { font-size: 12px; } #belt small { display: none; }
   #spring { width: 58px; height: 58px; } #spring svg { width: 36px; height: 24px; left: 7px; top: 8px; }
+  #dead { right: 270px; } #dead b { font-size: 20px; padding: 9px 16px 11px; } #banner { font-size: 16px; left: calc(50% - 135px); } #hud:has(#dead:not([hidden])) #banner { display: none; }
   #feed { top: 50px; right: auto; left: 0; justify-items: start; font-size: 13px; } #clock { font-size: 21px; } .teamnum { font-size: 23px; min-width: 54px; } #board { top: 46px; } #board:not([hidden]) ~ #touch button:not([data-btn=menu]), #hud:has(#board:not([hidden])) :is(#belt, #feed) { display: none; }
 }
 @media (max-height: 560px) {
