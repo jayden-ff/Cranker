@@ -2,6 +2,7 @@ import { Bot, BOT_NAMES } from './bots';
 import { World } from './collision';
 import { Btn, DT, EYE, EYE_CROUCH, HALF_W, HEAD_H, MAX_HP, REGEN_DELAY, REGEN_RATE, RESPAWN_TIME, SERVER_HZ, type Cmd } from './constants';
 import { getMap, MAP_IDS, type MapDef, type MapId, type Zone } from './maps';
+import { cleanLook, HATS, KEYS, packLook } from './looks';
 import { clamp, dirFrom, lerp, rng } from './math';
 import { GOLD, GOLD_SPEED, keyPoints, MAX_KEYS, MODES, RUST_DELAY, RUST_HP, RUST_RESPAWN, ZONE_TIME, type ModeId } from './modes';
 import { heightOf, newMove, stepMove, type MoveState } from './movement';
@@ -16,7 +17,7 @@ const MUSTARD = 0xe3a72f;
 const COLORS = [0xd8432b, 0x2a78b5, MUSTARD, 0x3b9b6d, 0x8a4f9e, 0xe07b39, 0x3aa6a6, 0xb03a5b, 0x7d8c3c, 0xe8dcc0, 0x5b6ea8, 0xa0623a];
 
 export interface Player {
-  id: number; name: string; team: number; bot: Bot | null; color: number; token: string | null;
+  id: number; name: string; team: number; bot: Bot | null; color: number; look: number; token: string | null;
   send: ((d: string | ArrayBuffer) => void) | null;
   move: MoveState; gun: GunState; yaw: number; pitch: number; buttons: number;
   hp: number; alive: boolean; respawn: number; hurtAgo: number; shield: number;
@@ -84,13 +85,13 @@ export class Room {
 
   // ---- Spieler ----
 
-  join(name: string, primary: number, token: string | null, send: ((d: string | ArrayBuffer) => void) | null, bot: Bot | null = null): Player {
+  join(name: string, primary: number, token: string | null, send: ((d: string | ArrayBuffer) => void) | null, bot: Bot | null = null, look = 0): Player {
     let id = this.nextId;
     while (this.players.has(id)) id = (id % 250) + 1;
     this.nextId = (id % 250) + 1;
     const used = new Set([...this.players.values()].map((p) => p.color));
     const p: Player = {
-      id, name, bot, token, send, team: this.newTeam(), color: COLORS.find((c) => !used.has(c) && !(this.mode === 'feder' && c === MUSTARD)) ?? COLORS[id % COLORS.length],
+      id, name, bot, token, send, look: cleanLook(look), team: this.newTeam(), color: COLORS.find((c) => !used.has(c) && !(this.mode === 'feder' && c === MUSTARD)) ?? COLORS[id % COLORS.length],
       move: newMove(), gun: newGun(0), yaw: 0, pitch: 0, buttons: 0, hp: MAX_HP, alive: true, respawn: 0, hurtAgo: 99, shield: 0,
       primary: PRIMARIES.includes(primary) ? primary : 0, kills: 0, deaths: 0, score: 0, streak: 0, stage: 0, carry: 0,
       queue: [], budget: 6, ack: 0, hist: [], events: [],
@@ -125,7 +126,7 @@ export class Room {
       const used = new Set([...this.players.values()].map((p) => p.name));
       const free = BOT_NAMES.filter((n) => !used.has(n));
       const bot = new Bot(clamp(this.opt.botSkill + (this.rnd() - 0.5) * 0.3, 0, 1), rng(Math.floor(this.rnd() * 1e9)));
-      this.join(free[Math.floor(this.rnd() * free.length)] ?? 'Blechling', Math.floor(this.rnd() * PRIMARIES.length), null, null, bot);
+      this.join(free[Math.floor(this.rnd() * free.length)] ?? 'Blechling', Math.floor(this.rnd() * PRIMARIES.length), null, null, bot, packLook(Math.floor(this.rnd() * HATS.length), Math.floor(this.rnd() * KEYS.length)));
     }
     if (this.players.size > this.opt.fill) {
       const count = [0, 0]; for (const p of this.players.values()) count[p.team]++;
@@ -178,7 +179,7 @@ export class Room {
     let m: ClientMsg;
     try { m = JSON.parse(data); } catch { return; }
     if (m?.t === 'ping' && typeof m.at === 'number') this.msg(p, { t: 'pong', at: m.at });
-    else if (m?.t === 'loadout' && PRIMARIES.includes(m.primary)) p.primary = m.primary;
+    else if (m?.t === 'loadout') { if (PRIMARIES.includes(m.primary)) p.primary = m.primary; const look = cleanLook(m.look ?? p.look); if (look !== p.look) { p.look = look; this.dirty = true; } }
   }
 
   private msg(p: Player, m: ServerMsg) { p.send?.(JSON.stringify(m)); }
@@ -495,7 +496,7 @@ export class Room {
     });
     let state: string | null = null;
     if (this.dirty || this.tick % SERVER_HZ === 0) {
-      const players: PlayerInfo[] = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: teams ? p.team : -1, bot: !!p.bot, kills: p.kills, deaths: p.deaths, score: Math.floor(p.score), color: teams ? sides[p.team].color : p.id === this.gold ? GOLD : p.color, carry: p.carry }));
+      const players: PlayerInfo[] = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: teams ? p.team : -1, bot: !!p.bot, kills: p.kills, deaths: p.deaths, score: Math.floor(p.score), color: teams ? sides[p.team].color : p.id === this.gold ? GOLD : p.color, carry: p.carry, look: p.look }));
       state = JSON.stringify({ t: 'state', players, time: Math.max(0, this.time), teams: [Math.floor(this.teams[0]), Math.floor(this.teams[1])], zone: this.zone, holder: this.holder, over: this.over, tick: this.tick, next: this.next, items: this.items.map(({ id, kind, x, y, z }) => ({ id, kind, x, y, z })), gold: this.gold } satisfies ServerMsg);
       this.dirty = false;
     }

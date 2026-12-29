@@ -37,7 +37,7 @@ export type Action = keyof typeof ACTIONS;
 export interface Settings {
   name: string; token: string; primary: number;
   preset: Preset | 'eigen'; gfx: Gfx;
-  fov: number; sens: number; aimSens: number; volume: number; shake: boolean; fps: boolean;
+  fov: number; sens: number; aimSens: number; volume: number; music: number; cross: 'kreuz' | 'punkt' | 'beides'; crossColor: string; crossSize: number; shake: boolean; fps: boolean;
   keys: Record<Action, string>;
 }
 
@@ -66,7 +66,7 @@ export function loadSettings(): Settings {
   const preset = raw.preset ?? guess();
   const keys = Object.fromEntries(Object.entries(ACTIONS).map(([k, v]) => [k, v[0]])) as Record<Action, string>;
   return {
-    name: '', primary: 0, fov: 100, sens: 1, aimSens: 0.8, volume: 0.6, shake: true, fps: false, ...raw,
+    name: '', primary: 0, fov: 100, sens: 1, aimSens: 0.8, volume: 0.6, music: 0.5, cross: 'kreuz', crossColor: '#ffffff', crossSize: 1, shake: true, fps: false, ...raw,
     token: raw.token ?? (crypto.randomUUID?.() ?? ''),
     preset, gfx: preset === 'eigen' ? { ...PRESETS.mittel, ...raw.gfx } : { ...PRESETS[preset] }, keys: { ...keys, ...raw.keys },
   };

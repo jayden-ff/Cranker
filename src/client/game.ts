@@ -8,6 +8,7 @@ import { encodeCmds, type GameEvent, type PlayerInfo, type RemoteState, type Ser
 import { shotDirs } from '../shared/room';
 import { LADDER, newGun, recoilPush, stepGun, WEAPONS, type GunState } from '../shared/weapons';
 import type { Sound } from './audio';
+import type { Feats } from './feats';
 import type { Hud } from './hud';
 import type { Input } from './input';
 import type { Conn } from './net';
@@ -27,12 +28,13 @@ export class Game {
   private eye = EYE; private stepY = 0; private roll = 0; private fov = 100; private recoil = 0; private shake = 0; private walk = 0; private respawn = 0; private killer = 0; private deathCam = { x: 0, y: 0, z: 0 };
   private stateAt = 0; closed = false; onLoad: () => void = () => {}; onEnd: (why: string) => void = () => {};
 
-  constructor(private conn: Conn, private view: View, private input: Input, private hud: Hud, private sound: Sound, private s: Settings) {
+  get local() { return this.conn.local; }
+  constructor(private conn: Conn, private view: View, private input: Input, private hud: Hud, private sound: Sound, private s: Settings, private feats: Feats) {
     conn.onMsg = (m) => this.msg(m); conn.onSnap = (q) => this.snap(q); conn.onClose = (w) => { if (!this.closed) this.onEnd(w); };
   }
   setView(v: View) { this.view = v; }
-  close() { this.closed = true; this.conn.close(); }
-  loadout(p: number) { this.conn.send(JSON.stringify({ t: 'loadout', primary: p })); }
+  close() { this.closed = true; this.feats.close(); this.conn.close(); }
+  loadout(p: number, look: number) { this.conn.send(JSON.stringify({ t: 'loadout', primary: p, look })); }
 
   private load(map: MapId, mode: ModeId) {
     this.map = getMap(map); this.world = new World(this.map.solids); this.mode = mode; this.snaps = []; this.pending = []; this.views = []; this.hasClock = false;
@@ -41,9 +43,9 @@ export class Game {
 
   private msg(m: ServerMsg) {
     if (m.t === 'welcome') { this.id = m.id; this.room = m.room; this.load(m.map, m.mode); }
-    else if (m.t === 'round') { this.load(m.map, m.mode); this.sound.bell(); }
+    else if (m.t === 'round') { this.load(m.map, m.mode); this.feats.reset(); this.sound.bell(); }
     else if (m.t === 'state') {
-      const was = this.state?.over; this.state = m; this.stateAt = performance.now(); this.info = new Map(m.players.map((p) => [p.id, p])); if (m.over && !was) this.sound.bell();
+      const was = this.state?.over; this.state = m; this.stateAt = performance.now(); this.info = new Map(m.players.map((p) => [p.id, p])); if (m.over && !was) { this.sound.bell(); this.feats.over(m, this.id, this.mode); }
       const z = m.zone >= 0 ? this.map.zones[m.zone] : null; this.view.setZone(z, [0xd8432b, 0x2a78b5, 0xffffff][m.holder] ?? 0xe3a72f);
     } else if (m.t === 'ev') for (const e of m.l) this.event(e);
   }
@@ -65,9 +67,11 @@ export class Game {
       this.view.fx.boom(e.x, e.y, e.z, e.r); const [n, pan] = this.hear(e.x, e.z); if (e.r === 0) { this.sound.clink(n, pan); return; } this.sound.boom(n, pan);
       const d = Math.hypot(e.x - this.move.x, e.y - this.move.y, e.z - this.move.z); if (this.s.shake) this.shake = Math.max(this.shake, clamp(1 - d / 14, 0, 1) * 0.7);
     } else if (e.e === 'hit') {
+      this.feats.hit();
       this.sound.hit(e.head); this.hud.hit(e.head, e.dmg, e.x, e.y, e.z); this.view.fx.burst(e.x, e.y, e.z, 5, col(e.id), 2.6, 0.07, 0.5); this.view.fx.burst(e.x, e.y, e.z, 3, 0xffd890, 3.4, 0.035, 0.3);
     } else if (e.e === 'hurt') { this.sound.hurt(); this.killer = e.from; if (this.s.shake) this.shake = Math.max(this.shake, Math.min(0.4, e.dmg / 90)); if (e.from !== this.id) this.hud.hurt(e.x - this.move.x, e.z - this.move.z); }
     else if (e.e === 'kill') {
+      this.feats.kill(e, this.id, { dist: Math.hypot(e.x - this.move.x, e.y - this.move.y, e.z - this.move.z), air: !this.move.grounded, slide: this.move.sliding });
       this.hud.feed(e.by ? name(e.by) : '', name(e.id), e.w, e.head, col(e.by), col(e.id), e.by === this.id || e.id === this.id);
       const h = e.y + 0.9; this.view.fx.burst(e.x, h, e.z, 22, col(e.id), 5, 0.17, 1.6); this.view.fx.burst(e.x, h, e.z, 8, 0xc9962f, 5, 0.1, 1.6); this.view.fx.burst(e.x, h, e.z, 6, 0xefe3c8, 4, 0.13, 1.6);
       if (e.id === this.id) { this.sound.die(); this.killer = e.by; this.deathCam = { x: e.x, y: e.y, z: e.z }; }
@@ -141,7 +145,8 @@ export class Game {
     // Stufen weich nehmen
     if (m.grounded && m.y - y > 0.06 && m.y - y < 0.6) this.stepY -= m.y - y;
     if (m.fx & Fx.JUMP || m.fx & Fx.VAULT) this.sound.jump(); if (m.fx & Fx.WALLJUMP) { this.sound.jump(); this.sound.land(); this.view.fx.burst(m.x - m.wallX * 0.4, m.y + 0.3, m.z - m.wallZ * 0.4, 6, 0xcbb894, 1.5, 0.08, 0.4); }
-    if (m.fx & Fx.LAND) { this.sound.land(); this.stepY -= 0.12; this.view.fx.burst(m.x, m.y + 0.05, m.z, 5, 0xcbb894, 1.4, 0.08, 0.4); } if (m.fx & Fx.SLIDE) this.sound.slide(); if (m.fx & Fx.DASH) { this.sound.dash(); this.hud.dash(); }
+    if (m.fx & Fx.LAND) { this.sound.land(); this.stepY -= 0.12; this.view.fx.burst(m.x, m.y + 0.05, m.z, 5, 0xcbb894, 1.4, 0.08, 0.4); } if (m.fx & Fx.SLIDE) this.sound.slide(); if (m.fx & Fx.DASH) { this.sound.dash(); this.hud.dash(); this.feats.dash(); }
+    if (this.feats.teaching) { if (Math.hypot(m.vx, m.vz) > 4) this.feats.learn('MOVE'); if (m.fx & Fx.JUMP) this.feats.learn('JUMP'); if (m.sliding) this.feats.learn('SLIDE'); }
     if (m.sliding && Math.random() < 0.4) this.view.fx.burst(m.x, m.y + 0.06, m.z, 1, 0xcbb894, 1.3, 0.09, 0.45);
     if (m.grounded && !m.sliding) { const b = Math.floor(this.walk); this.walk += Math.hypot(m.vx, m.vz) * DT / 2.4; if (Math.floor(this.walk) !== b) this.sound.step(b); }
     if (stepGun(g, (buttons & Btn.FIRE) !== 0, (buttons & Btn.RELOAD) !== 0, c.slot, DT)) { this.shoot(c); recoilPush(m, c.yaw, c.pitch, WEAPONS[g.weapons[g.slot]]); }
@@ -150,7 +155,7 @@ export class Game {
 
   private shoot(c: Cmd) {
     const m = this.move, w = WEAPONS[this.gun.weapons[this.gun.slot]], ey = m.y + (m.crouched ? EYE_CROUCH : EYE), aim = (c.buttons & Btn.AIM) !== 0;
-    this.sound.shot(w.id); this.view.gun.shot(w.kick, w.melee); this.recoil += w.kick * (aim ? 0.7 : 1); if (this.s.shake) this.shake = Math.max(this.shake, w.kick * 2);
+    this.feats.shot(); this.sound.shot(w.id); this.view.gun.shot(w.kick, w.melee); this.recoil += w.kick * (aim ? 0.7 : 1); if (this.s.shake) this.shake = Math.max(this.shake, w.kick * 2);
     if (w.proj) return;
     const [rx, , rz] = dirFrom(c.yaw - Math.PI / 2, 0), [fx, fy, fz] = dirFrom(c.yaw, c.pitch), k = aim ? 0 : 0.2;
     shotDirs(c, w, m, this.id).forEach(([dx, dy, dz], i) => {
@@ -170,6 +175,8 @@ export class Game {
   }
 
   frame(dt: number) {
+    // Übung wartet, bis die Map steht. Online läuft die Runde ohne uns weiter.
+    if (!this.view.ready && this.conn.local && this.id) return;
     this.conn.update(dt); if (!this.map || !this.id) return;
     this.acc = Math.min(this.acc + dt, 0.15); while (this.acc >= DT) { this.acc -= DT; this.tick(); }
     const { list, proj } = this.interpolate(); this.views = list;

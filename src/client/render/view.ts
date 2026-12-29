@@ -11,6 +11,7 @@ import { grass } from './foliage';
 import { Items } from './items';
 import { setFine } from './geo';
 import { buildMap, type MapMesh } from './mapmesh';
+import { painted } from './textures';
 import { Post } from './post';
 import { noiseMap, wearParts, type Mirror } from './realism';
 import { ShadowPatch, type Body } from './temporal';
@@ -26,6 +27,8 @@ export class View {
   private noise: THREE.Texture | null = null; private shore: THREE.Texture | null = null; private mirror: { r: Reflector; u: Mirror; hide: THREE.Object3D[] } | null = null; private clock = { value: 0 }; private snow: Snow | null = null;
   private patch: ShadowPatch | null = null; private bodies: Body[] = []; private lastPos = new Map<number, THREE.Vector3>(); private movers: { x: number; y: number; z: number; r: number }[] = []; private n = 0; private ceil = 1; private ceilT = 0; private dir = new THREE.Vector3(); private turn = 0;
   calls = 0; tris = 0;
+  /** false, solange der Browser im Hintergrund Shader übersetzt */
+  ready = false; onReady: () => void = () => {}; private key = ''; private run = 0; private building: Promise<unknown> = Promise.resolve(); private late: THREE.Material[] = []; private doll: Figure | null = null;
 
   constructor(public canvas: HTMLCanvasElement, g: Gfx) {
     this.antialias = g.msaa > 0 && !this.wantsPost(g);
@@ -37,6 +40,9 @@ export class View {
   needsNewCanvas(g: Gfx) { return (g.msaa > 0 && !this.wantsPost(g)) !== this.antialias && !this.wantsPost(g); }
 
   load(def: MapDef, world: World, g: Gfx) {
+    // Vom Menü ins Spiel und zurück bleibt alles stehen, wenn sich nichts geändert hat
+    const key = def.id + JSON.stringify(g); if (key === this.key) { for (const f of this.figs.values()) this.scene.remove(f.root); this.figs.clear(); this.lastPos.clear(); this.setZone(null, 0); this.items.update(0, []); this.show(null); return; }
+    this.key = key; this.ready = false; this.calls = 0; const run = ++this.run;
     this.clear(); this.gfx = g; this.dyn = 1; this.ceil = 1; this.n = 0; this.ema = 16; this.hold = 2; this.low = g.material === 0;
     const r = this.renderer, l = def.look, sc = (this.scene = new THREE.Scene());
     const real = g.material > 0;
@@ -67,11 +73,6 @@ export class View {
     if (g.grass) { const l = grass(def, world, g.grass, this.clock); if (l) { sc.add(l); if (g.msaa === 1) this.mirror?.hide.push(l); } }
     if (g.material > 0) {
       const pm = new THREE.PMREMGenerator(r), only = new THREE.Scene(), k = skyMesh(def, false); k.material.toneMapped = false; only.add(k); this.env = pm.fromScene(only, 0.02, 0.1, 50); sc.environment = this.env.texture; sc.environmentIntensity = 0.62; k.geometry.dispose(); k.material.dispose();
-      if (g.material === 2) {
-        // Ultra: Spiegelungen zeigen die echte Umgebung der Map statt nur den Himmel
-        const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(0.1, 300, rt); cc.position.set(-15, 5, 14); cc.update(r, sc);
-        const e = pm.fromCubemap(rt.texture); this.env.dispose(); this.env = e; sc.environment = e.texture; sc.environmentIntensity = 0.85; rt.dispose();
-      }
       pm.dispose();
     }
     if (l.water) {
@@ -92,7 +93,29 @@ export class View {
     this.zone = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })); this.zone.visible = false; sc.add(this.zone);
     this.post = this.wantsPost(g) ? new Post(r, g, l.sun, l.sunColor, l.skyHorizon, sun, l.water?.y ?? (def.id === 'kesselschlucht' ? -6 : 0)) : null; r.autoClear = true;
     this.patch = g.shadows > 1 ? new ShadowPatch(r, sun) : null;
-    this.resize(); r.compile(sc, this.cam);
+    this.resize();
+    // Shader im Hintergrund übersetzen lassen, statt das Fenster einzufrieren. Alte Materialien erst danach wegwerfen, dann werden gleiche Shader weiterbenutzt.
+    const old = this.late, before = this.building; this.late = [];
+    r.setRenderTarget(this.post?.target ?? null); const now = (this.building = r.compileAsync(sc, this.cam).catch(() => {})); r.setRenderTarget(null);
+    void Promise.all([before, now, painted()]).then(() => {
+      if (this.gone) return; for (const m of old) m.dispose();
+      if (run !== this.run) return;
+      if (g.material === 2) this.reflect(sc);
+      this.ready = true; this.hold = 2; this.ema = 16; this.onReady();
+    });
+  }
+  private gone = false;
+  /** Ultra: Spiegelungen zeigen die echte Umgebung der Map statt nur den Himmel */
+  private reflect(sc: THREE.Scene) {
+    const r = this.renderer, pm = new THREE.PMREMGenerator(r), rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(0.1, 300, rt), gun = this.gun.root.visible; this.gun.root.visible = false; cc.position.set(-15, 5, 14); cc.update(r, sc); this.gun.root.visible = gun;
+    const e = pm.fromCubemap(rt.texture); this.env?.dispose(); this.env = e; sc.environment = e.texture; sc.environmentIntensity = 0.85; rt.dispose(); pm.dispose();
+  }
+  /** Ausstellungsstück für die Werkstatt im Menü */
+  show(o: { look: number; color: number; x: number; y: number; z: number; yaw: number } | null) {
+    if (this.doll && (!o || this.doll.look !== o.look || this.doll.color !== o.color || !this.doll.root.parent)) { this.doll.root.removeFromParent(); this.doll = null; }
+    if (!o) return; if (!this.doll) { this.doll = new Figure(this.figMat, o.color, this.gfx.shadows > 1, o.look); this.scene.add(this.doll.root); }
+    this.doll.update({ id: 0, x: o.x, y: o.y, z: o.z, yaw: o.yaw, pitch: 0, grounded: true, crouched: false, sliding: false, alive: true, aim: false, shield: false, weapon: 0, hp: 100 }, 0.016);
+    this.bodies = [{ x: o.x, y: o.y, z: o.z, dx: 0, dy: 0, dz: 0 }]; this.movers.push({ x: o.x, y: o.y + 1, z: o.z, r: 1.9 });
   }
 
   setZone(z: { x: number; y: number; z: number; r: number } | null, color: number) { this.zone.visible = !!z; if (z) { this.zone.position.set(z.x, z.y + 0.6, z.z); this.zone.scale.set(z.r, 1.2, z.r); (this.zone.material as THREE.MeshBasicMaterial).color.set(color); } }
@@ -104,8 +127,8 @@ export class View {
     for (const p of list) {
       seen.add(p.id); const i = info.get(p.id); if (!i) continue;
       let f = this.figs.get(p.id);
-      if (f && f.color !== i.color) { this.scene.remove(f.root); this.figs.delete(p.id); f = undefined; }
-      if (!f) { f = new Figure(this.figMat, i.color, this.gfx.shadows > 1); if (team >= 0 && i.team === team) f.root.add((f.tag = nameTag(i.name))); this.figs.set(p.id, f); this.scene.add(f.root); }
+      const look = i.look ?? 0; if (f && (f.color !== i.color || f.look !== look)) { this.scene.remove(f.root); this.figs.delete(p.id); f = undefined; }
+      if (!f) { f = new Figure(this.figMat, i.color, this.gfx.shadows > 1, look); if (team >= 0 && i.team === team) f.root.add((f.tag = nameTag(i.name))); this.figs.set(p.id, f); this.scene.add(f.root); }
       f.update(p, dt); if (!p.alive) { this.lastPos.delete(p.id); continue; }
       const o = this.lastPos.get(p.id); this.bodies.push({ x: p.x, y: p.y, z: p.z, dx: o ? p.x - o.x : 0, dy: o ? p.y - o.y : 0, dz: o ? p.z - o.z : 0 }); if (o) o.set(p.x, p.y, p.z); else this.lastPos.set(p.id, new THREE.Vector3(p.x, p.y, p.z));
       this.movers.push({ x: p.x, y: p.y + 1, z: p.z, r: 1.9 });
@@ -115,12 +138,14 @@ export class View {
   color(id: number) { return this.figs.get(id)?.color ?? 0xefe3c8; }
 
   resize() {
+    if (!this.gfx) return;
     const w = innerWidth, h = innerHeight, k = Math.min(devicePixelRatio || 1, this.gfx.scale > 1 ? 3 : 2) * this.gfx.scale * (this.post?.temporal ? 1 : this.dyn);
     this.renderer.setPixelRatio(1); const pw = Math.max(160, Math.round(w * k)), ph = Math.max(90, Math.round(h * k));
     this.renderer.setSize(pw, ph, false); this.post?.size(pw, ph); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
   }
 
   render(dt: number) {
+    if (!this.ready) { this.movers = []; return; }
     // Auflösung automatisch anpassen, wenn die Bilder nicht mehr hinterherkommen.
     // Muss vor dem Zeichnen passieren, sonst bleibt die Zeichenfläche ein Bild lang leer.
     const tm = this.post?.temporal;
@@ -151,11 +176,11 @@ export class View {
   }
 
   private clear() {
-    this.snow?.dispose(); this.snow = null; this.patch?.dispose(); this.patch = null; this.lastPos.clear(); this.bodies = []; this.movers = []; this.post?.dispose(); this.post = null; this.map?.dispose(); this.map = null; this.fx?.dispose(); this.env?.dispose(); this.env = null; this.waves?.dispose(); this.waves = null; this.shore?.dispose(); this.shore = null; this.mirror?.r.dispose(); this.mirror?.r.geometry.dispose(); this.mirror = null; this.water = null; this.figs.clear(); this.light?.dispose();
+    this.doll = null; this.snow?.dispose(); this.snow = null; this.patch?.dispose(); this.patch = null; this.lastPos.clear(); this.bodies = []; this.movers = []; this.post?.dispose(); this.post = null; this.map?.dispose(); this.map = null; this.fx?.dispose(); this.env?.dispose(); this.env = null; this.waves?.dispose(); this.waves = null; this.shore?.dispose(); this.shore = null; this.mirror?.r.dispose(); this.mirror?.r.geometry.dispose(); this.mirror = null; this.water = null; this.figs.clear(); this.light?.dispose();
     if (this.gun) this.cam.remove(this.gun.root);
-    this.scene?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); if (m.material && !Array.isArray(m.material)) m.material.dispose(); } });
+    this.scene?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); if (m.material && !Array.isArray(m.material)) this.late.push(m.material); } });
   }
-  dispose() { this.clear(); this.noise?.dispose(); this.noise = null; this.renderer.dispose(); this.renderer.forceContextLoss(); }
+  dispose() { this.gone = true; this.clear(); this.noise?.dispose(); this.noise = null; this.renderer.dispose(); this.renderer.forceContextLoss(); }
 }
 
 function nameTag(name: string) {

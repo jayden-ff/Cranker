@@ -26,6 +26,7 @@ export default {
       if (!isMode(mode)) return json({ error: 'mode' }, 400);
       return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch(`https://lobby/find?mode=${mode}`);
     }
+    if (url.pathname === '/api/online') return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/count');
     if (url.pathname === '/api/leaderboard') {
       if (!env.DB) return json([]);
       const r = await env.DB.prepare('SELECT name, kills, deaths, wins FROM players ORDER BY kills DESC LIMIT 20').all();
@@ -49,7 +50,7 @@ export default {
 export class RoomObject implements DurableObject {
   private room: Room | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
-  private last = 0; private debt = 0; private pending = 0;
+  private last = 0; private debt = 0; private pending = 0; private told = 0;
 
   constructor(private ctx: DurableObjectState, private env: Env) {}
 
@@ -86,7 +87,7 @@ export class RoomObject implements DurableObject {
       if (m?.t !== 'join') return;
       clearTimeout(hello); this.pending--;
       const token = typeof m.token === 'string' && /^[0-9a-f-]{36}$/.test(m.token) ? m.token : null;
-      pid = this.room.join(cleanName(m.name), Number(m.primary), token, (d) => { try { ws.send(d); } catch { bye(); } }).id;
+      pid = this.room.join(cleanName(m.name), Number(m.primary), token, (d) => { try { ws.send(d); } catch { bye(); } }, null, m.look).id;
       this.afterChange(mode, id);
     });
     ws.addEventListener('close', bye); ws.addEventListener('error', bye);
@@ -100,12 +101,19 @@ export class RoomObject implements DurableObject {
       this.timer = setInterval(() => {
         const now = Date.now(); this.debt = Math.min(this.debt + (now - this.last) / 1000, 0.25); this.last = now;
         while (this.debt >= 1 / SERVER_HZ) { this.debt -= 1 / SERVER_HZ; this.room?.step(); }
+        // Lebenszeichen, damit die Raumsuche weiß, dass hier noch gespielt wird
+        if (now - this.told > 60000) this.report(mode, id);
       }, 1000 / SERVER_HZ / 2);
     } else if (n === 0) {
       if (this.timer) clearInterval(this.timer);
       this.timer = null;
       if (!this.pending) this.room = null;
     }
+    this.report(mode, id);
+  }
+
+  private report(mode: string, id: string) {
+    const n = this.room?.humans ?? 0; this.told = Date.now();
     this.ctx.waitUntil(this.env.LOBBY.get(this.env.LOBBY.idFromName('main')).fetch(`https://lobby/report?room=${id}&mode=${mode}&n=${n}`).then(() => {}, () => {}));
   }
 
@@ -130,23 +138,29 @@ async function sha(s: string) {
 /** Merkt sich, welche offenen Räume noch Platz haben. */
 export class LobbyObject implements DurableObject {
   private rooms = new Map<string, { mode: string; n: number; at: number }>();
-  constructor(_ctx: DurableObjectState, _env: Env) {}
+  /** Cloudflare räumt das Objekt weg, wenn es kurz nichts zu tun hat. Ohne Speicher fänden sich Spieler danach nicht mehr. */
+  constructor(private ctx: DurableObjectState, _env: Env) {
+    void ctx.blockConcurrencyWhile(async () => { this.rooms = (await ctx.storage.get<typeof this.rooms>('rooms')) ?? this.rooms; });
+  }
 
   async fetch(req: Request): Promise<Response> {
     const u = new URL(req.url), mode = u.searchParams.get('mode')!, now = Date.now();
     if (u.pathname === '/report') {
       const room = u.searchParams.get('room')!, n = Number(u.searchParams.get('n'));
       // Private Räume (kurzer Code) tauchen in der Suche nicht auf
-      if (room.startsWith('OFFEN')) { if (n > 0) this.rooms.set(room, { mode, n, at: now }); else this.rooms.delete(room); }
+      if (room.startsWith('OFFEN')) { if (n > 0) this.rooms.set(room, { mode, n, at: now }); else this.rooms.delete(room); await this.ctx.storage.put('rooms', this.rooms); }
       return json({ ok: true });
     }
+    // Räume melden sich jede Minute; wer länger schweigt, ist weg (zum Beispiel nach einem Update)
+    for (const [id, r] of this.rooms) if (now - r.at > (r.n ? 150000 : 60000)) this.rooms.delete(id);
+    if (u.pathname === '/count') { const c: Record<string, number> = {}; for (const r of this.rooms.values()) if (r.n) c[r.mode] = (c[r.mode] ?? 0) + r.n; return json(c); }
     let best: string | null = null, bn = -1;
     for (const [id, r] of this.rooms) if (r.mode === mode && r.n < 8 && r.n > bn) { best = id; bn = r.n; }
     if (!best) {
       best = 'OFFEN' + [...crypto.getRandomValues(new Uint8Array(6))].map((b) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join('');
       this.rooms.set(best, { mode, n: 0, at: now });
+      await this.ctx.storage.put('rooms', this.rooms);
     }
-    for (const [id, r] of this.rooms) if (r.n === 0 && now - r.at > 60000) this.rooms.delete(id);
     return json({ room: best });
   }
 }

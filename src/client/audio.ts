@@ -24,6 +24,14 @@ const SHOTS: Layer[][] = [
   [['h', 0.2, 0.3, 500, 1500, 1.6], ['triangle', 0.18, 0.14, 1950, 1900, 0.06]],
 ];
 
+// Eigene Melodie der Spieluhr: ein Walzer, sechs Achtel pro Takt. Zahlen sind Halbtöne über D5, _ ist eine Pause.
+const _ = -99, TUNE = [
+  4, _, 7, _, 12, _, 11, _, 9, _, 7, _, 9, _, 12, _, 5, _, 7, _, _, _, _, _, 5, _, 9, _, 14, _, 12, _, 11, _, 9, _, 7, 9, 7, _, 4, _, 2, _, _, _, _, _,
+  4, 7, 12, _, 16, _, 14, _, 11, _, 7, _, 9, 12, 17, _, 16, _, 14, _, _, _, 12, _, 5, _, 9, _, 12, _, 11, 12, 14, _, 11, _, 12, _, 7, _, 4, _, 0, _, _, _, _, _,
+];
+// Begleitung je Takt: Basston und zwei Akkordtöne
+const D = [-24, -5, 0], A = [-29, -10, -5], G = [-19, -7, 0], E = [-22, -7, -3], BASS = [D, A, G, D, E, G, D, A, D, A, G, A, G, A, D, D];
+
 /** Alle Geräusche werden live erzeugt: Blech, Federn, Dampf. Keine Audiodateien. */
 export class Sound {
   private ctx: AudioContext | null = null; private out!: GainNode; private noise!: AudioBuffer; private vol = 0.6; private live = 0;
@@ -33,6 +41,32 @@ export class Sound {
     const c = this.ctx, comp = c.createDynamicsCompressor(); this.out = c.createGain(); this.out.gain.value = this.vol; this.out.connect(comp).connect(c.destination);
     this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
+  /** Spieluhr im Menü. Sie läuft gegen Ende langsamer und wird dann hörbar neu aufgezogen. */
+  private box = 0; private at = 0; private pos = 0; private mus: GainNode | null = null; private musVol = 0.5;
+  music(on: boolean) {
+    if (!on || !this.musVol) { clearInterval(this.box); this.box = 0; const m = this.mus; if (m && this.ctx) { m.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12); this.mus = null; setTimeout(() => m.disconnect(), 1500); } return; }
+    if (this.box || !this.ctx) return;
+    const c = this.ctx; this.mus = c.createGain(); this.mus.gain.value = this.musVol; this.mus.connect(this.out); this.at = c.currentTime + 0.15; this.pos = 0;
+    this.box = window.setInterval(() => {
+      if (document.hidden) { this.at = Math.max(this.at, c.currentTime + 0.3); return; }
+      if (this.at < c.currentTime) this.at = c.currentTime + 0.05;
+      while (this.at < c.currentTime + 0.5) {
+        const i = this.pos, bar = Math.floor(i / 6), b = BASS[bar], k = i % 6, slow = Math.max(0, i - 78) / 18;
+        if (TUNE[i] !== _) this.pluck(TUNE[i], 0.13, this.at); if (k % 2 === 0) this.pluck(b[k / 2], k ? 0.045 : 0.08, this.at + 0.008);
+        this.at += 0.205 * (1 + slow * slow * 1.3);
+        if (++this.pos >= TUNE.length) { this.pos = 0; for (let j = 0; j < 9; j++) this.pluck(31 + (j % 2) * 3, 0.02, this.at + 0.5 + j * 0.09, 0.03); this.at += 1.7; }
+      }
+    }, 180);
+  }
+  musicVolume(v: number, playing: boolean) { this.musVol = v; if (this.mus) this.mus.gain.value = v; this.music(playing); }
+  /** Zinke der Spieluhr: Grundton und ein heller, schnell verklingender Oberton */
+  private pluck(semi: number, g: number, t: number, len = 1.5) {
+    const c = this.ctx!, f = 587.33 * 2 ** (semi / 12);
+    for (const [m, v, l] of [[1, 1, len], [3.01, 0.22, len * 0.3]]) { const o = c.createOscillator(), a = c.createGain(); o.frequency.value = f * m; a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g * v, t + 0.004); a.gain.exponentialRampToValueAtTime(0.0004, t + l); o.connect(a).connect(this.mus!); o.start(t); o.stop(t + l); }
+  }
+  medal(n: number) { if (!this.ctx) return; for (let i = 0; i <= n; i++) this.tone('triangle', 0.2, 0.15, 784 * 2 ** ([0, 4, 7, 12, 16][i] / 12), 784 * 2 ** ([0, 4, 7, 12, 16][i] / 12), 0, 0.18 + i * 0.07); }
+  level() { if (!this.ctx) return; for (let i = 0; i < 6; i++) this.tone('square', 0.02, 0.05, 1500, 1200, 0, i * 0.05); [587, 740, 880, 1175].forEach((f, i) => this.tone('sine', 0.5, 0.16, f, f, 0, 0.32 + i * 0.09)); }
+  finish(won: boolean) { if (!this.ctx) return; (won ? [587, 740, 880, 1175, 880, 1175, 1480] : [880, 740, 659, 587]).forEach((f, i) => { this.tone('sine', 0.7, 0.2, f, f, 0, 0.5 + i * (won ? 0.13 : 0.24)); this.tone('triangle', 0.2, 0.05, f * 3, f * 3, 0, 0.5 + i * (won ? 0.13 : 0.24)); }); }
   volume(v: number) { this.vol = v; if (this.ctx) this.out.gain.value = v; }
 
   private env(len: number, g: number, pan: number) {
