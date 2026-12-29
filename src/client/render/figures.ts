@@ -133,7 +133,7 @@ export class Figure {
     this.tilt.scale.y = this.squash; this.tilt.position.y = Math.abs(Math.sin(this.phase)) * 0.05 * run * (r.grounded ? 1 : 0);
     this.tilt.rotation.x = r.sliding ? 0.35 : -0.1 * run * Math.sign(fwd || 1);
     if (this.jolt > 0) { this.jolt = Math.max(0, this.jolt - dt * 6); this.tilt.rotation.z = Math.sin(this.jolt * 9) * this.jolt * 0.16 * this.side; }
-    this.hand.rotation.x = r.pitch; this.key.rotation.z += dt * (1 + this.speed * 0.7);
+    this.hand.rotation.x = r.pitch; this.key.rotation.z += dt * (r.hot ? 26 : 1 + this.speed * 0.7);
     this.legs.forEach((l, i) => {
       l.position.y = 0.64 * this.squash; l.scale.y = this.squash;
       l.rotation.x = r.sliding ? 1.2 - i * 0.35 : r.grounded ? Math.sin(this.phase + i * Math.PI) * 0.75 * run : 0.5 - i * 0.9;

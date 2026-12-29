@@ -5,12 +5,14 @@ import { getMap, MAP_IDS, type MapDef, type MapId, type Zone } from './maps';
 import { cleanLook, HATS, KEYS, packLook } from './looks';
 import { clamp, dirFrom, lerp, rng } from './math';
 import { GOLD, GOLD_SPEED, keyPoints, MAX_KEYS, MODES, RUST_DELAY, RUST_HP, RUST_RESPAWN, ZONE_TIME, type ModeId } from './modes';
-import { heightOf, newMove, stepMove, type MoveState } from './movement';
+import { Fx, heightOf, newMove, stepMove, type MoveState } from './movement';
 import { Nav } from './nav';
 import { decodeCmds, encodeSnap, type ClientMsg, type GameEvent, type Item, type ModeNews, type PlayerInfo, type RemoteState, type ServerMsg } from './protocol';
 import { LADDER, newGun, PRIMARIES, recoilPush, rewind, stepGun, WEAPONS, type GunState } from './weapons';
 
 const HISTORY = 16;
+/** Kniffe, die auch die anderen sehen und hören */
+const SEEN = Fx.DASH | Fx.BOUNCE | Fx.STAMP | Fx.RELEASE | Fx.HOT;
 const WRENCH = LADDER[LADDER.length - 1];
 /** sieht der goldenen Feder zu ähnlich */
 const MUSTARD = 0xe3a72f;
@@ -72,7 +74,7 @@ export class Room {
 
   private load(id: MapId) {
     this.map = getMap(id);
-    this.world = new World(this.map.solids);
+    this.world = new World(this.map.solids, ...this.map.area);
     this.nav = new Nav(this.world, this.map.killY);
     this.time = MODES[this.mode].time; this.teams = [0, 0]; this.over = null; this.projectiles = [];
     this.zone = this.mode === 'kurbel' || this.mode === 'schluessel' ? 0 : -1; this.zoneT = 0; this.holder = -1;
@@ -216,6 +218,8 @@ export class Room {
     if (this.over) c = { ...c, buttons: 0 };
     p.yaw = c.yaw; p.pitch = c.pitch; p.buttons = c.buttons;
     stepMove(p.move, c, this.world, WEAPONS[p.gun.weapons[p.gun.slot]].speed);
+    const m = p.move, k = m.fx & SEEN;
+    if (k) this.events.push({ e: 'move', id: p.id, k, x: r2(m.x), y: r2(m.y), z: r2(m.z), n: m.wallX ? m.wallX : m.wallZ * 2 });
     if (stepGun(p.gun, (c.buttons & Btn.FIRE) !== 0, (c.buttons & Btn.RELOAD) !== 0, c.slot, DT)) this.shoot(p, c);
   }
 
@@ -492,7 +496,7 @@ export class Room {
     const remotes: RemoteState[] = [], { teams, sides } = MODES[this.mode];
     for (const p of this.players.values()) remotes.push({
       id: p.id, x: p.move.x, y: p.move.y, z: p.move.z, yaw: Math.atan2(Math.sin(p.yaw), Math.cos(p.yaw)), pitch: p.pitch,
-      grounded: p.move.grounded, crouched: p.move.crouched, sliding: p.move.sliding, alive: p.alive, aim: (p.buttons & Btn.AIM) !== 0, shield: p.shield > 0,
+      grounded: p.move.grounded, crouched: p.move.crouched, sliding: p.move.sliding, alive: p.alive, aim: (p.buttons & Btn.AIM) !== 0, shield: p.shield > 0, hot: p.move.hot > 0,
       weapon: p.gun.weapons[p.gun.slot], hp: p.hp,
     });
     let state: string | null = null;

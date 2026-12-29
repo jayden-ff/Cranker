@@ -63,7 +63,7 @@ export function federwerk(): MapDef {
   });
   return {
     id: 'federwerk', name: 'Federwerk', blurb: 'Fabrikhof mit Federhaus in der Mitte',
-    solids: b.solids, decor: b.decor, spawns: b.spawns, zones: b.zones, killY: -10,
+    solids: b.solids, decor: b.decor, spawns: b.spawns, zones: b.zones, area: [34, 26], killY: -10,
     look: {
       skyTop: 0x4f9cc4, skyHorizon: 0xf6e3bd, ground: 0x8a8070,
       sun: [0.55, 0.75, 0.36], sunColor: 0xffe2b0, sunPower: 3.1,

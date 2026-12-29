@@ -62,7 +62,7 @@ export function salzhafen(): MapDef {
   });
   return {
     id: 'salzhafen', name: 'Salzhafen', blurb: 'Gassen, Stege und Wasser drumherum',
-    solids: b.solids, decor: b.decor, spawns: b.spawns, zones: b.zones, killY: -3.2,
+    solids: b.solids, decor: b.decor, spawns: b.spawns, zones: b.zones, area: [34, 26], killY: -3.2,
     look: {
       skyTop: 0x2f7fb8, skyHorizon: 0xcfe9ea, ground: 0x4c7f86,
       sun: [-0.45, 0.8, 0.42], sunColor: 0xfff4dc, sunPower: 3.3,

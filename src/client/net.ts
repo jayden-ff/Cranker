@@ -10,6 +10,8 @@ export interface Conn {
   update(dt: number): void;
   close(): void;
   local: boolean; ping: number;
+  /** nur im Übungsmodus, für automatische Tests */
+  room?: Room;
 }
 const base = () => ({ onMsg: () => {}, onSnap: () => {}, onClose: () => {} });
 
@@ -18,7 +20,7 @@ export function localConn(name: string, primary: number, map: MapId, mode: ModeI
   const room = new Room({ id: 'LOKAL', map, mode, fill: bots + 1, botSkill: skill, rotate: true, seed: (Math.random() * 1e9) | 0 });
   let acc = 0, id = 0; const inbox: (string | ArrayBuffer)[] = [];
   const c: Conn = {
-    ...base(), local: true, ping: 0,
+    ...base(), local: true, ping: 0, room,
     send: (d) => room.receive(id, d),
     update(dt) {
       if (!id) id = room.join(name, primary, null, (d) => inbox.push(d), null, look).id;

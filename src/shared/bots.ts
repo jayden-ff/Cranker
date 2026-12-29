@@ -112,6 +112,12 @@ export class Bot {
       else if (m.sliding && sp > 9) b |= Btn.CROUCH;
     }
 
+    // Kniffe: Federstoß auf freier Strecke, Stempel beim Runterspringen, danach manchmal hoch raus
+    if (straight && m.grounded && m.spring > 0.8 && this.skill > 0.3 && fwd > 0.9 && this.rnd() < 0.03 && [3, 6, 9].every((d) => room.world.floor(m.x + gx * d, m.y + 0.5, m.z + gz * d) > m.y - 1.5)) b |= Btn.DASH;
+    if (!m.grounded && m.vy < -3 && this.skill > 0.3 && !(m.prev & Btn.CROUCH) && this.rnd() < 0.1) b |= Btn.CROUCH;
+    else if (!m.grounded && m.prev & Btn.CROUCH) b |= Btn.CROUCH;
+    if (m.press > 0 && t && this.rnd() < 0.04) b |= Btn.JUMP;
+
     // Mit dem Schlüssel in der Hand per Federstoß ran
     if (t && w.melee && m.spring > 0.5 && dist > 4 && dist < 13 && this.skill > 0.25 && Math.abs(wrapAngle(wantYaw - this.yaw)) < 0.25 && fwd > 0.8 && this.rnd() < 0.05) b |= Btn.DASH;
 

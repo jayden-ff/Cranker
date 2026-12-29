@@ -66,7 +66,7 @@ export function kesselschlucht(): MapDef {
   });
   return {
     id: 'kesselschlucht', name: 'Kesselschlucht', blurb: 'Zwei Klippen, drei Brücken, ein tiefer Fall',
-    solids: b.solids, decor: b.decor, spawns: b.spawns, zones: b.zones, killY: -9,
+    solids: b.solids, decor: b.decor, spawns: b.spawns, zones: b.zones, area: [34, 28], killY: -9,
     look: {
       skyTop: 0x47305f, skyHorizon: 0xffa565, ground: 0x7a3b30,
       sun: [0.32, 0.42, -0.72], sunColor: 0xffcf9c, sunPower: 3.3,

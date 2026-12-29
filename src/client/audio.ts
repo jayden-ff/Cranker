@@ -112,7 +112,16 @@ export class Sound {
   land() { if (this.ctx) this.hiss(0.09, 0.3, 420, 140, 0.8, 0, 'lowpass'); }
   step(i: number) { if (this.ctx) this.hiss(0.045, 0.1, i % 2 ? 900 : 720, 380, 2, 0); }
   slide() { if (this.ctx) this.hiss(0.42, 0.24, 2400, 700, 1.3, 0); }
-  dash() { if (!this.ctx) return; this.hiss(0.32, 0.4, 700, 3600, 0.9, 0); for (let i = 0; i < 5; i++) this.tone('square', 0.025, 0.09, 1500 + i * 180, 1200, 0, i * 0.022); }
+  dash(near = 1, pan = 0) { if (!this.ctx || near < 0.03) return; const g = near * near; this.hiss(0.32, 0.4 * g, 700, 3600, 0.9, pan); for (let i = 0; i < 5; i++) this.tone('square', 0.025, 0.09 * g, 1500 + i * 180, 1200, pan, i * 0.022); }
+  /** Abpraller: gespannte Feder schnalzt, mit jedem weiteren etwas höher */
+  bounce(n: number, near = 1, pan = 0) { if (!this.ctx || near < 0.03) return; const g = near * near, k = 1 + n * 0.16; this.tone('sine', 0.26, 0.34 * g, 170 * k, 620 * k, pan); this.tone('triangle', 0.18, 0.16 * g, 1150 * k, 480 * k, pan); this.hiss(0.08, 0.32 * g, 1800, 500, 1.2, pan); }
+  stamp(k: number, near = 1, pan = 0) { if (!this.ctx || near < 0.03) return; const g = near * near; this.hiss(0.16, (0.4 + k * 0.4) * g, 520, 90, 0.6, pan, 'lowpass'); this.tone('sine', 0.2, 0.4 * g, 150, 46, pan); this.tone('square', 0.12, 0.05 * g, 900, 260, pan, 0.02); }
+  release(near = 1, pan = 0) { if (!this.ctx || near < 0.03) return; const g = near * near; this.tone('sine', 0.3, 0.32 * g, 150, 880, pan); this.tone('triangle', 0.34, 0.1 * g, 440, 1900, pan, 0.02); }
+  /** Ratsche beim Drehen im Flug */
+  click(q: number) { if (!this.ctx) return; this.tone('square', 0.022, 0.13, 1300 + q * 260, 900, 0); this.tone('square', 0.018, 0.07, 2300 + q * 260, 1600, 0, 0.018); }
+  /** Jeder Kniff in der Kette ist ein Ton höher */
+  link(n: number) { if (!this.ctx) return; const f = 587 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16][Math.min(7, n - 1)] / 12); this.tone('triangle', 0.16, 0.11, f, f, 0); }
+  hot() { if (!this.ctx) return; for (let i = 0; i < 8; i++) this.tone('square', 0.02, 0.07, 1300 + i * 170, 1100, 0, i * 0.028); [587, 880, 1175, 1480].forEach((f, i) => this.tone('triangle', 0.4, 0.13, f, f, 0, 0.12 + i * 0.045)); }
   reload(done: boolean) { if (!this.ctx) return; if (done) { this.tone('square', 0.04, 0.13, 900, 500, 0); return; } for (let i = 0; i < 7; i++) this.tone('square', 0.02, 0.07, 1300 + (i % 2) * 300, 900, 0, 0.1 + i * 0.085); }
   empty() { if (this.ctx) this.tone('square', 0.03, 0.08, 1500, 1100, 0); }
   bell() { if (!this.ctx) return; for (const f of [523, 1307, 2090]) this.tone('sine', 1.4, 0.16, f, f * 0.998, 0); }

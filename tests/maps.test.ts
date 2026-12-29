@@ -5,7 +5,7 @@ import { getMap, MAP_IDS } from '../src/shared/maps';
 import { Nav } from '../src/shared/nav';
 
 describe.each(MAP_IDS)('Map %s', (id) => {
-  const map = getMap(id), w = new World(map.solids), nav = new Nav(w, map.killY);
+  const map = getMap(id), w = new World(map.solids, ...map.area), nav = new Nav(w, map.killY);
   const main = new Set(nav.main);
 
   it('Startpunkte sind frei, auf Boden und verbunden', () => {

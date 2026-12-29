@@ -68,7 +68,7 @@ export function spieldose(): MapDef {
   });
   return {
     id: 'spieldose', name: 'Spieldose', blurb: 'Unter der Walze durch, über die Zinken hoch',
-    solids: b.solids, decor: b.decor, spawns: b.spawns, zones: b.zones, killY: -10,
+    solids: b.solids, decor: b.decor, spawns: b.spawns, zones: b.zones, area: [33, 25], killY: -10,
     look: {
       skyTop: 0x17798a, skyHorizon: 0xffd08c, ground: 0x7d5a48,
       sun: [-0.4, 0.82, 0.42], sunColor: 0xffe6bd, sunPower: 3.1,

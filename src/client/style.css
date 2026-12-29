@@ -182,11 +182,16 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 #modes button[data-n]:not([data-n=""])::after { content: attr(data-n); display: inline-block; margin-top: 7px; padding: 1px 9px 2px; background: var(--tinte0); color: #fff; font-weight: 700; font-size: 14px; }
 #zonemark { z-index: 1; }
 
+/* Kette der Kniffe: Zähne über der Feder, lackiert = geschafft */
+#flow { position: absolute; left: 50%; bottom: calc(100% + 16px); transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; font: var(--fett); font-size: 17px; color: #fff; white-space: nowrap; -webkit-text-stroke: 4px var(--tinte0); paint-order: stroke fill; }
+#flow div { display: flex; gap: 3px; } #flow i { width: 22px; height: 9px; background: var(--tief); box-shadow: 0 0 0 1px var(--tinte0); clip-path: polygon(3px 0, calc(100% - 3px) 0, 100% 100%, 0 100%); } #flow i.on { background: var(--lack); } #flow.hot { font-size: 23px; color: #ffd02e; } #flow.hot i.on { background: #ffd02e; }
+#tricks { display: grid; gap: 4px; } #tricks p { background: var(--hell); padding: 9px 12px 11px; font-size: 15px; } #tricks b { display: block; font: var(--fett); font-size: 18px; margin-bottom: 4px; }
+@media (pointer: coarse) { #flow { font-size: 14px; bottom: calc(100% + 8px); } #flow.hot { font-size: 17px; } #flow i { width: 16px; height: 7px; } }
 /* ---- Treffer, Abschüsse, Abzeichen: bewegt wird nur transform und opacity ---- */
 .bdg { display: block; width: 100%; overflow: visible; --e: #d8432b; } .bdg.serie { --e: #e3a72f; } .bdg.koennen { --e: #2f8a91; } .bdg.moment { --e: #4f79c0; }
 .bdg .p { fill: var(--e); stroke: var(--tinte0); stroke-width: 3; } .bdg .t { fill: var(--blech); stroke: var(--tinte0); stroke-width: 2.5; } .bdg .a { fill: #f4ead2; stroke: var(--tinte0); stroke-width: 2.5; stroke-linejoin: round; } .bdg .k { fill: var(--tinte0); } .bdg .l { fill: none; stroke: #f4ead2; stroke-width: 4; }
 .leer .bdg { --e: var(--matt); } .leer .bdg .a { fill: var(--blech); stroke: var(--tief); } .leer .bdg .k { fill: var(--tief); } .leer .bdg .l { stroke: var(--blech); } .leer .bdg :is(.p, .t) { stroke: var(--tief); }
-#badges { left: 0; right: 0; bottom: 92px; display: flex; justify-content: center; align-items: flex-start; gap: 10px; } .badge { width: 104px; display: grid; justify-items: center; gap: 1px; will-change: transform, opacity; } .badge .bdg { width: 58px; }
+#badges { left: 0; right: 0; bottom: 134px; display: flex; justify-content: center; align-items: flex-start; gap: 10px; } .badge { width: 104px; display: grid; justify-items: center; gap: 1px; will-change: transform, opacity; } .badge .bdg { width: 58px; }
 .badge span { color: #fff; font-weight: 700; font-size: 15px; line-height: 1.05; text-align: center; -webkit-text-stroke: 4px var(--tinte0); paint-order: stroke fill; }
 #hud:has(#board:not([hidden])) #badges { display: none; }
 #hitmark i { width: 34px; height: 4px; margin: -2px -17px; background: linear-gradient(90deg, currentColor 29%, #0000 0 71%, currentColor 0); } #hitmark { will-change: transform, opacity; }
@@ -195,5 +200,5 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 #run { grid-column: 2; grid-row: 2; justify-self: end; font-size: 14px; }
 #badgewall { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 12px 6px; } #badgewall div { display: grid; justify-items: center; align-content: start; text-align: center; font-weight: 700; font-size: 13px; line-height: 1.15; } #badgewall .bdg { width: 54px; margin-bottom: 4px; } #badgewall small { font-weight: 500; font-size: 12px; margin-top: 2px; }
 @media (max-height: 560px) and (pointer: fine) { #banner { top: 55%; font-size: 16px; padding: 7px 14px 8px; } }
-@media (max-height: 640px) { #badges { bottom: 84px; } .badge .bdg { width: 42px; } .badge { width: 88px; } .badge span { font-size: 13px; } }
+@media (max-height: 640px) { #badges { bottom: 126px; } .badge .bdg { width: 42px; } .badge { width: 88px; } .badge span { font-size: 13px; } }
 @media (pointer: coarse) { #badges { bottom: auto; top: 54px; gap: 6px; } .badge { width: 72px; } .badge .bdg { width: 34px; } .badge span { font-size: 11px; } #run { display: none; } #combo { width: 52px; } }

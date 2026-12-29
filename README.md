@@ -21,6 +21,8 @@ npm test
 
 Der Server entscheidet über Bewegung, Treffer, Leben und Punkte. Der Client schickt nur Eingaben und sagt die eigene Bewegung voraus.
 
+Movement-Kniffe (Abpraller, Stempel, Drehwurm, Überdreht) stehen mit allen Stellschrauben in `src/shared/movement.ts`. Jede Map braucht `area`: die Innenseite der Außenmauern, darüber hinaus kommt keine Figur.
+
 Level, Aufträge und Werkstatt liegen nur im Browser (`src/client/profile.ts`). Neue Aufsätze und Schlüssel: Name und Level in `src/shared/looks.ts`, Form in `src/client/render/figures.ts`.
 
 ## Auf Cloudflare
