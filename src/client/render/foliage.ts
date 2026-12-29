@@ -4,7 +4,7 @@ import type { MapDef } from '../../shared/maps';
 import { rng } from '../../shared/math';
 
 /** Dürres Gras und Unkraut am Fuß von Wänden: ein Draw-Call, der Wind läuft im Vertex-Shader. */
-export function grass(map: MapDef, w: World, amount: 1 | 2, time: { value: number }): THREE.InstancedMesh | null {
+export function grass(map: MapDef, w: World, amount: 1 | 2, time: { value: number }): THREE.Group | null {
   const dry = map.id === 'kesselschlucht', ground = dry ? 'sand' : 'pflaster'; if (map.id === 'salzhafen') return null;
   const r = rng(4711), pos: number[] = [], nor: number[] = [], tip: number[] = [];
   for (let b = 0; b < 9; b++) {
@@ -27,8 +27,10 @@ export function grass(map: MapDef, w: World, amount: 1 | 2, time: { value: numbe
     spots.push(new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), q.setFromAxisAngle(up, r() * 6.28), new THREE.Vector3(k * 1.5, k, k * 1.5)));
   }
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide });
-  const mesh = new THREE.InstancedMesh(geo, mat, spots.length), c = new THREE.Color();
-  spots.forEach((m, i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, dry ? c.setHSL(0.1 + r() * 0.05, 0.4, 0.3 + r() * 0.14) : c.setHSL(0.2 + r() * 0.08, 0.38, 0.17 + r() * 0.09)); });
+  // In Felder von 12 m aufgeteilt, damit alles außerhalb des Bilds gar nicht erst gerechnet wird
+  const group = new THREE.Group(), cells = new Map<string, { m: THREE.Matrix4; c: THREE.Color }[]>(), box = new THREE.Vector3();
+  for (const m of spots) { box.setFromMatrixPosition(m); const k = `${Math.floor(box.x / 12)},${Math.floor(box.z / 12)}`, c = dry ? new THREE.Color().setHSL(0.1 + r() * 0.05, 0.4, 0.3 + r() * 0.14) : new THREE.Color().setHSL(0.2 + r() * 0.08, 0.38, 0.17 + r() * 0.09); let l = cells.get(k); if (!l) cells.set(k, (l = [])); l.push({ m, c }); }
+  for (const l of cells.values()) { const mesh = new THREE.InstancedMesh(geo, mat, l.length); l.forEach(({ m, c }, i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, c); }); mesh.computeBoundingSphere(); mesh.receiveShadow = true; group.add(mesh); }
   mat.customProgramCacheKey = () => 'gras';
   mat.onBeforeCompile = (s) => {
     s.uniforms.time = time;
@@ -42,5 +44,5 @@ export function grass(map: MapDef, w: World, amount: 1 | 2, time: { value: numbe
         reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.1,1.,.5)*directionalLights[0].color*pow(saturate(dot(-normalize(vViewPosition),directionalLights[0].direction)),3.)*vT*.35;
         #endif`);
   };
-  mesh.receiveShadow = true; mesh.frustumCulled = false; return mesh;
+  return group;
 }

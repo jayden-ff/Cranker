@@ -11,7 +11,8 @@ export interface Gfx {
   /** Farbstimmung, Schärfe, Korn und Farbsaum am Rand */
   film: boolean;
   grass: 0 | 1 | 2;
-  msaa: 0 | 4 | 8;
+  /** 1: Gedächtnisbild (aus mehreren Bildern zusammengesetzt), 4 und 8: Mehrfach-Abtastung */
+  msaa: 0 | 1 | 4 | 8;
   water: 0 | 1 | 2;
   particles: 0 | 1 | 2;
   decor: boolean;
@@ -22,7 +23,7 @@ export const PRESETS: Record<Preset, Gfx> = {
   niedrig: { scale: 0.75, autoScale: true, shadows: 0, material: 0, textures: 1, ao: 0, bloom: false, shafts: false, film: false, grass: 0, msaa: 0, water: 0, particles: 1, decor: true },
   mittel: { scale: 1, autoScale: true, shadows: 1, material: 1, textures: 1, ao: 0, bloom: false, shafts: false, film: false, grass: 0, msaa: 4, water: 1, particles: 1, decor: true },
   hoch: { scale: 1, autoScale: true, shadows: 2, material: 1, textures: 2, ao: 1, bloom: true, shafts: false, film: true, grass: 1, msaa: 4, water: 1, particles: 2, decor: true },
-  ultra: { scale: 1.5, autoScale: false, shadows: 3, material: 2, textures: 3, ao: 2, bloom: true, shafts: true, film: true, grass: 2, msaa: 8, water: 2, particles: 2, decor: true },
+  ultra: { scale: 1, autoScale: true, shadows: 3, material: 2, textures: 3, ao: 2, bloom: true, shafts: true, film: true, grass: 2, msaa: 1, water: 2, particles: 2, decor: true },
 };
 export const PRESET_NAMES: Record<Preset, string> = { potato: 'Potato', niedrig: 'Niedrig', mittel: 'Mittel', hoch: 'Hoch', ultra: 'Ultra' };
 

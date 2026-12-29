@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { RemoteState } from '../../shared/protocol';
 import { gearShape, Parts } from './geo';
+import { MOVING } from './temporal';
 
 const INK = 0x1d2b30, CREAM = 0xefe3c8, BRASS = 0xc9962f, STEEL = 0x7b868c, RED = 0xc8371f, PETROL = 0x1f5f66, WOOD = 0x9a6638, MUSTARD = 0xdd9d26, GREEN = 0x2f7d4f, CORK = 0xcfa06a, X = Math.PI / 2;
 
@@ -91,7 +92,7 @@ export class Figure {
     this.legs = [-1, 1].map((k) => { const m = new THREE.Mesh(s.leg, mat); m.position.set(k * 0.15, 0.64, 0); return m; });
     this.key.position.set(0, 1.0, 0.34); this.hand.position.set(0.2, 1.05, -0.35); this.gun.scale.setScalar(1.25); this.hand.add(this.gun);
     this.tilt.add(this.body, this.key, this.hand); this.root.add(this.tilt, ...this.legs);
-    this.root.traverse((o) => { o.castShadow = shadow; o.receiveShadow = shadow; });
+    this.root.traverse((o) => { o.castShadow = shadow; o.receiveShadow = shadow; if (shadow) o.layers.enable(MOVING); });
   }
   update(r: RemoteState, dt: number) {
     const g = this.root; g.visible = r.alive; if (!r.alive) return;
