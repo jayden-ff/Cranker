@@ -34,7 +34,7 @@ export class View {
     sc.fog = new THREE.Fog(l.fog, l.fogNear, l.fogFar);
     this.sky = skyMesh(def, !this.low); sc.add(this.sky);
     if (g.decor) sc.add(skyline(def));
-    sc.add(new THREE.HemisphereLight(l.ambient, l.ambientGround, l.ambientPower * (this.low ? 1.5 : 0.95)));
+    sc.add(new THREE.HemisphereLight(l.ambient, l.ambientGround, l.ambientPower * (this.low ? 2.3 : 1.15)));
     const sun = (this.light = new THREE.DirectionalLight(l.sunColor, l.sunPower * (this.low ? 0.72 : 1))); sun.position.set(...l.sun).normalize().multiplyScalar(80); sc.add(sun);
     if (g.shadows) {
       const b = new THREE.Box3(); for (const s of def.solids) { b.expandByPoint(new THREE.Vector3(s.x0, Math.max(-1, s.y0), s.z0)); b.expandByPoint(new THREE.Vector3(s.x1, s.y1, s.z1)); }
