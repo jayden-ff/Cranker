@@ -135,6 +135,7 @@ export class View {
     }
     for (const [id, f] of this.figs) if (!seen.has(id)) { this.scene.remove(f.root); this.figs.delete(id); }
   }
+  jolt(id: number, k: number) { this.figs.get(id)?.hit(k); }
   color(id: number) { return this.figs.get(id)?.color ?? 0xefe3c8; }
 
   resize() {

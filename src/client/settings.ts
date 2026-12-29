@@ -37,7 +37,7 @@ export type Action = keyof typeof ACTIONS;
 export interface Settings {
   name: string; token: string; primary: number;
   preset: Preset | 'eigen'; gfx: Gfx;
-  fov: number; sens: number; aimSens: number; volume: number; music: number; cross: 'kreuz' | 'punkt' | 'beides'; crossColor: string; crossSize: number; shake: boolean; fps: boolean;
+  fov: number; sens: number; aimSens: number; volume: number; music: number; cross: 'kreuz' | 'punkt' | 'beides'; crossColor: string; crossSize: number; /** Kamera-Wackeln und Rückstoß im Bild, 0 bis 1 */ shake: number; /** Mündungsfeuer und Aufleuchten bei Treffern, 0 bis 1 */ flash: number; dmgNumbers: boolean; fps: boolean;
   keys: Record<Action, string>;
 }
 
@@ -64,9 +64,11 @@ export function loadSettings(): Settings {
   let raw: Partial<Settings> = {};
   try { raw = JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { /* neu anfangen */ }
   const preset = raw.preset ?? guess();
+  if (typeof raw.shake === 'boolean') raw.shake = raw.shake ? 1 : 0; // ältere Version: nur an oder aus
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const keys = Object.fromEntries(Object.entries(ACTIONS).map(([k, v]) => [k, v[0]])) as Record<Action, string>;
   return {
-    name: '', primary: 0, fov: 100, sens: 1, aimSens: 0.8, volume: 0.6, music: 0.5, cross: 'kreuz', crossColor: '#ffffff', crossSize: 1, shake: true, fps: false, ...raw,
+    name: '', primary: 0, fov: 100, sens: 1, aimSens: 0.8, volume: 0.6, music: 0.5, cross: 'kreuz', crossColor: '#ffffff', crossSize: 1, shake: calm ? 0 : 1, flash: calm ? 0.3 : 1, dmgNumbers: true, fps: false, ...raw,
     token: raw.token ?? (crypto.randomUUID?.() ?? ''),
     preset, gfx: preset === 'eigen' ? { ...PRESETS.mittel, ...raw.gfx } : { ...PRESETS[preset] }, keys: { ...keys, ...raw.keys },
   };
