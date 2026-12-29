@@ -120,6 +120,7 @@ export class Game {
     shotDirs(c, w, m, this.id).forEach(([dx, dy, dz], i) => {
       const h = this.world.ray(m.x, ey, m.z, dx, dy, dz, w.range ?? 200), t = h.t, x = m.x + dx * t, y = ey + dy * t, z = m.z + dz * t;
       if (!w.melee) this.view.fx.tracer(m.x + rx * k + fx * 0.7, ey - 0.14 + fy * 0.7, m.z + rz * k + fz * 0.7, x, y, z, w.id === 2 || w.pierce ? 0.05 : 0.018);
+      if (h.solid && i < 3) this.view.fx.dust(x + h.nx * 0.08, y + h.ny * 0.08, z + h.nz * 0.08, h.nx, h.ny, h.nz, h.solid.color);
       if (h.solid && i < 5) this.view.fx.burst(x + h.nx * 0.04, y + h.ny * 0.04, z + h.nz * 0.04, 4, h.solid.color, 1.8, 0.055, 0.45, h.nx, h.ny + 0.3, h.nz);
     });
   }

@@ -56,6 +56,9 @@ const gunCache = new Map<number, THREE.BufferGeometry>();
 export function gunGeometry(id: number) { let g = gunCache.get(id); if (!g) gunCache.set(id, (g = gunMakers[id]().build())); return g; }
 export const MUZZLE = [0.79, 0.49, 1.12, 0.64, 0.61, 0.3, 0.72, 0.56, 0.47, 0.78, 0.42, 0.52, 0.44, 0.46, 0.34, 0.37, 0.74, 0.53, 0.42, 0.6];
 
+/** Nach einem Wechsel der Formqualität neu bauen lassen */
+export function clearShapes() { gunCache.clear(); shells.clear(); }
+
 interface Shell { body: THREE.BufferGeometry; leg: THREE.BufferGeometry; key: THREE.BufferGeometry }
 const shells = new Map<number, Shell>();
 
