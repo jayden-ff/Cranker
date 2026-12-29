@@ -1,131 +1,34 @@
 import * as THREE from 'three';
 import type { Mat } from '../../shared/collision';
-import { rng } from '../../shared/math';
+import { pixels, type Pixels } from './surfaces';
+import Painter from './surfaces.worker?worker&inline';
 
-/** Alle Oberflächen werden im Browser berechnet. Kein Download, keine fremden Texturen. */
-
-const smooth = (t: number) => t * t * (3 - 2 * t);
-const step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return smooth(t); };
-
-function noise(seed: number, period: number) {
-  const r = rng(seed), g = new Float32Array(period * period).map(() => r());
-  return (u: number, v: number) => {
-    const x = u * period, y = v * period, xi = Math.floor(x), yi = Math.floor(y), fx = smooth(x - xi), fy = smooth(y - yi);
-    const x0 = ((xi % period) + period) % period, x1 = (x0 + 1) % period, y0 = (((yi % period) + period) % period) * period, y1 = (y0 + period) % (period * period);
-    const a = g[y0 + x0] + (g[y0 + x1] - g[y0 + x0]) * fx, b = g[y1 + x0] + (g[y1 + x1] - g[y1 + x0]) * fx;
-    return a + (b - a) * fy;
-  };
-}
-
-/** Mehrere Rauschlagen übereinander, jede doppelt so fein. */
-export function fbm(seed: number, period: number, oct: number) {
-  const l = Array.from({ length: oct }, (_, i) => noise(seed * 7 + i, period << i)); let sum = 0; for (let i = 0; i < oct; i++) sum += 0.55 ** i;
-  return (u: number, v: number) => { let a = 1, s = 0; for (const n of l) { s += n(u, v) * a; a *= 0.55; } return s / sum; };
-}
-
-/** [Helligkeit 0..1.2, Höhe 0..1, Rauheit 0..1] an der Stelle u,v (0..1, kachelbar, 4 m groß) */
-type Fn = (u: number, v: number) => [number, number, number];
-
-const makers: Record<Mat, () => Fn> = {
-  putz() {
-    const a = fbm(1, 5, 4), b = fbm(2, 24, 3), c = noise(3, 130), d = fbm(4, 7, 5);
-    return (u, v) => { const s = a(u, v) * 0.6 + b(u, v) * 0.4, g = c(u, v), crack = step(0.01, 0, Math.abs(d(u, v) - 0.5)) * step(0.48, 0.6, a(v, u)); return [(0.9 + (s - 0.5) * 0.3 + (g - 0.5) * 0.08) * (1 - crack * 0.4), 0.5 + (g - 0.5) * 0.3 + (b(u, v) - 0.5) * 0.7 - crack * 0.3, 0.93]; };
-  },
-  ziegel() {
-    const n = fbm(5, 40, 3), big = fbm(6, 6, 4), r = rng(9), tone = Float32Array.from({ length: 16 * 8 }, () => r());
-    return (u, v) => {
-      const row = Math.floor(v * 16), x = (u * 8 + (row % 2) * 0.5) % 8, fx = x % 1, fy = (v * 16) % 1;
-      const m = Math.min(step(0, 0.05, fx) * step(1, 0.95, fx), step(0, 0.12, fy) * step(1, 0.88, fy));
-      const t = tone[row * 8 + Math.floor(x)], g = n(u, v);
-      const chip = step(0.62, 0.7, big(u, v) * 0.5 + g * 0.5) * 0.5;
-      return [(m > 0.5 ? 0.62 + t * t * 0.5 + (g - 0.5) * 0.35 - chip * 0.25 : 1.0 + (g - 0.5) * 0.3) * (0.85 + big(u, v) * 0.3), m * (0.8 - chip * 0.4) + g * 0.35, 0.9];
-    };
-  },
-  beton() {
-    const a = fbm(11, 5, 4), b = fbm(12, 24, 3), c = noise(13, 150), d = fbm(14, 6, 5), pore = noise(15, 100);
-    return (u, v) => {
-      const fx = (u * 2) % 1, fy = (v * 2) % 1, j = Math.min(step(0, 0.012, fx) * step(1, 0.988, fx), step(0, 0.012, fy) * step(1, 0.988, fy));
-      const s = a(u, v) * 0.5 + b(u, v) * 0.35 + c(u, v) * 0.15;
-      const crack = step(0.012, 0, Math.abs(d(u, v) - 0.5)) * step(0.5, 0.62, a(v, u)), p = step(0.9, 0.97, pore(u, v));
-      return [(0.8 + s * 0.36) * (0.6 + 0.4 * j) * (1 - crack * 0.5) * (1 - p * 0.25), j * 0.8 + b(u, v) * 0.2 + c(u, v) * 0.1 - crack * 0.4 - p * 0.25, 0.94 - a(u, v) * 0.2];
-    };
-  },
-  blech() {
-    const a = noise(21, 8), b = noise(22, 60), c = noise(23, 120);
-    return (u, v) => {
-      const w = 0.5 + 0.5 * Math.cos(u * Math.PI * 2 * 12), rib = step(0.2, 0.75, w);
-      const chip = step(0.8, 0.86, a(u, v) * 0.55 + b(u, v) * 0.45), g = c(u, v);
-      return [(0.92 + rib * 0.1 + (g - 0.5) * 0.04) * (1 - chip * 0.45), rib * 0.8 - chip * 0.08, 0.3 + chip * 0.45 + a(u, v) * 0.15];
-    };
-  },
-  stahl() {
-    const b = noise(32, 50), a = noise(31, 7);
-    return (u, v) => {
-      const x = u * 10, y = v * 10, cx = x % 1 - 0.5, cy = y % 1 - 0.5, odd = (Math.floor(x) + Math.floor(y)) % 2;
-      const p = odd ? cx + cy : cx - cy, q = odd ? cx - cy : cx + cy, d = step(1, 0.7, Math.hypot(p * 2.1, q * 8));
-      return [0.84 + d * 0.22 + (b(u, v) - 0.5) * 0.14 + (a(u, v) - 0.5) * 0.12, d, 0.42 + a(u, v) * 0.25];
-    };
-  },
-  holz() {
-    const a = fbm(41, 48, 3), b = fbm(42, 8, 3), r = rng(43), tone = Float32Array.from({ length: 8 }, () => r()), off = Float32Array.from({ length: 8 }, () => r());
-    return (u, v) => {
-      const i = Math.floor(v * 8), f = (v * 8) % 1, gap = step(0, 0.05, f) * step(1, 0.95, f), e = (u + off[i]) % 1, cut = step(0, 0.006, e) * step(1, 0.994, e);
-      const grain = a(u * 0.125 + off[i], v), wave = b(u, v);
-      return [(0.76 + tone[i] * 0.22 + (grain - 0.5) * 0.5 + (wave - 0.5) * 0.2) * (0.45 + 0.55 * gap * cut), gap * cut * 0.8 + grain * 0.45, 0.86 - grain * 0.15];
-    };
-  },
-  pflaster() {
-    const n = fbm(51, 40, 3), d = fbm(52, 6, 4), r = rng(53), tone = Float32Array.from({ length: 12 * 8 }, () => r());
-    return (u, v) => {
-      const row = Math.floor(v * 12), x = (u * 8 + (row % 2) * 0.5) % 8, fx = Math.abs((x % 1) - 0.5) * 2, fy = Math.abs(((v * 12) % 1) - 0.5) * 2;
-      const e = Math.pow(Math.pow(fx, 5) + Math.pow(fy, 5), 0.2), dome = step(1, 0.72, e);
-      return [(0.72 + tone[row * 8 + Math.floor(x)] * 0.24 + (n(u, v) - 0.5) * 0.34 + (d(u, v) - 0.5) * 0.2) * (0.5 + 0.5 * dome), dome * 0.85 + tone[row * 8 + Math.floor(x)] * 0.12 * dome + n(u, v) * 0.35, 0.85 - dome * 0.12];
-    };
-  },
-  sand() {
-    const a = fbm(61, 4, 4), b = fbm(62, 16, 4), c = noise(63, 160), peb = noise(64, 90);
-    return (u, v) => {
-      const w = 0.5 + 0.5 * Math.sin((v * 11 + a(u, v) * 7) * Math.PI * 2), k = step(0.45, 0.65, a(v, u)), g = c(u, v), s = step(0.86, 0.95, peb(u, v));
-      return [0.86 + (b(u, v) - 0.5) * 0.3 + w * k * 0.03 + (g - 0.5) * 0.12 - s * 0.22, w * k * 0.16 + b(u, v) * 0.5 + g * 0.12 + s * 0.3, 0.97 - s * 0.2];
-    };
-  },
-  fels() {
-    // geschichteter Sandstein: weiche Bänder, Brüche und Absplitterungen statt gemalter Streifen
-    const a = fbm(71, 3, 5), b = fbm(72, 8, 5), c = noise(73, 140), d = fbm(74, 5, 5);
-    return (u, v) => {
-      const y = v * 5 + a(u, v) * 1.6, band = 0.5 + 0.5 * Math.sin(y * Math.PI * 2), thin = 0.5 + 0.5 * Math.sin(v * 60 * Math.PI * 2 / 2 + a(u, v) * 9);
-      const crack = step(0.035, 0, Math.abs(d(u, v) - 0.5)) * step(0.4, 0.6, b(v, u)), g = c(u, v), lump = b(u, v);
-      return [0.8 + (band - 0.5) * 0.1 + (thin - 0.5) * 0.03 + (lump - 0.5) * 0.4 + (g - 0.5) * 0.14 - crack * 0.3, lump * 1.5 + band * 0.14 + thin * 0.02 + g * 0.08 - crack * 0.35, 0.95];
-    };
-  },
-  gras() { const a = noise(81, 10), b = noise(82, 120); return (u, v) => [0.75 + a(u, v) * 0.25 + (b(u, v) - 0.5) * 0.35, b(u, v), 1]; },
-  leucht() { return () => [1, 0.5, 0.6]; },
-};
-
+export { fbm } from './surfaces';
 export interface Surface { map: THREE.Texture; normal: THREE.Texture | null; rough: THREE.Texture | null }
 
+// Die Oberflächen entstehen neben dem Spiel auf den freien Prozessorkernen, sonst steht das Fenster auf Ultra sekundenlang
+let crew: Worker[] | null = null, turn = 0, ids = 0; const open = new Map<number, (p: Pixels) => void>(); let idle = 0;
+function paint(mat: Mat, size: number, detail: boolean): Promise<Pixels> {
+  clearTimeout(idle);
+  try {
+    crew ??= Array.from({ length: Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1)) }, () => { const w = new Painter(); w.onmessage = (e) => { open.get(e.data.id)?.(e.data.p); open.delete(e.data.id); if (!open.size) idle = window.setTimeout(() => { crew?.forEach((c) => c.terminate()); crew = null; }, 5000); }; return w; });
+    const id = ++ids, w = crew[turn++ % crew.length];
+    return new Promise((ok) => { open.set(id, ok); w.addEventListener('error', () => { if (open.delete(id)) ok(pixels(mat, size, detail)); }); w.postMessage({ id, mat, size, detail }); });
+  } catch { return Promise.resolve(pixels(mat, size, detail)); }
+}
+let jobs: Promise<unknown>[] = [];
+/** Fertig, sobald alle seit dem letzten Aufruf bestellten Oberflächen da sind */
+export function painted() { const j = jobs; jobs = []; return Promise.all(j); }
+
 export function makeSurface(mat: Mat, size: number, detail: boolean, aniso: number): Surface {
-  const f = makers[mat](), n = size * size, col = new Uint8Array(n * 4), h = new Float32Array(n), ro = detail ? new Uint8Array(n * 4) : null;
-  for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i++) {
-    const [l, he, r] = f(x / size, y / size), c = Math.min(255, Math.max(0, l * 212));
-    col[i * 4] = col[i * 4 + 1] = col[i * 4 + 2] = c; col[i * 4 + 3] = 255; h[i] = he;
-    if (ro) { ro[i * 4] = 255; ro[i * 4 + 1] = r * 255; ro[i * 4 + 2] = 0; ro[i * 4 + 3] = 255; }
-  }
-  const tex = (d: Uint8Array, srgb: boolean) => {
-    const t = new THREE.DataTexture(d as Uint8Array<ArrayBuffer>, size, size);
+  const tex = (srgb: boolean) => {
+    const t = new THREE.DataTexture(null, size, size);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.generateMipmaps = true; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
+    t.generateMipmaps = true; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = false;
     return t;
   };
-  let normal: THREE.Texture | null = null;
-  if (detail) {
-    const nm = new Uint8Array(n * 4), k = size / 110;
-    for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i++) {
-      const dx = (h[y * size + ((x + 1) % size)] - h[y * size + ((x - 1 + size) % size)]) * k, dy = (h[((y + 1) % size) * size + x] - h[((y - 1 + size) % size) * size + x]) * k;
-      const l = 1 / Math.hypot(dx, dy, 1);
-      nm[i * 4] = (-dx * l * 0.5 + 0.5) * 255; nm[i * 4 + 1] = (-dy * l * 0.5 + 0.5) * 255; nm[i * 4 + 2] = (l * 0.5 + 0.5) * 255; nm[i * 4 + 3] = 255;
-    }
-    normal = tex(nm, false);
-  }
-  return { map: tex(col, true), normal, rough: ro ? tex(ro, false) : null };
+  const map = tex(true), normal = detail ? tex(false) : null, rough = detail ? tex(false) : null;
+  const fill = (t: THREE.DataTexture | null, d: Uint8Array | null) => { if (t && d) { t.image = { data: d as Uint8Array<ArrayBuffer>, width: size, height: size }; t.needsUpdate = true; } };
+  jobs.push(paint(mat, size, detail).then((p) => { fill(map, p.col); fill(normal, p.nm); fill(rough, p.ro); }));
+  return { map, normal, rough };
 }

@@ -165,13 +165,13 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
     if (noise) wearMap(mat, m, noise, g.material === 2, WET[map.id]?.[m] ?? 0, m === 'pflaster' ? mirror : null, g.msaa === 1 ? -0.8 : 0);
     return mat;
   };
-  const first = g.msaa === 1 ? new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }) : null; if (first) trash.push(first);
+  const first = g.msaa === 1 ? new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }) : null;
   for (const [m, b] of buckets) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3)); geo.setIndex(b.i); if (noise) geo.setAttribute('edge', new THREE.Float32BufferAttribute(b.e, 4));
     const mesh = new THREE.Mesh(geo, material(m)); mesh.name = m; mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
-    group.add(mesh); trash.push(geo, mesh.material as THREE.Material);
+    group.add(mesh); trash.push(geo); // Materialien räumt die View weg, sobald die nächste Map ihre Shader hat
     // Erst nur die Tiefe, dann die teure Oberfläche: jeder Punkt der Wand wird genau einmal gerechnet, Verdecktes gar nicht
     if (first) { const d = new THREE.Mesh(geo, first); d.name = 'tiefe'; d.renderOrder = -5; d.matrixAutoUpdate = false; group.add(d); }
   }
@@ -180,7 +180,6 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
   const plain = g.material === 0 ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.1 });
   if (noise) wearParts(plain as THREE.MeshStandardMaterial, noise, true);
   const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd890).multiplyScalar(g.bloom ? 2.4 : 1) });
-  trash.push(plain, glow);
   const deco = new Parts(), bulbs = new Parts();
   for (const d of map.decor) {
     const s = d.s ?? 1, c = d.color ?? 0x888888, rot = (d.rot ?? 0) * Math.PI / 2, dark = shade(c, 0.55), h = d.h ?? 1, x = d.x, y = d.y, z = d.z;

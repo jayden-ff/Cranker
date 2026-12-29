@@ -67,8 +67,10 @@ export class Input {
     const end = (e: TouchEvent) => { for (const t of Array.from(e.changedTouches)) { if (t.identifier === this.stick.id) { this.stick.id = -1; this.stick.dx = this.stick.dy = 0; knob.style.display = 'none'; } if (t.identifier === this.look.id) this.look.id = -1; } };
     area.addEventListener('touchend', end); area.addEventListener('touchcancel', end);
     buttons.forEach((b) => {
-      const act = b.dataset.btn!;
-      b.addEventListener('touchstart', (e) => { e.preventDefault(); if (act === 'swap') this.slot = 1 - this.slot; else if (act === 'menu') this.unlock(); else if (act === 'AIM') this.tb ^= Btn.AIM; else { this.tb |= Btn[act as keyof typeof Btn]; this.tapped |= Btn[act as keyof typeof Btn]; } }, { passive: false });
+      const act = b.dataset.btn!; let fx = 0, fy = 0;
+      // Auf dem Feuerknopf wischen dreht die Kamera weiter, sonst bräuchte man zum Zielen einen dritten Daumen
+      if (act === 'FIRE') b.addEventListener('touchmove', (e) => { e.preventDefault(); const t = e.targetTouches[0]; if (!t) return; this.turn(t.clientX - fx, t.clientY - fy, 0.0058); fx = t.clientX; fy = t.clientY; }, { passive: false });
+      b.addEventListener('touchstart', (e) => { e.preventDefault(); fx = e.targetTouches[0].clientX; fy = e.targetTouches[0].clientY; if (act === 'swap') this.slot = 1 - this.slot; else if (act === 'menu') this.unlock(); else if (act === 'AIM') this.tb ^= Btn.AIM; else { this.tb |= Btn[act as keyof typeof Btn]; this.tapped |= Btn[act as keyof typeof Btn]; } }, { passive: false });
       const up = () => { if (act in Btn && act !== 'AIM') this.tb &= ~Btn[act as keyof typeof Btn]; };
       b.addEventListener('touchend', up); b.addEventListener('touchcancel', up);
     });

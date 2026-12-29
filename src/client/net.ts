@@ -14,14 +14,14 @@ export interface Conn {
 const base = () => ({ onMsg: () => {}, onSnap: () => {}, onClose: () => {} });
 
 /** Übungsmodus: derselbe Server-Code läuft direkt im Browser. */
-export function localConn(name: string, primary: number, map: MapId, mode: ModeId, skill: number, bots: number): Conn {
+export function localConn(name: string, primary: number, map: MapId, mode: ModeId, skill: number, bots: number, look = 0): Conn {
   const room = new Room({ id: 'LOKAL', map, mode, fill: bots + 1, botSkill: skill, rotate: true, seed: (Math.random() * 1e9) | 0 });
   let acc = 0, id = 0; const inbox: (string | ArrayBuffer)[] = [];
   const c: Conn = {
     ...base(), local: true, ping: 0,
     send: (d) => room.receive(id, d),
     update(dt) {
-      if (!id) id = room.join(name, primary, null, (d) => inbox.push(d)).id;
+      if (!id) id = room.join(name, primary, null, (d) => inbox.push(d), null, look).id;
       acc = Math.min(acc + dt, 0.2);
       while (acc >= 1 / SERVER_HZ) { acc -= 1 / SERVER_HZ; room.step(); }
       for (let d; (d = inbox.shift()); ) if (typeof d === 'string') c.onMsg(JSON.parse(d)); else c.onSnap(decodeSnap(d));
@@ -36,7 +36,7 @@ export async function onlineAvailable(): Promise<boolean> {
   try { const r = await fetch('/api/health', { signal: AbortSignal.timeout(15000) }); return r.ok && ((await r.json()) as { ok?: boolean }).ok === true; } catch { return false; }
 }
 
-export async function onlineConn(name: string, token: string, primary: number, mode: ModeId, room: string | null, map: MapId | null): Promise<Conn> {
+export async function onlineConn(name: string, token: string, primary: number, mode: ModeId, room: string | null, map: MapId | null, look = 0): Promise<Conn> {
   if (!room) { const r = await fetch(`/api/join?mode=${mode}`); if (!r.ok) throw new Error('Kein Raum gefunden'); room = ((await r.json()) as { room: string }).room; }
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?room=${room}&mode=${mode}${map ? `&map=${map}` : ''}`);
   ws.binaryType = 'arraybuffer';
@@ -50,7 +50,7 @@ export async function onlineConn(name: string, token: string, primary: number, m
   };
   ws.onmessage = (e) => { if (typeof e.data === 'string') { const m: ServerMsg = JSON.parse(e.data); if (m.t === 'pong') c.ping = Math.round(performance.now() - m.at); else c.onMsg(m); } else c.onSnap(decodeSnap(e.data)); };
   ws.onclose = () => c.onClose('Verbindung verloren');
-  ws.send(JSON.stringify({ t: 'join', name, primary, token }));
+  ws.send(JSON.stringify({ t: 'join', name, primary, token, look }));
   return c;
 }
 

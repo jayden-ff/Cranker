@@ -86,7 +86,7 @@ export class RoomObject implements DurableObject {
       if (m?.t !== 'join') return;
       clearTimeout(hello); this.pending--;
       const token = typeof m.token === 'string' && /^[0-9a-f-]{36}$/.test(m.token) ? m.token : null;
-      pid = this.room.join(cleanName(m.name), Number(m.primary), token, (d) => { try { ws.send(d); } catch { bye(); } }).id;
+      pid = this.room.join(cleanName(m.name), Number(m.primary), token, (d) => { try { ws.send(d); } catch { bye(); } }, null, m.look).id;
       this.afterChange(mode, id);
     });
     ws.addEventListener('close', bye); ws.addEventListener('error', bye);

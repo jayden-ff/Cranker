@@ -21,6 +21,8 @@ npm test
 
 Der Server entscheidet über Bewegung, Treffer, Leben und Punkte. Der Client schickt nur Eingaben und sagt die eigene Bewegung voraus.
 
+Level, Aufträge und Werkstatt liegen nur im Browser (`src/client/profile.ts`). Neue Aufsätze und Schlüssel: Name und Level in `src/shared/looks.ts`, Form in `src/client/render/figures.ts`.
+
 ## Auf Cloudflare
 
 `npm run deploy` lädt alles hoch. Die Rangliste liegt in der D1-Datenbank `cranker`. Neue Migrationen: `npx wrangler d1 migrations apply cranker --remote`.

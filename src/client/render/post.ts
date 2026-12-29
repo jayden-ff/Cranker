@@ -94,6 +94,8 @@ export class Post {
     });
     this.bloom = g.bloom ? new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.6, 1.25) : null;
   }
+  /** Wohin die Szene gezeichnet wird. Damit übersetzt der Browser vorab genau die Shader, die später gebraucht werden. */
+  get target() { return this.scene; }
   size(w: number, h: number) {
     this.fresh = 3;
     this.w = w; this.h = h; this.scene.setSize(w, h); this.comp.setSize(w, h); this.half.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); this.bloom?.setSize(w, h); this.temporal?.size(w, h); this.out.uniforms.px.value.set(1 / w, 1 / h);

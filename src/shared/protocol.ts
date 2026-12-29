@@ -6,11 +6,11 @@ import type { ModeId } from './modes';
 
 /** Text-Nachrichten Client -> Server */
 export type ClientMsg =
-  | { t: 'join'; name: string; primary: number; token?: string }
-  | { t: 'loadout'; primary: number }
+  | { t: 'join'; name: string; primary: number; token?: string; look?: number }
+  | { t: 'loadout'; primary: number; look?: number }
   | { t: 'ping'; at: number };
 
-export interface PlayerInfo { id: number; name: string; team: number; bot: boolean; kills: number; deaths: number; score: number; color: number }
+export interface PlayerInfo { id: number; name: string; team: number; bot: boolean; kills: number; deaths: number; score: number; color: number; look?: number }
 
 /** Ereignisse eines Server-Ticks */
 export type GameEvent =
