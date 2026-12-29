@@ -13,6 +13,7 @@ import { buildMap, type MapMesh } from './mapmesh';
 import { Post } from './post';
 import { noiseMap, wearParts, type Mirror } from './realism';
 import { ShadowPatch, type Body } from './temporal';
+import { domeMesh, Snow } from './wetter';
 import { shoreMap, skyline, skyMesh, WATER_FRAGMENT, waterMesh, waveNormals } from './sky';
 
 /** Alles, was gezeichnet wird. Wird bei neuer Map oder neuen Grafikoptionen komplett neu aufgebaut. */
@@ -21,7 +22,7 @@ export class View {
   fx!: Effects; gun!: ViewModel; private map: MapMesh | null = null; private post: Post | null = null; private figs = new Map<number, Figure>(); private figMat!: THREE.Material;
   private zone!: THREE.Mesh; private sky!: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>; private water: THREE.Object3D | null = null; private waves: THREE.Texture | null = null; private light!: THREE.DirectionalLight; private env: THREE.WebGLRenderTarget | null = null;
   private gfx!: Gfx; private dyn = 1; private ema = 16; private hold = 0; private time = 0; private antialias: boolean; private low = false;
-  private noise: THREE.Texture | null = null; private shore: THREE.Texture | null = null; private mirror: { r: Reflector; u: Mirror; hide: THREE.Object3D[] } | null = null; private clock = { value: 0 };
+  private noise: THREE.Texture | null = null; private shore: THREE.Texture | null = null; private mirror: { r: Reflector; u: Mirror; hide: THREE.Object3D[] } | null = null; private clock = { value: 0 }; private snow: Snow | null = null;
   private patch: ShadowPatch | null = null; private bodies: Body[] = []; private lastPos = new Map<number, THREE.Vector3>(); private movers: { x: number; y: number; z: number; r: number }[] = []; private n = 0; private ceil = 1; private ceilT = 0; private dir = new THREE.Vector3(); private turn = 0;
   calls = 0; tris = 0;
 
@@ -83,6 +84,8 @@ export class View {
       sc.add(this.water);
     }
     if (def.id === 'kesselschlucht') for (const [y, o] of [[-15.5, 1], [-11, 0.4], [-7.5, 0.22]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshBasicMaterial({ color: 0xc4664a, transparent: o < 1, opacity: o, depthWrite: o === 1, fog: false })); m.rotation.x = -Math.PI / 2; m.position.y = y; sc.add(m); }
+    if (l.dome && real) sc.add(domeMesh(def));
+    if (l.snow) sc.add((this.snow = new Snow(world, [160, 700, 1800][g.particles])).mesh);
     this.fx = new Effects(g.particles, g.bloom, (x, y, z) => world.floor(x, y, z, 0.01), real ? { sun: new THREE.Color(l.sunColor), fog: sc.fog as THREE.Fog, vents: def.decor.filter((d) => d.kind === 'chimney').map((d) => [d.x, d.y + (d.h ?? 1) + 0.5, d.z, d.s ?? 1]) } : undefined); sc.add(this.fx.group);
     this.gun = new ViewModel(this.figMat, this.figMat); this.cam.add(this.gun.root); sc.add(this.cam);
     this.zone = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })); this.zone.visible = false; sc.add(this.zone);
@@ -135,8 +138,9 @@ export class View {
     this.time += dt; this.clock.value = this.time; this.sky.material.uniforms.time.value = this.time;
     for (const s of this.map!.spin) s.o.rotation.z += s.speed * dt;
     if (this.water) { if (this.gfx.water === 2) ((this.water as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time.value = this.time; else this.waves?.offset.set(this.time * 0.02, this.time * 0.013); }
+    this.snow?.update(this.time, this.cam, this.renderer.domElement.height);
     this.fx.update(dt); this.renderer.info.reset();
-    if (this.patch) { const l = this.movers; for (const q of this.map!.spin) { const p = q.o.getWorldPosition(new THREE.Vector3()); l.push({ x: p.x, y: p.y, z: p.z, r: q.o.userData.r }); } if (this.light.shadow.map) this.patch.update(this.scene, l); }
+    if (this.patch) { const l = this.movers; for (const q of this.map!.spin) { if (!q.o.userData.r) continue; const p = q.o.getWorldPosition(new THREE.Vector3()); l.push({ x: p.x, y: p.y, z: p.z, r: q.o.userData.r }); } if (this.light.shadow.map) this.patch.update(this.scene, l); }
     this.movers = []; this.n++;
     if (this.mirror && (!tm || this.n < 3 || this.n % 2 === 0)) { const m = this.mirror, gun = this.gun.root.visible; this.cam.updateMatrixWorld(); for (const o of m.hide) o.visible = false; this.gun.root.visible = false; m.r.onBeforeRender(this.renderer, this.scene, this.cam, m.r.geometry, m.r.material as THREE.Material, null as never); for (const o of m.hide) o.visible = true; this.gun.root.visible = gun; }
     if (this.post) this.post.render(this.scene, this.cam); else this.renderer.render(this.scene, this.cam);
@@ -144,7 +148,7 @@ export class View {
   }
 
   private clear() {
-    this.patch?.dispose(); this.patch = null; this.lastPos.clear(); this.bodies = []; this.movers = []; this.post?.dispose(); this.post = null; this.map?.dispose(); this.map = null; this.fx?.dispose(); this.env?.dispose(); this.env = null; this.waves?.dispose(); this.waves = null; this.shore?.dispose(); this.shore = null; this.mirror?.r.dispose(); this.mirror?.r.geometry.dispose(); this.mirror = null; this.water = null; this.figs.clear(); this.light?.dispose();
+    this.snow?.dispose(); this.snow = null; this.patch?.dispose(); this.patch = null; this.lastPos.clear(); this.bodies = []; this.movers = []; this.post?.dispose(); this.post = null; this.map?.dispose(); this.map = null; this.fx?.dispose(); this.env?.dispose(); this.env = null; this.waves?.dispose(); this.waves = null; this.shore?.dispose(); this.shore = null; this.mirror?.r.dispose(); this.mirror?.r.geometry.dispose(); this.mirror = null; this.water = null; this.figs.clear(); this.light?.dispose();
     if (this.gun) this.cam.remove(this.gun.root);
     this.scene?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); if (m.material && !Array.isArray(m.material)) m.material.dispose(); } });
   }

@@ -4,7 +4,7 @@
   Im Menü kommt die Lackfarbe von der Map, im Spiel von deiner Figur.
 */
 :root { --blech: #b7c0c1; --hell: #d5dbda; --matt: #8d989a; --tief: #5d686b; --tinte0: #12181a; --lack: #ff6d2e; --tinte: #12181a; --rot: #d8432b; --blau: #2a78b5; --fett: 400 16px/1 "Bowlby One", sans-serif; }
-[data-map=salzhafen] { --lack: #ffc42e; } [data-map=kesselschlucht] { --lack: #27c4b2; }
+[data-map=salzhafen] { --lack: #ffc42e; } [data-map=kesselschlucht] { --lack: #27c4b2; } [data-map=spieldose] { --lack: #ff8fa3; } [data-map=schneekugel] { --lack: #ff6a5a; } [data-map=nachtexpress] { --lack: #8bbcff; }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; overflow: hidden; background: #1b2224; color: var(--tinte0); font: 500 16px/1.35 Barlow, sans-serif; user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
@@ -134,7 +134,7 @@ table { width: 100%; border-collapse: collapse; } th { font-size: 14px; font-wei
   h1 { position: static; font-size: 20px; padding: 8px 18px 9px 20px; margin-bottom: 4px; } #lobby { justify-content: flex-start; overflow-y: auto; scrollbar-width: none; pointer-events: auto !important; }
   #modes { gap: 3px; } #modes button { padding: 7px 26px 9px 54px; } #modes b { font-size: 21px; } #modes span { font-size: 13px; margin-top: 4px; max-width: 300px; } #modes [aria-checked=true] { transform: translateX(16px) !important; }
   #setup { width: 330px; margin-top: 5px; padding: 9px 14px 10px 20px; gap: 7px; } .pair { gap: 14px; } #setup .seg button { padding: 6px 4px 7px; font-size: 14px; }
-  #menu nav { right: 10px; } #menu nav button { font-size: 14px; padding: 9px 11px 10px; } #maps { right: 10px; gap: 3px; } #maps button { padding: 7px 12px 26px; } #maps b { font-size: 15px; } #maps span { display: none; }
+  #menu nav { right: 10px; } #menu nav button { font-size: 14px; padding: 9px 11px 10px; } #maps { right: 10px; gap: 3px; display: grid; grid-template-columns: repeat(3, auto); } #maps button { padding: 6px 12px 25px; } #maps b { font-size: 15px; } #maps span { display: none; } #maps [aria-checked=true] { transform: none; }
   #launch { gap: 5px; } #golabel { font-size: 25px; padding: 13px 18px 15px; } #go svg { width: 130px; height: 130px; } #nameplate, #quit, #error { margin-right: 10px; } #nameplate input { width: 140px; padding: 6px 9px; }
   #sheet { width: min(480px, 53%); } #sheet header { padding: 12px 20px 8px; } #sheet h2 { font-size: 24px; } #sheet section { padding: 2px 20px 14px; } .opts label, .opts .row { grid-template-columns: 1fr 180px; }
   #board { padding: 10px 14px 12px; } #board h2 { font-size: 24px; } #board p { margin: 2px 0 5px; } #rows .row { height: 25px; font-size: 14px; } .half { gap: 2px; }
@@ -142,10 +142,10 @@ table { width: 100%; border-collapse: collapse; } th { font-size: 14px; font-wei
 @media (max-height: 560px), (max-width: 820px) { .open #maps { display: none; } }
 @media (max-width: 820px) and (min-height: 561px) {
   .open #nameplate { display: none; }
-  #lobby { top: 62px; bottom: 200px; right: 0; justify-content: flex-start; overflow-y: auto; pointer-events: auto !important; } h1 { position: static; padding: 9px 20px 11px; font-size: 24px; } #setup { width: min(440px, 100%); padding-left: 20px; } #modes button { padding-left: 54px; } #modes [aria-checked=true] { transform: translateX(14px) !important; } #modes span { max-width: 300px; }
+  #lobby { top: 62px; bottom: 224px; right: 0; justify-content: flex-start; overflow-y: auto; pointer-events: auto !important; } h1 { position: static; padding: 9px 20px 11px; font-size: 24px; } #setup { width: min(440px, 100%); padding-left: 20px; } #modes button { padding-left: 54px; } #modes [aria-checked=true] { transform: translateX(14px) !important; } #modes span { max-width: 300px; }
   #menu nav { left: 0; right: 0; gap: 2px; } #menu nav button { flex: auto; padding: 10px 4px 11px; font-size: 14px; }
-  #launch { top: auto; bottom: 62px; transform: none; gap: 2px; } #go svg { width: 110px; height: 110px; } #golabel { font-size: 27px; padding: 13px 18px 15px; } #nameplate, #quit, #error { margin-right: 10px; } #nameplate input { width: 150px; }
-  #maps { left: 0; right: 0; gap: 2px; } #maps button { flex: auto; padding: 9px 8px 28px; } #maps b { font-size: 14px; } #maps span { display: none; }
+  #launch { top: auto; bottom: 86px; transform: none; gap: 2px; } #go svg { width: 110px; height: 110px; } #golabel { font-size: 27px; padding: 13px 18px 15px; } #nameplate, #quit, #error { margin-right: 10px; } #nameplate input { width: 150px; }
+  #maps { left: 0; right: 0; gap: 2px; display: grid; grid-template-columns: repeat(3, auto); } #maps [aria-checked=true] { transform: none; } #maps button { padding: 9px 8px 28px; } #maps b { font-size: 14px; } #maps span { display: none; }
   #sheet { top: 48px; bottom: 170px; width: 100%; } #sheet header, #sheet section { padding-left: 20px; padding-right: 20px; } #sheet h2 { font-size: 28px; } #guns button { grid-template-columns: 1fr 120px; } .opts label, .opts .row { grid-template-columns: 1fr 160px; }
   #rows { grid-auto-flow: row; }
 }

@@ -99,6 +99,14 @@ const makers: Record<Mat, () => Fn> = {
     };
   },
   gras() { const a = noise(81, 10), b = noise(82, 120); return (u, v) => [0.75 + a(u, v) * 0.25 + (b(u, v) - 0.5) * 0.35, b(u, v), 1]; },
+  schnee() {
+    const a = fbm(91, 5, 4), b = fbm(92, 20, 3), c = noise(93, 170);
+    return (u, v) => { const s = a(u, v), g = c(u, v), k = step(0.94, 0.99, g); return [1.04 + (s - 0.5) * 0.14 + (g - 0.5) * 0.05 + k * 0.08, s * 0.9 + b(u, v) * 0.5 + g * 0.06, 0.82 - k * 0.5]; };
+  },
+  eis() {
+    const a = fbm(94, 4, 5), d = fbm(95, 5, 5), e = fbm(96, 9, 4);
+    return (u, v) => { const k = Math.max(step(0.012, 0, Math.abs(d(u, v) - 0.5)), step(0.008, 0, Math.abs(e(u, v) - 0.5)) * 0.6), s = a(u, v); return [0.86 + (s - 0.5) * 0.4 + k * 0.3, 0.5 - k * 0.12, 0.1 + step(0.55, 0.75, s) * 0.35 + k * 0.4]; };
+  },
   leucht() { return () => [1, 0.5, 0.6]; },
 };
 
