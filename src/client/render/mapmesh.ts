@@ -5,6 +5,7 @@ import { rng } from '../../shared/math';
 import type { Gfx } from '../settings';
 import { gearShape, Parts } from './geo';
 import { wearMap, wearParts, type Mirror } from './realism';
+import { MOVING } from './temporal';
 import { makeSurface } from './textures';
 
 /** Wo es geregnet hat: 0 trocken, 1 viele Pfützen */
@@ -161,7 +162,7 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
     if (g.material === 0) return new THREE.MeshLambertMaterial(common);
     const std = { ...common, normalMap: surf?.normal ?? null, normalScale: new THREE.Vector2(0.8, 0.8), roughnessMap: surf?.rough ?? null, roughness: surf ? 1 : 0.8, metalness: m === 'stahl' ? 0.55 : 0, envMapIntensity: hard ? 1 : 0.55 };
     const mat = g.material === 2 && m === 'blech' ? new THREE.MeshPhysicalMaterial({ ...std, clearcoat: 0.6, clearcoatRoughness: 0.2 }) : new THREE.MeshStandardMaterial(std);
-    if (noise) wearMap(mat, m, noise, g.material === 2, WET[map.id]?.[m] ?? 0, m === 'pflaster' ? mirror : null);
+    if (noise) wearMap(mat, m, noise, g.material === 2, WET[map.id]?.[m] ?? 0, m === 'pflaster' ? mirror : null, g.msaa === 1 ? -0.8 : 0);
     return mat;
   };
   for (const [m, b] of buckets) {
@@ -185,7 +186,7 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
     switch (d.kind) {
       case 'gear': {
         const p = new Parts().add(gearShape(s, Math.round(8 + s * 3), 0.35), c); p.cyl(dark, s * 0.2, s * 0.2, 0.6, 0, 0, 0, Math.PI / 2);
-        const geo = p.build(), mesh = new THREE.Mesh(geo, plain); trash.push(geo); mesh.castShadow = mesh.receiveShadow = true;
+        const geo = p.build(), mesh = new THREE.Mesh(geo, plain); trash.push(geo); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(MOVING); mesh.userData.r = s * 1.1;
         const holder = new THREE.Group(); holder.position.set(x, y, z);
         if (d.rot === undefined) holder.rotation.x = Math.PI / 2; else holder.rotation.y = rot;
         holder.add(mesh); group.add(holder); spin.push({ o: mesh, speed: (0.9 / s) * (d.rot !== undefined && s < 2 ? -1.7 : 1), axis: 'z' });

@@ -41,10 +41,13 @@ const VERT = (extra: string, set: string) => (s: string) => s
   .replace('#include <common>', `#include <common>\n varying vec3 vWp,vWn; ${extra}`)
   .replace('#include <project_vertex>', `#include <project_vertex>\n vWp=(modelMatrix*vec4(transformed,1.)).xyz; vWn=mat3(modelMatrix)*objectNormal; ${set}`);
 
+/** Beim Gedächtnisbild darf jedes Einzelbild schärfere Texturstufen lesen, das Flimmern mittelt sich weg. */
+const sharpen = (s: string, bias: number) => { if (!bias) return s; for (const [c, n] of [['map_fragment', 'map'], ['roughnessmap_fragment', 'roughnessMap'], ['normal_fragment_maps', 'normalMap']] as const) s = s.replace(`#include <${c}>`, `${THREE.ShaderChunk[c].replace(new RegExp(`texture2D\\( ${n}, (\\w+) \\)`), `texture2D( ${n}, $1, ${bias.toFixed(2)} )`)}`); return s; };
+
 /** Karte: Flächen mit bekanntem Abstand zu ihren vier Kanten (Attribut `edge`, +50 heißt: Kante liegt an etwas an). */
-export function wearMap(m: THREE.MeshStandardMaterial, kind: Mat, noise: THREE.Texture, high: boolean, wet: number, mirror: Mirror | null) {
+export function wearMap(m: THREE.MeshStandardMaterial, kind: Mat, noise: THREE.Texture, high: boolean, wet: number, mirror: Mirror | null, bias = 0) {
   const k = KIND[kind], coat = (m as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial;
-  m.customProgramCacheKey = () => ['karte', kind, high, wet, !!mirror].join();
+  m.customProgramCacheKey = () => ['karte', kind, high, wet, !!mirror, bias].join();
   m.onBeforeCompile = (s) => {
     s.uniforms.tN = { value: noise }; if (mirror) { s.uniforms.tMir = mirror.tex; s.uniforms.mMir = mirror.mat; }
     s.vertexShader = VERT('attribute vec4 edge; varying vec4 vE;', 'vE=edge;')(s.vertexShader);
@@ -89,6 +92,7 @@ export function wearMap(m: THREE.MeshStandardMaterial, kind: Mat, noise: THREE.T
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         ${mirror ? `if(wet>.01){ vec4 mc=mMir*vec4(vWp,1.); vec2 rip=(n2.rg-.5)*.012; float fr=.03+.97*pow(1.-saturate(dot(normal,normalize(vViewPosition))),5.);
           reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,texture2D(tMir,mc.xy/mc.w+rip).rgb*min(1.,fr*1.35+.05),wet); }` : ''}`);
+    s.fragmentShader = sharpen(s.fragmentShader, bias);
   };
 }
 

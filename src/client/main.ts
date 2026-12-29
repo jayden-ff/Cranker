@@ -87,7 +87,7 @@ function gfxOptions() {
     n('shadows', 'Schatten', [[0, 'Eingebacken'], [1, 'Nur Map'], [2, 'Map und Figuren'], [3, 'Ultra (4096)']]),
     n('material', 'Oberflächen', [[0, 'Einfach'], [1, 'Realistisch'], [2, 'Realistisch mit Spiegelpfützen']]),
     n('textures', 'Texturen', [[0, 'Aus'], [1, 'Niedrig'], [2, 'Hoch'], [3, 'Ultra']]),
-    n('msaa', 'Kantenglättung', [[0, 'Aus'], [4, '4x'], [8, '8x']]),
+    n('msaa', 'Kantenglättung', [[0, 'Aus'], [1, 'Gedächtnisbild (Ultra)'], [4, '4x'], [8, '8x']]),
     n('ao', 'Umgebungsschatten', [[0, 'Eingebacken'], [1, 'Hoch'], [2, 'Ultra']]),
     n('water', 'Wasser', [[0, 'Einfach'], [1, 'Wellen'], [2, 'Echte Spiegelung']]),
     n('particles', 'Partikel', [[0, 'Wenig'], [1, 'Normal'], [2, 'Viel']]),
