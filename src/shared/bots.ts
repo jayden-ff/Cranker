@@ -19,6 +19,7 @@ export class Bot {
   private stuck = 0; private lx = 0; private lz = 0; private lt = 0;
   private burst = 0;
   private chase = 0;
+  private fresh = 0;
   private seq = 0;
 
   /** skill 0..1 */
@@ -42,6 +43,9 @@ export class Bot {
       const p = nav.path(nav.nearest(m.x, m.y, m.z), nav.nearest(t.move.x, t.move.y, t.move.z));
       if (p) { this.path = p; this.i = Math.min(1, p.length); }
     }
+    // Manche Ziele laufen weg oder verschwinden, da lohnt ein neuer Weg
+    this.fresh -= DT;
+    if (this.fresh <= 0 && !t) { this.fresh = 1.5 + this.rnd(); if (room.botGoal(me)?.live) this.i = this.path.length; }
     if (this.i >= this.path.length) this.route(me, room, nav);
     let tx = m.x, tz = m.z, ty = m.y, jump = false;
     if (this.i < this.path.length) {
@@ -91,6 +95,8 @@ export class Bot {
       const sx = -dz * this.strafe, sz = dx * this.strafe;
       // nur strafen, wo auch Boden ist
       if (m.grounded && room.world.floor(m.x + sx * 1.6, m.y + 0.5, m.z + sz * 1.6) > m.y - 1.5) { gx = gx * 0.55 + sx; gz = gz * 0.55 + sz; }
+      // Vor dem Schraubenschlüssel weicht man rückwärts aus
+      if (!w.melee && dist < 11 && WEAPONS[t.gun.weapons[t.gun.slot]].melee && room.world.floor(m.x - dx * 1.6, m.y + 0.5, m.z - dz * 1.6) > m.y - 1.5) { gx = sx * 0.4 - dx; gz = sz * 0.4 - dz; }
     }
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
     const fwd = -sin * gx - cos * gz, right = cos * gx - sin * gz;
@@ -105,6 +111,9 @@ export class Bot {
       if (sp > 7.5 && m.slideCd === 0 && !m.sliding && this.rnd() < 0.05) b |= Btn.CROUCH;
       else if (m.sliding && sp > 9) b |= Btn.CROUCH;
     }
+
+    // Mit dem Schlüssel in der Hand per Federstoß ran
+    if (t && w.melee && m.spring > 0.5 && dist > 4 && dist < 13 && this.skill > 0.25 && Math.abs(wrapAngle(wantYaw - this.yaw)) < 0.25 && fwd > 0.8 && this.rnd() < 0.05) b |= Btn.DASH;
 
     // Schießen
     if (t && this.seenFor > 0.42 - this.skill * 0.27) {
@@ -157,10 +166,10 @@ export class Bot {
   private route(me: Player, room: Room, nav: Nav) {
     const from = nav.nearest(me.move.x, me.move.y, me.move.z);
     let to = nav.main[Math.floor(this.rnd() * nav.main.length)];
-    const zone = room.activeZone();
-    if (zone && this.rnd() < 0.75) {
-      const a = this.rnd() * 6.28, r = this.rnd() * zone.r * 0.8;
-      to = nav.nearest(zone.x + Math.cos(a) * r, zone.y, zone.z + Math.sin(a) * r);
+    const goal = room.botGoal(me);
+    if (goal && this.rnd() < goal.p) {
+      const a = this.rnd() * 6.28, r = this.rnd() * goal.r * 0.8;
+      to = nav.nearest(goal.x + Math.cos(a) * r, goal.y, goal.z + Math.sin(a) * r);
     } else if (this.rnd() < 0.5) {
       // dahin, wo etwas los ist
       const l = [...room.players.values()].filter((p) => p.alive && p !== me && !room.friends(p, me));

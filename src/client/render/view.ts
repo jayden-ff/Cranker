@@ -8,6 +8,7 @@ import type { Gfx } from '../settings';
 import { Effects } from './effects';
 import { clearShapes, Figure, ViewModel } from './figures';
 import { grass } from './foliage';
+import { Items } from './items';
 import { setFine } from './geo';
 import { buildMap, type MapMesh } from './mapmesh';
 import { Post } from './post';
@@ -19,7 +20,7 @@ import { shoreMap, skyline, skyMesh, WATER_FRAGMENT, waterMesh, waveNormals } fr
 /** Alles, was gezeichnet wird. Wird bei neuer Map oder neuen Grafikoptionen komplett neu aufgebaut. */
 export class View {
   renderer: THREE.WebGLRenderer; scene!: THREE.Scene; cam = new THREE.PerspectiveCamera(75, 1, 0.05, 420);
-  fx!: Effects; gun!: ViewModel; private map: MapMesh | null = null; private post: Post | null = null; private figs = new Map<number, Figure>(); private figMat!: THREE.Material;
+  fx!: Effects; items!: Items; private team = -1; gun!: ViewModel; private map: MapMesh | null = null; private post: Post | null = null; private figs = new Map<number, Figure>(); private figMat!: THREE.Material;
   private zone!: THREE.Mesh; private sky!: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>; private water: THREE.Object3D | null = null; private waves: THREE.Texture | null = null; private light!: THREE.DirectionalLight; private env: THREE.WebGLRenderTarget | null = null;
   private gfx!: Gfx; private dyn = 1; private ema = 16; private hold = 0; private time = 0; private antialias: boolean; private low = false;
   private noise: THREE.Texture | null = null; private shore: THREE.Texture | null = null; private mirror: { r: Reflector; u: Mirror; hide: THREE.Object3D[] } | null = null; private clock = { value: 0 }; private snow: Snow | null = null;
@@ -86,7 +87,7 @@ export class View {
       sc.add(this.water);
     }
     if (def.id === 'kesselschlucht') for (const [y, o] of [[-15.5, 1], [-11, 0.4], [-7.5, 0.22]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshBasicMaterial({ color: 0xc4664a, transparent: o < 1, opacity: o, depthWrite: o === 1, fog: false })); m.rotation.x = -Math.PI / 2; m.position.y = y; sc.add(m); }
-    this.fx = new Effects(g.particles, g.bloom, (x, y, z) => world.floor(x, y, z, 0.01), real ? { sun: new THREE.Color(l.sunColor), fog: sc.fog as THREE.Fog, vents: def.decor.filter((d) => d.kind === 'chimney').map((d) => [d.x, d.y + (d.h ?? 1) + 0.5, d.z, d.s ?? 1]) } : undefined); sc.add(this.fx.group);
+    this.fx = new Effects(g.particles, g.bloom, (x, y, z) => world.floor(x, y, z, 0.01), real ? { sun: new THREE.Color(l.sunColor), fog: sc.fog as THREE.Fog, vents: def.decor.filter((d) => d.kind === 'chimney').map((d) => [d.x, d.y + (d.h ?? 1) + 0.5, d.z, d.s ?? 1]) } : undefined); sc.add(this.fx.group); this.items = new Items(); sc.add(this.items.group);
     this.gun = new ViewModel(this.figMat, this.figMat); this.cam.add(this.gun.root); sc.add(this.cam);
     this.zone = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })); this.zone.visible = false; sc.add(this.zone);
     this.post = this.wantsPost(g) ? new Post(r, g, l.sun, l.sunColor, l.skyHorizon, sun, l.water?.y ?? (def.id === 'kesselschlucht' ? -6 : 0)) : null; r.autoClear = true;
@@ -97,6 +98,8 @@ export class View {
   setZone(z: { x: number; y: number; z: number; r: number } | null, color: number) { this.zone.visible = !!z; if (z) { this.zone.position.set(z.x, z.y + 0.6, z.z); this.zone.scale.set(z.r, 1.2, z.r); (this.zone.material as THREE.MeshBasicMaterial).color.set(color); } }
 
   players(list: RemoteState[], info: Map<number, PlayerInfo>, team: number, dt: number) {
+    // Nach einem Seitenwechsel stimmen die Namensschilder nicht mehr
+    if (team !== this.team) { this.team = team; for (const f of this.figs.values()) this.scene.remove(f.root); this.figs.clear(); }
     const seen = new Set<number>(); this.bodies = []; this.movers = [];
     for (const p of list) {
       seen.add(p.id); const i = info.get(p.id); if (!i) continue;

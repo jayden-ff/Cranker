@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { World, type Solid } from '../src/shared/collision';
 import { Btn, type Cmd } from '../src/shared/constants';
 import { MAP_IDS } from '../src/shared/maps';
-import { MODE_IDS, MODES } from '../src/shared/modes';
+import { GOLD, keyPoints, MAX_KEYS, MODE_IDS, MODES, RUST_DELAY, type ModeId } from '../src/shared/modes';
 import { heightOf, newMove, stepMove, type MoveState } from '../src/shared/movement';
-import { decodeCmds, decodeSnap, encodeCmds } from '../src/shared/protocol';
+import { decodeCmds, decodeSnap, encodeCmds, type ServerMsg } from '../src/shared/protocol';
 import { Room } from '../src/shared/room';
 import { LADDER, newGun, WEAPONS } from '../src/shared/weapons';
 
@@ -101,5 +101,61 @@ describe('Gun Game', () => {
     const best = Math.max(...[...room.players.values()].map((p) => p.stage));
     console.log('Gun Game:', room.over, 'nach', Math.round(600 - room.time), 's, Stufe', best);
     expect(best).toBeGreaterThan(8);
+  });
+});
+
+/** Leerer Raum mit zwei Menschen und allem, was der Server ihnen schickt */
+function duel(mode: ModeId, n = 2) {
+  const room = new Room({ id: 'T', map: 'federwerk', mode, fill: 1, botSkill: 0, rotate: false, seed: 3 }), news: string[] = []; let state: Extract<ServerMsg, { t: 'state' }> | null = null;
+  const all = Array.from({ length: n }, (_, i) => room.join('P' + i, 0, null, (d) => { if (i || typeof d !== 'string') return; const m = JSON.parse(d) as ServerMsg; if (m.t === 'state') state = m; else if (m.t === 'ev') for (const e of m.l) if (e.e === 'mode') news.push(e.k); }));
+  const die = (p: (typeof all)[number], by: (typeof all)[number] | null) => (room as unknown as { kill(a: unknown, b: unknown, w: number, h: boolean): void }).kill(p, by, 0, false);
+  const go = (p: (typeof all)[number], o: { x: number; y: number; z: number }) => Object.assign(p.move, { x: o.x, y: o.y, z: o.z, vx: 0, vy: 0, vz: 0 });
+  return { room, all, news, die, go, state: () => state! };
+}
+
+describe('Schlüsseldienst', () => {
+  it('Schlüssel fallen, werden eingesammelt und im Schließfach abgegeben', () => {
+    const { room, all: [a, b], die, go, news, state } = duel('schluessel'); expect(a.team).not.toBe(b.team);
+    b.carry = 2; die(b, a); expect(b.carry).toBe(0);
+    expect(room.items.filter((i) => i.kind === b.team).length).toBe(1); expect(room.items.filter((i) => i.kind === a.team).length).toBe(2);
+    go(a, room.items[0]); room.step();
+    expect(a.carry).toBe(1); expect(room.items.length).toBe(0); expect(news).toContain('back');
+    a.carry = 3; go(a, room.map.zones[0]); room.step();
+    expect(room.teams[a.team]).toBe(keyPoints(3)); expect(a.carry).toBe(0); expect(state().teams[a.team]).toBe(6);
+  });
+  it('mehr als fünf passen nicht an den Gürtel', () => {
+    const { room, all: [a, b], die, go } = duel('schluessel'); a.carry = MAX_KEYS; die(b, a); go(a, room.items[0]); room.step();
+    expect(a.carry).toBe(MAX_KEYS); expect(room.items.length).toBe(1);
+  });
+  it('wer abstürzt, verliert den Schlüssel auf begehbaren Boden', () => {
+    const { room, all: [a] , go } = duel('schluessel'); go(a, { x: a.move.x, y: -50, z: a.move.z }); room.step();
+    expect(a.alive).toBe(false); expect(room.items[0].y).toBeGreaterThan(-1);
+  });
+});
+
+describe('Goldene Feder', () => {
+  it('zählt nur beim Rennen und wechselt den Besitzer', () => {
+    const { room, all: [a, b], die, go, state } = duel('feder'); go(a, room.items[0]); room.step();
+    expect(room.gold).toBe(a.id); expect(state().players.find((p) => p.id === a.id)!.color).toBe(GOLD);
+    for (let i = 0; i < 30; i++) room.step(); expect(a.score).toBe(0);
+    for (let i = 0; i < 30; i++) { a.move.vx = 8; room.step(); } expect(a.score).toBeCloseTo(1, 1);
+    die(a, b); expect(room.gold).toBe(0); go(b, room.items[0]); room.step(); expect(room.gold).toBe(b.id);
+  });
+  it('bleibt im Spiel, wenn der Träger geht', () => {
+    const { room, all: [a, b], go } = duel('feder'); go(a, room.items[0]); go(b, room.map.spawns[0]); room.step(); room.leave(a.id); room.step();
+    expect(room.gold).toBe(0); expect(room.items.filter((i) => i.kind === 2).length).toBe(1);
+  });
+});
+
+describe('Rostbefall', () => {
+  it('einer rostet nach der Schonzeit und steckt an, bis keiner mehr Lack hat', () => {
+    const { room, all, die, news } = duel('rost', 3); expect(all.every((p) => p.team === 1)).toBe(true);
+    for (let i = 0; i < 30 * (RUST_DELAY + 1); i++) room.step();
+    const rust = all.filter((p) => p.team === 0); expect(rust.length).toBe(1); expect(WEAPONS[rust[0].gun.weapons[0]].melee).toBe(true);
+    const [x, y] = all.filter((p) => p.team === 1); die(x, rust[0]); expect(x.team).toBe(0); room.step(); expect(news).toEqual(['rust', 'last']); expect(room.over).toBeNull();
+    die(y, x); room.step(); expect(room.over).toBe('Alles verrostet');
+  });
+  it('Lack gewinnt, wenn die Zeit um ist', () => {
+    const { room } = duel('rost', 3); for (let i = 0; i < 30 * (MODES.rost.time + 1) && !room.over; i++) room.step(); expect(room.over).toBe('Der Lack hat gehalten');
   });
 });

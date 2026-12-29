@@ -10,7 +10,7 @@ export type ClientMsg =
   | { t: 'loadout'; primary: number }
   | { t: 'ping'; at: number };
 
-export interface PlayerInfo { id: number; name: string; team: number; bot: boolean; kills: number; deaths: number; score: number; color: number }
+export interface PlayerInfo { id: number; name: string; team: number; bot: boolean; kills: number; deaths: number; score: number; color: number; /** Schlüssel am Gürtel */ carry: number }
 
 /** Ereignisse eines Server-Ticks */
 export type GameEvent =
@@ -19,12 +19,18 @@ export type GameEvent =
   | { e: 'kill'; by: number; id: number; w: number; head: boolean; x: number; y: number; z: number }
   | { e: 'hit'; id: number; dmg: number; head: boolean; x: number; y: number; z: number }
   | { e: 'hurt'; from: number; dmg: number; x: number; z: number }
-  | { e: 'spawn'; id: number; yaw: number };
+  | { e: 'spawn'; id: number; yaw: number }
+  | { e: 'mode'; k: ModeNews; id: number; n: number };
+
+/** Schlüssel genommen, eigener gerettet, abgegeben; Feder genommen; erster Rost, letzter mit Lack */
+export type ModeNews = 'key' | 'back' | 'bank' | 'gold' | 'rust' | 'last';
+/** Liegt auf der Map: Schlüssel von Team 0 oder 1, 2 = goldene Feder */
+export interface Item { id: number; kind: number; x: number; y: number; z: number }
 
 export type ServerMsg =
   | { t: 'welcome'; id: number; map: MapId; mode: ModeId; tick: number; room: string }
   | { t: 'round'; map: MapId; mode: ModeId }
-  | { t: 'state'; players: PlayerInfo[]; time: number; teams: [number, number]; zone: number; holder: number; over: string | null; tick: number; next: number }
+  | { t: 'state'; players: PlayerInfo[]; time: number; teams: [number, number]; zone: number; holder: number; over: string | null; tick: number; next: number; items: Item[]; /** Träger der goldenen Feder, 0 = keiner */ gold: number }
   | { t: 'ev'; l: GameEvent[] }
   | { t: 'pong'; at: number };
 
