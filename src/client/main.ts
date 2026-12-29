@@ -80,18 +80,19 @@ function range(label: string, a: number, b: number, st: number, val: number, f: 
 function check(label: string, val: boolean, set: (v: boolean) => void) { const l = el('label', '', label), i = el('input') as HTMLInputElement; i.type = 'checkbox'; i.checked = val; i.onchange = () => set(i.checked); l.append(i); return l; }
 function gfxOptions() {
   const g = S.gfx, own = <K extends keyof Gfx>(k: K, v: Gfx[K]) => { S.gfx[k] = v; S.preset = 'eigen'; paintPreset(); applyGfx(); };
-  const n = (k: 'shadows' | 'material' | 'textures' | 'ao' | 'water' | 'particles' | 'msaa', label: string, o: [number, string][]) => select(label, o, g[k], (v) => own(k, Number(v) as never));
+  const n = (k: 'shadows' | 'material' | 'textures' | 'ao' | 'water' | 'particles' | 'msaa' | 'grass', label: string, o: [number, string][]) => select(label, o, g[k], (v) => own(k, Number(v) as never));
   $('gfxopts').replaceChildren(
     range('Auflösung', 0.25, 2, 0.05, g.scale, (v) => Math.round(v * 100) + ' %', (v) => own('scale', v), false),
     check('Auflösung bei Rucklern senken', g.autoScale, (v) => own('autoScale', v)),
     n('shadows', 'Schatten', [[0, 'Eingebacken'], [1, 'Nur Map'], [2, 'Map und Figuren'], [3, 'Ultra (4096)']]),
-    n('material', 'Oberflächen', [[0, 'Einfach'], [1, 'Realistisch'], [2, 'Lack und Spiegelung']]),
+    n('material', 'Oberflächen', [[0, 'Einfach'], [1, 'Realistisch'], [2, 'Realistisch mit Spiegelpfützen']]),
     n('textures', 'Texturen', [[0, 'Aus'], [1, 'Niedrig'], [2, 'Hoch'], [3, 'Ultra']]),
     n('msaa', 'Kantenglättung', [[0, 'Aus'], [4, '4x'], [8, '8x']]),
     n('ao', 'Umgebungsschatten', [[0, 'Eingebacken'], [1, 'Hoch'], [2, 'Ultra']]),
     n('water', 'Wasser', [[0, 'Einfach'], [1, 'Wellen'], [2, 'Echte Spiegelung']]),
     n('particles', 'Partikel', [[0, 'Wenig'], [1, 'Normal'], [2, 'Viel']]),
-    check('Leuchten', g.bloom, (v) => own('bloom', v)), check('Lichtstrahlen', g.shafts, (v) => own('shafts', v)), check('Details an Gebäuden', g.decor, (v) => own('decor', v)),
+    n('grass', 'Gras', [[0, 'Aus'], [1, 'Normal'], [2, 'Dicht']]),
+    check('Filmlook', g.film, (v) => own('film', v)), check('Leuchten', g.bloom, (v) => own('bloom', v)), check('Lichtstrahlen', g.shafts, (v) => own('shafts', v)), check('Details an Gebäuden', g.decor, (v) => own('decor', v)),
     check('FPS anzeigen', S.fps, (v) => { S.fps = v; save(); }),
   );
 }

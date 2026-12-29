@@ -3,8 +3,9 @@ import type { MapDef } from '../../shared/maps';
 import { rng } from '../../shared/math';
 import type { Gfx } from '../settings';
 import { Parts } from './geo';
+import { fbm } from './textures';
 
-export function skyMesh(map: MapDef, clouds: boolean) {
+export function skyMesh(map: MapDef, clouds: boolean, rich = false) {
   const l = map.look;
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
@@ -13,9 +14,16 @@ export function skyMesh(map: MapDef, clouds: boolean) {
     fragmentShader: `varying vec3 d; uniform vec3 top,hor,gnd,sunC,sun; uniform float time;
       float h(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5453); }
       float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
-      void main(){ vec3 v=normalize(d); float y=v.y; vec3 c=mix(hor,top,pow(clamp(y,0.,1.),.55)); c=mix(c,gnd,smoothstep(.0,-.12,y));
-        float s=max(dot(v,sun),0.); c+=sunC*(pow(s,900.)*6.+pow(s,24.)*.28);
-        ${clouds ? `if(y>.02){ vec2 p=v.xz/(y+.12)*1.3+time*.006; float f=n(p)*.5+n(p*2.1)*.27+n(p*4.3)*.15+n(p*8.7)*.08; float k=smoothstep(.5,.78,f)*smoothstep(.02,.22,y); c=mix(c,mix(hor*1.05,vec3(1.),.45)*(.88+.3*pow(s,4.)),k*.8); }` : ''}
+      float fb(vec2 p){ float a=.5,r=0.; mat2 m=mat2(1.6,1.2,-1.2,1.6); for(int i=0;i<${rich ? 6 : 4};i++){ r+=a*n(p); p=m*p+3.1; a*=.5; } return r; }
+      void main(){ vec3 v=normalize(d); float y=v.y, s=max(dot(v,sun),0.);
+        vec3 c=mix(hor,top,1.-exp(-max(y,0.)*3.2)); c=mix(c,gnd,smoothstep(.0,-.12,y));
+        // Streuung: rund um die Sonne und am Horizont darunter wird die Luft heller und wärmer
+        c+=sunC*(pow(s,6.)*.1+pow(s,48.)*.22)*(1.-.5*clamp(y,0.,1.)); vec3 disc=sunC*(smoothstep(.99955,.9998,s)*14.+pow(s,1200.)*3.);
+        ${clouds ? `if(y>.015){ vec2 p=v.xz/(y+.16)*1.05+vec2(time*.005,time*.002); vec2 wp=p+vec2(fb(p*.7),fb(p*.7+9.))*.9; float f=fb(wp*1.25);
+          float k=smoothstep(.47,.72,f)*smoothstep(.015,.2,y); vec2 ld=normalize(sun.xz+1e-4)*.16; float f2=fb((wp+ld)*1.25); float lit=clamp(.62+(f-f2)*3.4,0.,1.), thick=smoothstep(.55,.85,f);
+          vec3 dark=mix(hor,top,.45)*.62, bright=mix(hor,vec3(1.),.55)*1.12+sunC*.12; vec3 cl=mix(dark,bright,lit*(1.-thick*.45)); cl+=sunC*pow(s,10.)*(1.-thick)*.55;
+          c=mix(c,cl,k*.9); disc*=1.-k; }` : ''}
+        c+=disc;
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -27,21 +35,85 @@ export function skyMesh(map: MapDef, clouds: boolean) {
 
 /** Silhouetten am Horizont, passend zur Map. */
 export function skyline(map: MapDef) {
+  if (map.id === 'salzhafen') return mountains(map);
   const r = rng(map.id.length * 97), p = new Parts(), fog = new THREE.Color(map.look.fog), base = new THREE.Color(map.look.ground);
   for (let ring = 0; ring < 2; ring++) for (let i = 0; i < 46; i++) {
     const a = (i / 46) * Math.PI * 2 + r() * 0.08, d = 95 + ring * 42 + r() * 18, x = Math.cos(a) * d, z = Math.sin(a) * d;
     const c = base.clone().lerp(fog, 0.5 + ring * 0.25 + r() * 0.08).getHex(), w = 9 + r() * 12;
     if (map.id === 'federwerk') { const h = 9 + r() * 13 + ring * 7; p.box(c, w, h, w, x, h / 2 - 2, z, 0, a, 0).add(new THREE.CylinderGeometry(0.01, w * 0.72, 4 + r() * 3, 4), c, x, h, z, 0, -a + 0.78, 0); if (r() < 0.2) p.cyl(c, 0.9, 1.4, h + 14, x + 4, h / 2 + 5, z); }
-    else if (map.id === 'salzhafen') { if (r() < 0.45) continue; const h = 3 + r() * 11 * (ring + 0.6); p.add(new THREE.ConeGeometry(w * 1.7, h * 1.6, 6), c, x, h * 0.6 - 3.5, z, 0, r() * 3, 0); }
     else { const h = 16 + r() * 26; p.cyl(c, w * 0.8, w * 1.15, h, x, h / 2 - 14, z, 0, r() * 3, 0, 7).cyl(c, w * 0.95, w * 0.7, 3, x, h - 15, z, 0, r() * 3, 0, 7); }
   }
   return new THREE.Mesh(p.build(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
 }
 
+/** Drei Bergketten hintereinander, je weiter weg, desto mehr verschwinden sie im Dunst. */
+function mountains(map: MapDef) {
+  const pos: number[] = [], col: number[] = [], fog = new THREE.Color(map.look.skyHorizon), base = new THREE.Color(0x3d5f5a), sun = new THREE.Vector3(...map.look.sun).normalize(), n = 260;
+  for (let ring = 0; ring < 3; ring++) {
+    const f = fbm(400 + ring, 9, 6), R = 120 + ring * 55, y0 = -6, H = 16 + ring * 17, h = (i: number, k: number) => { const u = (((i % n) + n) % n) / n; return Math.max(0, (f(u, 0.13 + k * 0.05) - 0.4) * 2.3) * H * k; };
+    const pt = (i: number, k: number) => { const a = (i / n) * Math.PI * 2, d = R + k * 14 + (f((((i % n) + n) % n) / n, 0.5 + k * 0.1) - 0.5) * 10; return new THREE.Vector3(Math.cos(a) * d, y0 + h(i, k) * 1.35, Math.sin(a) * d); };
+    const rows = [0, 0.35, 0.65, 0.85, 1];
+    for (let i = 0; i < n; i++) for (let j = 0; j < rows.length - 1; j++) {
+      const A = pt(i, rows[j]), B = pt(i + 1, rows[j]), C = pt(i + 1, rows[j + 1]), D = pt(i, rows[j + 1]);
+      for (const t of [[A, C, B], [A, D, C]]) {
+        const nn = t[1].clone().sub(t[0]).cross(t[2].clone().sub(t[0])).normalize(); if (nn.y < 0) nn.negate();
+        const c = base.clone().multiplyScalar(0.55 + Math.max(0, nn.dot(sun)) * 1.1).lerp(fog, 0.38 + ring * 0.2);
+        for (const v of t) { pos.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); }
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }));
+}
+
+/** Abstand jedes Wasserpunkts zum nächsten Bauwerk, für Gischt und flaches Türkis. 160 m, Mitte im Ursprung. */
+export function shoreMap(map: MapDef) {
+  const n = 192, d = new Uint8Array(n * n), y = map.look.water!.y, l = map.solids.filter((s) => s.y0 < y && s.y1 > y);
+  for (let j = 0, i = 0; j < n; j++) for (let k = 0; k < n; k++, i++) {
+    const x = ((k + 0.5) / n - 0.5) * 160, z = ((j + 0.5) / n - 0.5) * 160; let m = 8;
+    for (const s of l) m = Math.min(m, Math.hypot(Math.max(s.x0 - x, 0, x - s.x1), Math.max(s.z0 - z, 0, z - s.z1)));
+    d[i] = (m / 8) * 255;
+  }
+  const t = new THREE.DataTexture(d, n, n, THREE.RedFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
+
+/** Eigenes Wasser auf dem Spiegel-Durchgang von three: Fresnel, drei Wellengrößen, Gischt, Lichtnetze im Flachen. */
+export const WATER_FRAGMENT = `
+  uniform sampler2D mirrorSampler,normalSampler,tShore,tN; uniform float time; uniform vec3 sunColor,sunDirection,eye,waterColor; varying vec4 mirrorCoord,worldPosition;
+  #include <common>
+  #include <packing>
+  #include <bsdfs>
+  #include <fog_pars_fragment>
+  #include <logdepthbuf_pars_fragment>
+  #include <lights_pars_begin>
+  #include <shadowmap_pars_fragment>
+  #include <shadowmask_pars_fragment>
+  vec2 nm(vec2 u){ return texture2D(normalSampler,u).xy*2.-1.; }
+  void main(){ vec2 p=worldPosition.xz; vec3 toEye=eye-worldPosition.xyz; float dist=length(toEye); vec3 V=toEye/dist;
+    float calm=1./(1.+dist*.02);
+    vec2 w=nm(p*.021+time*vec2(.011,.007))*.55+nm(p*.067-time*vec2(.017,-.013))*.6+nm(p.yx*.23+time*vec2(.03,.041))*.45*calm;
+    vec3 N=normalize(vec3(w.x*.42*calm,1.,w.y*.42*calm)); float sh=getShadowMask();
+    vec2 tilt=vec2(N.x*viewMatrix[0][0]+N.z*viewMatrix[2][0],N.z*viewMatrix[0][0]-N.x*viewMatrix[2][0]);
+    vec3 refl=texture2D(mirrorSampler,mirrorCoord.xy/mirrorCoord.w-tilt*vec2(.10,.16)*(.25+2./(2.+dist))).rgb;
+    float fr=.02+.98*pow(1.-max(dot(V,N),0.),5.); fr=min(fr,.82);
+    float shore=texture2D(tShore,p/160.+.5).r*8.; float shallow=exp(-shore*.55);
+    vec3 body=mix(waterColor,vec3(.035,.23,.2),shallow*.7)*(.35+.65*sh)*(1.+w.x*.5);
+    vec2 cq=p*.32+w*.35; float ca=pow(1.-abs(texture2D(tN,cq+time*.02).a-texture2D(tN,cq.yx*1.13-time*.017).a),14.); body+=vec3(.25,.4,.3)*ca*shallow*sh*.35;
+    vec3 H=normalize(V+sunDirection); float sp=pow(max(dot(N,H),0.),900.)*9.+pow(max(dot(N,H),0.),90.)*.16;
+    vec3 c=mix(body,refl,fr)+sunColor*sp*sh;
+    float fn=texture2D(tN,p*.19+w*.12+time*.004).g*.6+texture2D(tN,p*.71-time*.008).b*.4;
+    float lap=.5+.5*sin(shore*3.4-time*1.6+fn*5.); float foam=smoothstep(.45,.75,fn+exp(-shore*2.2)*.42+lap*exp(-shore*1.2)*.16-.14)*exp(-shore*.75);
+    c=mix(c,vec3(.78,.86,.86)*(.45+.55*sh),clamp(foam,0.,1.)*.85);
+    gl_FragColor=vec4(c,1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+  }`;
+
 export function waterMesh(map: MapDef, g: Gfx, normals: THREE.Texture | null) {
   const w = map.look.water!;
   const mat = g.water === 0 ? new THREE.MeshLambertMaterial({ color: w.color })
-    : new THREE.MeshStandardMaterial({ color: w.color, roughness: 0.12, metalness: 0.1, normalMap: normals, normalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: 1.4 });
+    : new THREE.MeshStandardMaterial({ color: new THREE.Color(w.color).multiplyScalar(0.3), roughness: 0.12, metalness: 0.1, normalMap: normals, normalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: 1.4 });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), mat); m.rotation.x = -Math.PI / 2; m.position.y = w.y; m.receiveShadow = g.shadows > 0;
   return m;
 }

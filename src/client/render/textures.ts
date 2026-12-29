@@ -17,29 +17,37 @@ function noise(seed: number, period: number) {
   };
 }
 
+/** Mehrere Rauschlagen übereinander, jede doppelt so fein. */
+export function fbm(seed: number, period: number, oct: number) {
+  const l = Array.from({ length: oct }, (_, i) => noise(seed * 7 + i, period << i)); let sum = 0; for (let i = 0; i < oct; i++) sum += 0.55 ** i;
+  return (u: number, v: number) => { let a = 1, s = 0; for (const n of l) { s += n(u, v) * a; a *= 0.55; } return s / sum; };
+}
+
 /** [Helligkeit 0..1.2, Höhe 0..1, Rauheit 0..1] an der Stelle u,v (0..1, kachelbar, 4 m groß) */
 type Fn = (u: number, v: number) => [number, number, number];
 
 const makers: Record<Mat, () => Fn> = {
   putz() {
-    const a = noise(1, 6), b = noise(2, 24), c = noise(3, 90);
-    return (u, v) => { const s = a(u, v) * 0.6 + b(u, v) * 0.4, g = c(u, v); return [0.9 + (s - 0.5) * 0.16 + (g - 0.5) * 0.07, 0.5 + (g - 0.5) * 0.35, 0.92]; };
+    const a = fbm(1, 5, 4), b = fbm(2, 24, 3), c = noise(3, 130), d = fbm(4, 7, 5);
+    return (u, v) => { const s = a(u, v) * 0.6 + b(u, v) * 0.4, g = c(u, v), crack = step(0.01, 0, Math.abs(d(u, v) - 0.5)) * step(0.48, 0.6, a(v, u)); return [(0.9 + (s - 0.5) * 0.3 + (g - 0.5) * 0.08) * (1 - crack * 0.4), 0.5 + (g - 0.5) * 0.3 + (b(u, v) - 0.5) * 0.7 - crack * 0.3, 0.93]; };
   },
   ziegel() {
-    const n = noise(5, 80), r = rng(9), tone = Float32Array.from({ length: 16 * 8 }, () => r());
+    const n = fbm(5, 40, 3), big = fbm(6, 6, 4), r = rng(9), tone = Float32Array.from({ length: 16 * 8 }, () => r());
     return (u, v) => {
       const row = Math.floor(v * 16), x = (u * 8 + (row % 2) * 0.5) % 8, fx = x % 1, fy = (v * 16) % 1;
       const m = Math.min(step(0, 0.05, fx) * step(1, 0.95, fx), step(0, 0.12, fy) * step(1, 0.88, fy));
       const t = tone[row * 8 + Math.floor(x)], g = n(u, v);
-      return [m > 0.5 ? 0.78 + t * 0.32 + (g - 0.5) * 0.18 : 1.12 + (g - 0.5) * 0.15, m * 0.8 + g * 0.2, 0.88];
+      const chip = step(0.62, 0.7, big(u, v) * 0.5 + g * 0.5) * 0.5;
+      return [(m > 0.5 ? 0.62 + t * t * 0.5 + (g - 0.5) * 0.35 - chip * 0.25 : 1.0 + (g - 0.5) * 0.3) * (0.85 + big(u, v) * 0.3), m * (0.8 - chip * 0.4) + g * 0.35, 0.9];
     };
   },
   beton() {
-    const a = noise(11, 5), b = noise(12, 30), c = noise(13, 110);
+    const a = fbm(11, 5, 4), b = fbm(12, 24, 3), c = noise(13, 150), d = fbm(14, 6, 5), pore = noise(15, 100);
     return (u, v) => {
       const fx = (u * 2) % 1, fy = (v * 2) % 1, j = Math.min(step(0, 0.012, fx) * step(1, 0.988, fx), step(0, 0.012, fy) * step(1, 0.988, fy));
       const s = a(u, v) * 0.5 + b(u, v) * 0.35 + c(u, v) * 0.15;
-      return [(0.84 + s * 0.28) * (0.72 + 0.28 * j), j * 0.8 + c(u, v) * 0.15, 0.9 - a(u, v) * 0.15];
+      const crack = step(0.012, 0, Math.abs(d(u, v) - 0.5)) * step(0.5, 0.62, a(v, u)), p = step(0.9, 0.97, pore(u, v));
+      return [(0.8 + s * 0.36) * (0.6 + 0.4 * j) * (1 - crack * 0.5) * (1 - p * 0.25), j * 0.8 + b(u, v) * 0.2 + c(u, v) * 0.1 - crack * 0.4 - p * 0.25, 0.94 - a(u, v) * 0.2];
     };
   },
   blech() {
@@ -59,30 +67,35 @@ const makers: Record<Mat, () => Fn> = {
     };
   },
   holz() {
-    const a = noise(41, 64), b = noise(42, 8), r = rng(43), tone = Float32Array.from({ length: 8 }, () => r()), off = Float32Array.from({ length: 8 }, () => r());
+    const a = fbm(41, 48, 3), b = fbm(42, 8, 3), r = rng(43), tone = Float32Array.from({ length: 8 }, () => r()), off = Float32Array.from({ length: 8 }, () => r());
     return (u, v) => {
       const i = Math.floor(v * 8), f = (v * 8) % 1, gap = step(0, 0.05, f) * step(1, 0.95, f), e = (u + off[i]) % 1, cut = step(0, 0.006, e) * step(1, 0.994, e);
       const grain = a(u * 0.125 + off[i], v), wave = b(u, v);
-      return [(0.76 + tone[i] * 0.22 + (grain - 0.5) * 0.24 + (wave - 0.5) * 0.08) * (0.45 + 0.55 * gap * cut), gap * cut * 0.8 + grain * 0.2, 0.8];
+      return [(0.76 + tone[i] * 0.22 + (grain - 0.5) * 0.5 + (wave - 0.5) * 0.2) * (0.45 + 0.55 * gap * cut), gap * cut * 0.8 + grain * 0.45, 0.86 - grain * 0.15];
     };
   },
   pflaster() {
-    const n = noise(51, 70), d = noise(52, 6), r = rng(53), tone = Float32Array.from({ length: 12 * 8 }, () => r());
+    const n = fbm(51, 40, 3), d = fbm(52, 6, 4), r = rng(53), tone = Float32Array.from({ length: 12 * 8 }, () => r());
     return (u, v) => {
       const row = Math.floor(v * 12), x = (u * 8 + (row % 2) * 0.5) % 8, fx = Math.abs((x % 1) - 0.5) * 2, fy = Math.abs(((v * 12) % 1) - 0.5) * 2;
       const e = Math.pow(Math.pow(fx, 5) + Math.pow(fy, 5), 0.2), dome = step(1, 0.72, e);
-      return [(0.72 + tone[row * 8 + Math.floor(x)] * 0.24 + (n(u, v) - 0.5) * 0.12 + (d(u, v) - 0.5) * 0.14) * (0.58 + 0.42 * dome), dome * 0.9 + n(u, v) * 0.1, 0.85 - dome * 0.12];
+      return [(0.72 + tone[row * 8 + Math.floor(x)] * 0.24 + (n(u, v) - 0.5) * 0.34 + (d(u, v) - 0.5) * 0.2) * (0.5 + 0.5 * dome), dome * 0.85 + tone[row * 8 + Math.floor(x)] * 0.12 * dome + n(u, v) * 0.35, 0.85 - dome * 0.12];
     };
   },
   sand() {
-    const a = noise(61, 5), b = noise(62, 22), c = noise(63, 120);
-    return (u, v) => { const w = 0.5 + 0.5 * Math.sin((v * 14 + a(u, v) * 2.4) * Math.PI * 2), g = c(u, v); return [0.88 + (b(u, v) - 0.5) * 0.14 + w * 0.07 + (g - 0.5) * 0.1, w * 0.45 + g * 0.3, 0.97]; };
+    const a = fbm(61, 4, 4), b = fbm(62, 16, 4), c = noise(63, 160), peb = noise(64, 90);
+    return (u, v) => {
+      const w = 0.5 + 0.5 * Math.sin((v * 11 + a(u, v) * 7) * Math.PI * 2), k = step(0.45, 0.65, a(v, u)), g = c(u, v), s = step(0.86, 0.95, peb(u, v));
+      return [0.86 + (b(u, v) - 0.5) * 0.3 + w * k * 0.03 + (g - 0.5) * 0.12 - s * 0.22, w * k * 0.16 + b(u, v) * 0.5 + g * 0.12 + s * 0.3, 0.97 - s * 0.2];
+    };
   },
   fels() {
-    const a = noise(71, 4), b = noise(72, 16), c = noise(73, 70);
+    // geschichteter Sandstein: weiche Bänder, Brüche und Absplitterungen statt gemalter Streifen
+    const a = fbm(71, 3, 5), b = fbm(72, 8, 5), c = noise(73, 140), d = fbm(74, 5, 5);
     return (u, v) => {
-      const y = v * 7 + a(u, v) * 1.3 + b(u, v) * 0.25, l = Math.floor(y), f = y - l, t = Math.sin((((l % 7) + 7) % 7) * 2.4) * 0.5 + 0.5, g = c(u, v);
-      return [0.74 + t * 0.26 + (g - 0.5) * 0.16 - step(0.12, 0, f) * 0.2, step(0, 0.25, f) * 0.6 + b(u, v) * 0.3 + g * 0.1, 0.94];
+      const y = v * 5 + a(u, v) * 1.6, band = 0.5 + 0.5 * Math.sin(y * Math.PI * 2), thin = 0.5 + 0.5 * Math.sin(v * 60 * Math.PI * 2 / 2 + a(u, v) * 9);
+      const crack = step(0.035, 0, Math.abs(d(u, v) - 0.5)) * step(0.4, 0.6, b(v, u)), g = c(u, v), lump = b(u, v);
+      return [0.8 + (band - 0.5) * 0.1 + (thin - 0.5) * 0.03 + (lump - 0.5) * 0.4 + (g - 0.5) * 0.14 - crack * 0.3, lump * 1.5 + band * 0.14 + thin * 0.02 + g * 0.08 - crack * 0.35, 0.95];
     };
   },
   gras() { const a = noise(81, 10), b = noise(82, 120); return (u, v) => [0.75 + a(u, v) * 0.25 + (b(u, v) - 0.5) * 0.35, b(u, v), 1]; },

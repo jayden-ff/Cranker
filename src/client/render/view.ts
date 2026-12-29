@@ -1,14 +1,18 @@
 import * as THREE from 'three';
+import { Reflector } from 'three/addons/objects/Reflector.js';
 import { Water } from 'three/addons/objects/Water.js';
 import type { World } from '../../shared/collision';
 import type { MapDef } from '../../shared/maps';
 import type { PlayerInfo, RemoteState } from '../../shared/protocol';
 import type { Gfx } from '../settings';
 import { Effects } from './effects';
-import { Figure, ViewModel } from './figures';
+import { clearShapes, Figure, ViewModel } from './figures';
+import { grass } from './foliage';
+import { setFine } from './geo';
 import { buildMap, type MapMesh } from './mapmesh';
 import { Post } from './post';
-import { skyline, skyMesh, waterMesh, waveNormals } from './sky';
+import { noiseMap, wearParts, type Mirror } from './realism';
+import { shoreMap, skyline, skyMesh, WATER_FRAGMENT, waterMesh, waveNormals } from './sky';
 
 /** Alles, was gezeichnet wird. Wird bei neuer Map oder neuen Grafikoptionen komplett neu aufgebaut. */
 export class View {
@@ -16,6 +20,7 @@ export class View {
   fx!: Effects; gun!: ViewModel; private map: MapMesh | null = null; private post: Post | null = null; private figs = new Map<number, Figure>(); private figMat!: THREE.Material;
   private zone!: THREE.Mesh; private sky!: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>; private water: THREE.Object3D | null = null; private waves: THREE.Texture | null = null; private light!: THREE.DirectionalLight; private env: THREE.WebGLRenderTarget | null = null;
   private gfx!: Gfx; private dyn = 1; private ema = 16; private hold = 0; private time = 0; private antialias: boolean; private low = false;
+  private noise: THREE.Texture | null = null; private shore: THREE.Texture | null = null; private mirror: { r: Reflector; u: Mirror; hide: THREE.Object3D | null } | null = null; private clock = { value: 0 };
   calls = 0; tris = 0;
 
   constructor(public canvas: HTMLCanvasElement, g: Gfx) {
@@ -23,34 +28,43 @@ export class View {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.antialias, powerPreference: 'high-performance', stencil: false });
     this.renderer.info.autoReset = false; this.cam.rotation.order = 'YXZ';
   }
-  private wantsPost(g: Gfx) { return g.bloom || g.ao > 0 || g.shafts; }
+  private wantsPost(g: Gfx) { return g.bloom || g.ao > 0 || g.shafts || g.film; }
   /** Direkte Kantenglättung lässt sich nur mit einer frischen Zeichenfläche umschalten. */
   needsNewCanvas(g: Gfx) { return (g.msaa > 0 && !this.wantsPost(g)) !== this.antialias && !this.wantsPost(g); }
 
   load(def: MapDef, world: World, g: Gfx) {
     this.clear(); this.gfx = g; this.dyn = 1; this.low = g.material === 0;
     const r = this.renderer, l = def.look, sc = (this.scene = new THREE.Scene());
-    r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1; r.shadowMap.enabled = g.shadows > 0; r.shadowMap.type = THREE.PCFShadowMap;
+    const real = g.material > 0;
+    if (setFine(real)) clearShapes(); if (real) this.noise ??= noiseMap();
+    r.toneMapping = real ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping; r.toneMappingExposure = real ? 1.12 : 1; r.shadowMap.enabled = g.shadows > 0; r.shadowMap.type = THREE.PCFShadowMap;
     sc.fog = new THREE.Fog(l.fog, l.fogNear, l.fogFar);
-    this.sky = skyMesh(def, !this.low); sc.add(this.sky);
+    this.sky = skyMesh(def, !this.low, this.wantsPost(g)); sc.add(this.sky);
     if (g.decor) sc.add(skyline(def));
-    sc.add(new THREE.HemisphereLight(l.ambient, l.ambientGround, l.ambientPower * (this.low ? 2.3 : 1.15)));
-    const sun = (this.light = new THREE.DirectionalLight(l.sunColor, l.sunPower * (this.low ? 0.72 : 1))); sun.position.set(...l.sun).normalize().multiplyScalar(80); sc.add(sun);
+    sc.add(new THREE.HemisphereLight(l.ambient, real ? new THREE.Color(l.ambientGround).lerp(new THREE.Color(0x8a8a8a), 0.4) : l.ambientGround, l.ambientPower * (this.low ? 2.3 : 0.62)));
+    const sun = (this.light = new THREE.DirectionalLight(real ? new THREE.Color(l.sunColor).lerp(new THREE.Color(0xfff6ea), 0.35) : l.sunColor, l.sunPower * (this.low ? 0.72 : 1.3))); sun.position.set(...l.sun).normalize().multiplyScalar(80); sc.add(sun);
     if (g.shadows) {
       const b = new THREE.Box3(); for (const s of def.solids) { b.expandByPoint(new THREE.Vector3(s.x0, Math.max(-1, s.y0), s.z0)); b.expandByPoint(new THREE.Vector3(s.x1, s.y1, s.z1)); }
       const cam = sun.shadow.camera; sun.updateMatrixWorld(); const m = new THREE.Matrix4().lookAt(sun.position, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)); m.setPosition(sun.position); b.applyMatrix4(m.invert());
       cam.left = b.min.x; cam.right = b.max.x; cam.bottom = b.min.y; cam.top = b.max.y; cam.near = -b.max.z; cam.far = -b.min.z; cam.updateProjectionMatrix();
-      sun.castShadow = true; const s = Math.min([0, 1536, 2048, 4096][g.shadows], r.capabilities.maxTextureSize); sun.shadow.mapSize.set(s, s); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035; sun.shadow.radius = g.shadows === 3 ? 1.6 : 1.2;
+      sun.castShadow = true; const s = Math.min([0, 1536, 2048, 4096][g.shadows], r.capabilities.maxTextureSize); sun.shadow.mapSize.set(s, s); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035; sun.shadow.radius = g.shadows === 3 ? 2.2 : 1.5;
       sun.shadow.autoUpdate = g.shadows > 1; sun.shadow.needsUpdate = true;
     }
-    this.map = buildMap(def, g, g.textures > 1 ? r.capabilities.getMaxAnisotropy() : 2); sc.add(this.map.group);
+    if (g.material === 2 && def.id === 'federwerk') {
+      // Pfützen auf Ultra: die Szene wird einmal an der Hoffläche gespiegelt gezeichnet
+      const m = new Reflector(new THREE.PlaneGeometry(1, 1), { textureWidth: 960, textureHeight: 540, clipBias: 0.003, multisample: 0 }); m.rotation.x = -Math.PI / 2; m.updateMatrixWorld();
+      this.mirror = { r: m, hide: null, u: { tex: { value: m.getRenderTarget().texture }, mat: (m.material as THREE.ShaderMaterial).uniforms.textureMatrix as { value: THREE.Matrix4 } } };
+    }
+    this.map = buildMap(def, g, g.textures > 1 ? r.capabilities.getMaxAnisotropy() : 2, real ? this.noise : null, this.mirror?.u ?? null); if (this.mirror) this.mirror.hide = this.map.group.getObjectByName('pflaster') ?? null; sc.add(this.map.group);
     this.figMat = g.material === 0 ? new THREE.MeshLambertMaterial({ vertexColors: true }) : g.material === 1 ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.05 }) : new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.12 });
+    if (real) wearParts(this.figMat as THREE.MeshStandardMaterial, this.noise!, false);
+    if (g.grass) { const l = grass(def, world, g.grass, this.clock); if (l) sc.add(l); }
     if (g.material > 0) {
-      const pm = new THREE.PMREMGenerator(r), only = new THREE.Scene(), k = skyMesh(def, false); k.material.toneMapped = false; only.add(k); this.env = pm.fromScene(only, 0.02, 0.1, 50); sc.environment = this.env.texture; sc.environmentIntensity = 0.45; k.geometry.dispose(); k.material.dispose();
+      const pm = new THREE.PMREMGenerator(r), only = new THREE.Scene(), k = skyMesh(def, false); k.material.toneMapped = false; only.add(k); this.env = pm.fromScene(only, 0.02, 0.1, 50); sc.environment = this.env.texture; sc.environmentIntensity = 0.62; k.geometry.dispose(); k.material.dispose();
       if (g.material === 2) {
         // Ultra: Spiegelungen zeigen die echte Umgebung der Map statt nur den Himmel
         const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(0.1, 300, rt); cc.position.set(-15, 5, 14); cc.update(r, sc);
-        const e = pm.fromCubemap(rt.texture); this.env.dispose(); this.env = e; sc.environment = e.texture; sc.environmentIntensity = 0.6; rt.dispose();
+        const e = pm.fromCubemap(rt.texture); this.env.dispose(); this.env = e; sc.environment = e.texture; sc.environmentIntensity = 0.85; rt.dispose();
       }
       pm.dispose();
     }
@@ -58,16 +72,17 @@ export class View {
       if (g.water > 0) this.waves = waveNormals(g.water === 2 ? 512 : 256);
       if (g.water === 2) {
         this.waves!.repeat.set(1, 1);
-        const w = new Water(new THREE.PlaneGeometry(420, 420), { textureWidth: 1024, textureHeight: 1024, waterNormals: this.waves!, sunDirection: new THREE.Vector3(...l.sun).normalize(), sunColor: l.sunColor, waterColor: 0x0f4a50, distortionScale: 1.6, fog: true });
-        w.rotation.x = -Math.PI / 2; w.position.y = l.water.y; (w.material as THREE.ShaderMaterial).uniforms.size.value = 5; this.water = w;
+        const w = new Water(new THREE.PlaneGeometry(420, 420), { textureWidth: 1024, textureHeight: 1024, waterNormals: this.waves!, sunDirection: new THREE.Vector3(...l.sun).normalize(), sunColor: l.sunColor, waterColor: 0x0a3a42, fog: true });
+        const wm = w.material as THREE.ShaderMaterial; wm.fragmentShader = WATER_FRAGMENT; wm.uniforms.tShore = { value: (this.shore = shoreMap(def)) }; wm.uniforms.tN = { value: this.noise ??= noiseMap() };
+        w.rotation.x = -Math.PI / 2; w.position.y = l.water.y; this.water = w;
       } else this.water = waterMesh(def, g, this.waves);
       sc.add(this.water);
     }
     if (def.id === 'kesselschlucht') for (const [y, o] of [[-15.5, 1], [-11, 0.4], [-7.5, 0.22]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshBasicMaterial({ color: 0xc4664a, transparent: o < 1, opacity: o, depthWrite: o === 1, fog: false })); m.rotation.x = -Math.PI / 2; m.position.y = y; sc.add(m); }
-    this.fx = new Effects(g.particles, g.bloom, (x, y, z) => world.floor(x, y, z, 0.01)); sc.add(this.fx.group);
+    this.fx = new Effects(g.particles, g.bloom, (x, y, z) => world.floor(x, y, z, 0.01), real ? { sun: new THREE.Color(l.sunColor), fog: sc.fog as THREE.Fog, vents: def.decor.filter((d) => d.kind === 'chimney').map((d) => [d.x, d.y + (d.h ?? 1) + 0.5, d.z, d.s ?? 1]) } : undefined); sc.add(this.fx.group);
     this.gun = new ViewModel(this.figMat, this.figMat); this.cam.add(this.gun.root); sc.add(this.cam);
     this.zone = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })); this.zone.visible = false; sc.add(this.zone);
-    this.post = this.wantsPost(g) ? new Post(r, g, l.sun, l.sunColor) : null; r.autoClear = true;
+    this.post = this.wantsPost(g) ? new Post(r, g, l.sun, l.sunColor, l.skyHorizon, sun, l.water?.y ?? (def.id === 'kesselschlucht' ? -6 : 0)) : null; r.autoClear = true;
     this.resize(); r.compile(sc, this.cam);
   }
 
@@ -102,20 +117,21 @@ export class View {
         else if (this.ema < 17.2 && this.dyn < 1) { this.dyn = Math.min(1, this.dyn + 0.05); this.hold = 4; this.resize(); }
       }
     }
-    this.time += dt; this.sky.material.uniforms.time.value = this.time;
+    this.time += dt; this.clock.value = this.time; this.sky.material.uniforms.time.value = this.time;
     for (const s of this.map!.spin) s.o.rotation.z += s.speed * dt;
-    if (this.water) { if (this.gfx.water === 2) ((this.water as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time.value = this.time * 0.6; else this.waves?.offset.set(this.time * 0.02, this.time * 0.013); }
+    if (this.water) { if (this.gfx.water === 2) ((this.water as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time.value = this.time; else this.waves?.offset.set(this.time * 0.02, this.time * 0.013); }
     this.fx.update(dt); this.renderer.info.reset();
+    if (this.mirror) { const m = this.mirror, gun = this.gun.root.visible; this.cam.updateMatrixWorld(); if (m.hide) m.hide.visible = false; this.gun.root.visible = false; m.r.onBeforeRender(this.renderer, this.scene, this.cam, m.r.geometry, m.r.material as THREE.Material, null as never); if (m.hide) m.hide.visible = true; this.gun.root.visible = gun; }
     if (this.post) this.post.render(this.scene, this.cam); else this.renderer.render(this.scene, this.cam);
     this.calls = this.renderer.info.render.calls; this.tris = this.renderer.info.render.triangles;
   }
 
   private clear() {
-    this.post?.dispose(); this.post = null; this.map?.dispose(); this.map = null; this.fx?.dispose(); this.env?.dispose(); this.env = null; this.waves?.dispose(); this.waves = null; this.water = null; this.figs.clear(); this.light?.dispose();
+    this.post?.dispose(); this.post = null; this.map?.dispose(); this.map = null; this.fx?.dispose(); this.env?.dispose(); this.env = null; this.waves?.dispose(); this.waves = null; this.shore?.dispose(); this.shore = null; this.mirror?.r.dispose(); this.mirror?.r.geometry.dispose(); this.mirror = null; this.water = null; this.figs.clear(); this.light?.dispose();
     if (this.gun) this.cam.remove(this.gun.root);
-    this.scene?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.material && !Array.isArray(m.material)) m.material.dispose(); });
+    this.scene?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); if (m.material && !Array.isArray(m.material)) m.material.dispose(); } });
   }
-  dispose() { this.clear(); this.renderer.dispose(); this.renderer.forceContextLoss(); }
+  dispose() { this.clear(); this.noise?.dispose(); this.noise = null; this.renderer.dispose(); this.renderer.forceContextLoss(); }
 }
 
 function nameTag(name: string) {

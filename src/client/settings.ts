@@ -8,6 +8,9 @@ export interface Gfx {
   ao: 0 | 1 | 2;
   bloom: boolean;
   shafts: boolean;
+  /** Farbstimmung, Schärfe, Korn und Farbsaum am Rand */
+  film: boolean;
+  grass: 0 | 1 | 2;
   msaa: 0 | 4 | 8;
   water: 0 | 1 | 2;
   particles: 0 | 1 | 2;
@@ -15,11 +18,11 @@ export interface Gfx {
 }
 export type Preset = 'potato' | 'niedrig' | 'mittel' | 'hoch' | 'ultra';
 export const PRESETS: Record<Preset, Gfx> = {
-  potato: { scale: 0.5, autoScale: true, shadows: 0, material: 0, textures: 0, ao: 0, bloom: false, shafts: false, msaa: 0, water: 0, particles: 0, decor: false },
-  niedrig: { scale: 0.75, autoScale: true, shadows: 0, material: 0, textures: 1, ao: 0, bloom: false, shafts: false, msaa: 0, water: 0, particles: 1, decor: true },
-  mittel: { scale: 1, autoScale: true, shadows: 1, material: 1, textures: 1, ao: 0, bloom: false, shafts: false, msaa: 4, water: 1, particles: 1, decor: true },
-  hoch: { scale: 1, autoScale: true, shadows: 2, material: 1, textures: 2, ao: 1, bloom: true, shafts: false, msaa: 4, water: 1, particles: 2, decor: true },
-  ultra: { scale: 1.5, autoScale: false, shadows: 3, material: 2, textures: 3, ao: 2, bloom: true, shafts: true, msaa: 8, water: 2, particles: 2, decor: true },
+  potato: { scale: 0.5, autoScale: true, shadows: 0, material: 0, textures: 0, ao: 0, bloom: false, shafts: false, film: false, grass: 0, msaa: 0, water: 0, particles: 0, decor: false },
+  niedrig: { scale: 0.75, autoScale: true, shadows: 0, material: 0, textures: 1, ao: 0, bloom: false, shafts: false, film: false, grass: 0, msaa: 0, water: 0, particles: 1, decor: true },
+  mittel: { scale: 1, autoScale: true, shadows: 1, material: 1, textures: 1, ao: 0, bloom: false, shafts: false, film: false, grass: 0, msaa: 4, water: 1, particles: 1, decor: true },
+  hoch: { scale: 1, autoScale: true, shadows: 2, material: 1, textures: 2, ao: 1, bloom: true, shafts: false, film: true, grass: 1, msaa: 4, water: 1, particles: 2, decor: true },
+  ultra: { scale: 1.5, autoScale: false, shadows: 3, material: 2, textures: 3, ao: 2, bloom: true, shafts: true, film: true, grass: 2, msaa: 8, water: 2, particles: 2, decor: true },
 };
 export const PRESET_NAMES: Record<Preset, string> = { potato: 'Potato', niedrig: 'Niedrig', mittel: 'Mittel', hoch: 'Hoch', ultra: 'Ultra' };
 

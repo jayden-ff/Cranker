@@ -4,11 +4,14 @@ import type { MapDef } from '../../shared/maps';
 import { rng } from '../../shared/math';
 import type { Gfx } from '../settings';
 import { gearShape, Parts } from './geo';
+import { wearMap, wearParts, type Mirror } from './realism';
 import { makeSurface } from './textures';
 
+/** Wo es geregnet hat: 0 trocken, 1 viele Pfützen */
+const WET: Record<string, Partial<Record<Mat, number>>> = { federwerk: { pflaster: 1 }, salzhafen: { beton: 0.75, holz: 0.3 } };
 const HARD: Mat[] = ['blech', 'stahl'];
 
-interface Bucket { p: number[]; n: number[]; u: number[]; c: number[]; i: number[] }
+interface Bucket { p: number[]; n: number[]; u: number[]; c: number[]; e: number[]; i: number[] }
 
 function shade(c: number, f: number) { const k = new THREE.Color(c); k.multiplyScalar(f); return k.getHex(); }
 
@@ -34,8 +37,8 @@ function trims(s: Solid): Solid[] {
     }
   } else if (s.mat === 'fels' && h > 2) {
     const r = rng(Math.round(s.x0 * 31 + s.z0 * 17 + 999));
-    for (let y = s.y1 - 0.5; y > Math.max(s.y0, s.y1 - 14); y -= 0.9 + r() * 1.6) {
-      const o = 0.05 + r() * 0.13, k = 0.25 + r() * 0.5;
+    for (let y = s.y1 - 0.5; y > Math.max(s.y0, s.y1 - 14); y -= 1.4 + r() * r() * 5) {
+      const o = 0.04 + r() * 0.2, k = 0.3 + r() * r() * 2.4;
       add(s.x0 - o, y - k, s.z0 - o, s.x1 + o, y, s.z1 + o, 'fels', shade(s.color, 0.85 + r() * 0.3));
     }
   } else if (s.mat === 'stahl' && h < 0.7 && w > 2 && d > 2) {
@@ -70,10 +73,10 @@ function bake(w: World, x: number, y: number, z: number, nx: number, ny: number,
 
 export interface MapMesh { group: THREE.Group; spin: { o: THREE.Object3D; speed: number; axis: 'y' | 'z' }[]; dispose(): void }
 
-export function buildMap(map: MapDef, g: Gfx, aniso: number): MapMesh {
+export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Texture | null, mirror: Mirror | null): MapMesh {
   const real = map.solids.filter((s) => !s.clip), w = new World(real), sun = new THREE.Vector3(...map.look.sun).normalize();
   const buckets = new Map<Mat, Bucket>(), cell = g.textures === 0 && g.shadows === 0 ? 1.6 : 1.25, baked = g.shadows === 0;
-  const bucket = (m: Mat) => { let b = buckets.get(m); if (!b) buckets.set(m, (b = { p: [], n: [], u: [], c: [], i: [] })); return b; };
+  const bucket = (m: Mat) => { let b = buckets.get(m); if (!b) buckets.set(m, (b = { p: [], n: [], u: [], c: [], e: [], i: [] })); return b; };
 
   /** Fläche aus Ursprung + zwei Kanten, in Zellen unterteilt. Verdeckte Zellen entfallen. */
   const face = (s: Solid, o: number[], a: number[], b: number[], n: number[], fine: boolean) => {
@@ -81,11 +84,22 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number): MapMesh {
     if (la < 1e-3 || lb < 1e-3) return;
     const st = fine ? cell : 6, na = Math.max(1, Math.min(60, Math.ceil(la / st))), nb = Math.max(1, Math.min(60, Math.ceil(lb / st)));
     const k = bucket(s.mat), base = k.p.length / 3, tint = new THREE.Color(s.color);
+    // Kanten, an denen etwas anliegt, bekommen +50 und damit weder Rundung noch Abrieb
+    const off = [0, 0, 0, 0];
+    if (noise && fine) for (let e = 0; e < 4; e++) {
+      let hit = 0;
+      for (const t of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+        const u = e === 0 ? -0.03 / la : e === 1 ? 1 + 0.03 / la : t, v = e === 2 ? -0.03 / lb : e === 3 ? 1 + 0.03 / lb : t, p = [0, 1, 2].map((k) => o[k] + a[k] * u + b[k] * v - n[k] * 0.03);
+        for (const q of w.near(p[0], p[2], p[0], p[2])) if (q !== s && p[0] > q.x0 && p[0] < q.x1 && p[1] > q.y0 && p[1] < q.y1 && p[2] > q.z0 && p[2] < q.z1) { hit++; break; }
+      }
+      if (hit > 2) off[e] = 50;
+    }
     for (let j = 0; j <= nb; j++) for (let i = 0; i <= na; i++) {
       const u = i / na, v = j / nb, x = o[0] + a[0] * u + b[0] * v, y = o[1] + a[1] * u + b[1] * v, z = o[2] + a[2] * u + b[2] * v;
       k.p.push(x, y, z); k.n.push(n[0], n[1], n[2]);
       if (Math.abs(n[1]) > 0.5) { const along = s.ramp !== undefined && s.ramp >= 2 || (s.ramp === undefined && s.x1 - s.x0 < s.z1 - s.z0); if (along) k.u.push(z / 4, x / 4); else k.u.push(x / 4, z / 4); }
       else k.u.push((Math.abs(n[0]) > 0.5 ? z : x) / 4, y / 4);
+      if (noise) k.e.push(u * la + off[0], (1 - u) * la + off[1], v * lb + off[2], (1 - v) * lb + off[3]);
       let l = 1;
       if (fine) { const [ao, lit] = bake(w, x, y, z, n[0], n[1], n[2], sun); l = 0.5 + 0.5 * ao; if (baked) l *= 0.66 + 0.34 * lit; }
       k.c.push(tint.r * l, tint.g * l, tint.b * l);
@@ -122,7 +136,7 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number): MapMesh {
     if (s.ramp === 2) { face(s, [x0, y1, z1], [X, 0, 0], [0, -Y, -Z], [0, up, -k], fine); face(s, [x0, y0, z1], [X, 0, 0], [0, Y, 0], [0, 0, 1], fine); }
     if (s.ramp === 3) { face(s, [x0, y0, z1], [X, 0, 0], [0, Y, -Z], [0, up, k], fine); face(s, [x1, y0, z0], [-X, 0, 0], [0, Y, 0], [0, 0, -1], fine); }
     const b = bucket(s.mat), c = new THREE.Color(s.color).multiplyScalar(0.72);
-    const tri = (p: number[][], n: number[]) => { const q = b.p.length / 3; for (const v of p) { b.p.push(...v); b.n.push(...n); b.u.push((n[0] ? v[2] : v[0]) / 4, v[1] / 4); b.c.push(c.r, c.g, c.b); } b.i.push(q, q + 1, q + 2); };
+    const tri = (p: number[][], n: number[]) => { const q = b.p.length / 3; for (const v of p) { b.p.push(...v); b.n.push(...n); b.u.push((n[0] ? v[2] : v[0]) / 4, v[1] / 4); b.c.push(c.r, c.g, c.b); if (noise) b.e.push(9, 9, 9, 9); } b.i.push(q, q + 1, q + 2); };
     if (s.ramp < 2) {
       const hi = s.ramp === 0 ? x1 : x0, lw = s.ramp === 0 ? x0 : x1, f = s.ramp === 0;
       const A = [lw, y0, z1], B = [hi, y0, z1], C = [hi, y1, z1], D = [lw, y0, z0], E = [hi, y0, z0], F = [hi, y1, z0];
@@ -146,19 +160,21 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number): MapMesh {
     const hard = HARD.includes(m);
     if (g.material === 0) return new THREE.MeshLambertMaterial(common);
     const std = { ...common, normalMap: surf?.normal ?? null, normalScale: new THREE.Vector2(0.8, 0.8), roughnessMap: surf?.rough ?? null, roughness: surf ? 1 : 0.8, metalness: m === 'stahl' ? 0.55 : 0, envMapIntensity: hard ? 1 : 0.55 };
-    if (g.material === 2 && hard) return new THREE.MeshPhysicalMaterial({ ...std, clearcoat: m === 'blech' ? 0.85 : 0.25, clearcoatRoughness: 0.16 });
-    return new THREE.MeshStandardMaterial(std);
+    const mat = g.material === 2 && m === 'blech' ? new THREE.MeshPhysicalMaterial({ ...std, clearcoat: 0.6, clearcoatRoughness: 0.2 }) : new THREE.MeshStandardMaterial(std);
+    if (noise) wearMap(mat, m, noise, g.material === 2, WET[map.id]?.[m] ?? 0, m === 'pflaster' ? mirror : null);
+    return mat;
   };
   for (const [m, b] of buckets) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3)); geo.setIndex(b.i);
-    const mesh = new THREE.Mesh(geo, material(m)); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3)); geo.setIndex(b.i); if (noise) geo.setAttribute('edge', new THREE.Float32BufferAttribute(b.e, 4));
+    const mesh = new THREE.Mesh(geo, material(m)); mesh.name = m; mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
     group.add(mesh); trash.push(geo, mesh.material as THREE.Material);
   }
 
   const spin: MapMesh['spin'] = [];
   const plain = g.material === 0 ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.1 });
+  if (noise) wearParts(plain as THREE.MeshStandardMaterial, noise, true);
   const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd890).multiplyScalar(g.bloom ? 2.4 : 1) });
   trash.push(plain, glow);
   const deco = new Parts(), bulbs = new Parts();

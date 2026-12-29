@@ -5,6 +5,35 @@ const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 interface Bit { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; w: number; life: number; max: number; size: number; g: number }
 
+/** Weicher Rauch und Staub: runde, dem Betrachter zugewandte Flecken, bewegt im Vertex-Shader. Ein Draw-Call. */
+class Smoke {
+  mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>; private head = 0; private a: THREE.InstancedBufferAttribute; private b: THREE.InstancedBufferAttribute; private c: THREE.InstancedBufferAttribute;
+  constructor(private n: number, light: THREE.Color, fog: THREE.Fog) {
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = n;
+    const at = () => new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+    g.setAttribute('a', (this.a = at())); g.setAttribute('b', (this.b = at())); g.setAttribute('c', (this.c = at()));
+    for (let i = 0; i < n; i++) this.a.setW(i, -99);
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { time: { value: 0 }, sun: { value: light }, fogC: { value: fog.color }, fogR: { value: new THREE.Vector2(fog.near, fog.far) } },
+      // a: Ort und Startzeit, b: Tempo und Dauer, c: Größe, Deckkraft, Helligkeit, Drehung
+      vertexShader: `attribute vec4 a,b,c; uniform float time; varying vec2 u; varying vec4 k; void main(){ float t=time-a.w, f=t/b.w; if(f<0.||f>=1.){ gl_Position=vec4(2.,2.,2.,1.); return; }
+        vec3 p=a.xyz+b.xyz*(1.-exp(-t*1.6))/1.6+vec3(.12,.22,.05)*t; vec4 m=viewMatrix*vec4(p,1.); float r=c.w+t*.35,s=c.x*(.45+1.4*sqrt(f)); mat2 R=mat2(cos(r),sin(r),-sin(r),cos(r)); u=position.xy; m.xy+=R*position.xy*s; k=vec4(f,c.y*smoothstep(0.,.08,f)*(1.-f)*smoothstep(.3,1.4,-m.z),c.z,-m.z); gl_Position=projectionMatrix*m; }`,
+      fragmentShader: `varying vec2 u; varying vec4 k; uniform vec3 sun,fogC; uniform vec2 fogR; float h(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5453); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+        void main(){ float d=dot(u,u); if(d>1.) discard; float t=n(u*2.3+k.z*40.)*.6+n(u*5.1+k.x*2.)*.4; float a=smoothstep(1.,.1,d+t*.7-.2)*k.y; gl_FragColor=vec4(mix(vec3(k.z)*(.55+.5*sun)*(.75+.35*u.y+.3*t),fogC,smoothstep(fogR.x,fogR.y,k.w)),a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        }`,
+    }));
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
+  }
+  puff(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, size: number, alpha: number, bright: number) {
+    const i = this.head; this.head = (i + 1) % this.n; this.a.setXYZW(i, x, y, z, this.time); this.b.setXYZW(i, vx, vy, vz, life); this.c.setXYZW(i, size, alpha, bright, Math.random() * 6);
+    for (const q of [this.a, this.b, this.c]) q.needsUpdate = true;
+  }
+  get time() { return this.mesh.material.uniforms.time.value as number; }
+  set time(t: number) { this.mesh.material.uniforms.time.value = t; }
+}
+
 /** Alle Partikel liegen in zwei Instanz-Meshes: zwei Draw-Calls, egal wie viel los ist. */
 export class Effects {
   group = new THREE.Group();
@@ -13,7 +42,10 @@ export class Effects {
   private booms: { mesh: THREE.Mesh; t: number; r: number }[] = []; private balls: THREE.Mesh[] = [];
   private ballGeo = new THREE.SphereGeometry(0.14, 8, 6); private ballMats: THREE.MeshBasicMaterial[];
 
-  constructor(private level: 0 | 1 | 2, glow: boolean, private floor: (x: number, y: number, z: number) => number) {
+  private smoke: Smoke | null = null; private vents: [number, number, number, number][] = []; private ventT = 0;
+
+  constructor(private level: 0 | 1 | 2, glow: boolean, private floor: (x: number, y: number, z: number) => number, air?: { sun: THREE.Color; fog: THREE.Fog; vents: [number, number, number, number][] }) {
+    if (air && level > 0) { this.smoke = new Smoke(level === 2 ? 260 : 120, air.sun, air.fog); this.vents = air.vents; this.group.add(this.smoke.mesh); }
     const n = [90, 320, 900][level];
     this.data = Array.from({ length: n }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, w: 0, life: 0, max: 1, size: 0, g: 0 }));
     this.bits = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), n);
@@ -37,17 +69,24 @@ export class Effects {
     }
     this.bits.instanceColor!.needsUpdate = true; this.active = 1;
   }
+  /** Staubwolke am Einschlag */
+  dust(x: number, y: number, z: number, nx: number, ny: number, nz: number, color: number) { const l = c.set(color); this.smoke?.puff(x, y, z, nx * 1.4, ny * 1.4 + 0.2, nz * 1.4, 0.7, 0.28, 0.4, 0.25 + (l.r + l.g + l.b) / 3 * 0.8); }
   tracer(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w = 0.02) { const t = this.tr[this.th]; this.th = (this.th + 1) % 64; t.a.set(ax, ay, az); t.b.set(bx, by, bz); t.t = 0.09; t.w = w; }
   boom(x: number, y: number, z: number, r = 3.4) {
     if (r === 0) { this.burst(x, y, z, 9, 0x8fe3e6, 3, 0.05, 0.5); return; }
     const b = this.booms.reduce((p, o) => (o.t < p.t ? o : p)); b.t = 0.28; b.r = r; b.mesh.position.set(x, y, z); b.mesh.visible = true;
-    this.burst(x, y, z, 26, 0xf2b04a, 6, 0.12, 0.7); this.burst(x, y, z, 18, 0x4a4540, 3.5, 0.26, 1.1, 0, 1, 0, 2);
+    if (this.smoke) for (let i = 0; i < 12; i++) this.smoke.puff(x, y, z, (Math.random() - 0.5) * r * 2.4, Math.random() * r * 1.3, (Math.random() - 0.5) * r * 2.4, 1 + Math.random() * 0.8, r * 0.42, 0.5, 0.22 + Math.random() * 0.25);
+    this.burst(x, y, z, 26, 0xf2b04a, 6, 0.12, 0.7); if (!this.smoke) this.burst(x, y, z, 18, 0x4a4540, 3.5, 0.26, 1.1, 0, 1, 0, 2);
   }
   projectiles(l: { w: number; x: number; y: number; z: number }[]) {
     while (this.balls.length < l.length) { const b = new THREE.Mesh(this.ballGeo, this.ballMats[0]); this.balls.push(b); this.group.add(b); }
     this.balls.forEach((b, i) => { b.visible = i < l.length; if (b.visible) { const k = l[i].w === 11 ? 1 : l[i].w === 12 ? 2 : l[i].w === 18 ? 3 : 0; b.material = this.ballMats[k]; b.scale.setScalar([1, 0.6, 1.5, 1.3][k]); b.position.set(l[i].x, l[i].y, l[i].z); if (k !== 1 && Math.random() < 0.6) this.burst(l[i].x, l[i].y, l[i].z, 1, 0xd8cdb8, 0.4, 0.09, 0.4, 0, 0, 0, 0); } });
   }
   update(dt: number) {
+    if (this.smoke) {
+      this.smoke.time += dt; this.ventT -= dt;
+      if (this.ventT <= 0) { this.ventT = 0.45; for (const [x, y, z, k] of this.vents) this.smoke.puff(x, y, z, 0.6, 2.6, 0.3, 9, k * 2.6, 0.4, 0.62); }
+    }
     if (this.active) {
       let any = 0;
       for (let i = 0; i < this.data.length; i++) {
