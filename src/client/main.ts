@@ -1,12 +1,11 @@
 import '@fontsource/bowlby-one/latin-400.css';
 import '@fontsource/barlow/latin-500.css';
-import '@fontsource/barlow/latin-600.css';
 import '@fontsource/barlow/latin-700.css';
 import './style.css';
 import { World } from '../shared/collision';
 import { getMap, isMap, MAP_IDS, type MapId } from '../shared/maps';
 import { isMode, MODES, MODE_IDS, type ModeId } from '../shared/modes';
-import { PRIMARIES, WEAPONS } from '../shared/weapons';
+import { PRIMARIES, WEAPONS, type Weapon } from '../shared/weapons';
 import { Sound } from './audio';
 import { Game } from './game';
 import { el, Hud } from './hud';
@@ -29,7 +28,7 @@ let view = newView(), game: Game | null = null, shown: MapId | null = null, orbi
 sound.volume(S.volume);
 
 function newView() { const c = document.createElement('canvas'); $('stage').replaceChildren(c); return new View(c, S.gfx); }
-function backdrop() { const m = getMap(pick.map); view.load(m, new World(m.solids), S.gfx); view.gun.root.visible = false; shown = pick.map; }
+function backdrop() { const m = getMap(pick.map); view.load(m, new World(m.solids), S.gfx); view.gun.root.visible = false; shown = pick.map; document.body.dataset.map = pick.map; }
 
 // ---- Menü ----
 const save = () => { saveSettings(S); try { localStorage.setItem('cranker.pick', JSON.stringify(pick)); } catch { /* egal */ } };
@@ -39,11 +38,16 @@ function radios(box: HTMLElement, items: [string, string, string?][], get: () =>
   box.onclick = (e) => { const b = (e.target as HTMLElement).closest('button'); if (b && !b.disabled) { set(b.dataset.v!); paint(); save(); } };
   paint(); return paint;
 }
-document.querySelectorAll<HTMLElement>('[data-tab]').forEach((t) => (t.onclick = () => {
-  document.querySelectorAll('[data-tab]').forEach((o) => o.setAttribute('aria-selected', String(o === t)));
-  document.querySelectorAll<HTMLElement>('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== t.dataset.tab));
-  if (t.dataset.tab === 'top') void ranking();
-}));
+/** Eine Schublade links; derselbe Knopf schließt sie wieder. */
+const TITLES: Record<string, string> = { arms: 'Waffe', top: 'Rangliste', gfx: 'Grafik', ctl: 'Steuerung' };
+let tab = 'play';
+function openTab(t: string) {
+  tab = t === tab ? 'play' : t; const open = tab !== 'play'; $('sheet').hidden = !open; document.body.classList.toggle('open', open); $('sheettitle').textContent = TITLES[tab] ?? '';
+  document.querySelectorAll('[data-tab][aria-expanded]').forEach((o) => o.setAttribute('aria-expanded', String((o as HTMLElement).dataset.tab === tab)));
+  document.querySelectorAll<HTMLElement>('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== tab));
+  if (tab === 'top') void ranking();
+}
+document.querySelectorAll<HTMLElement>('[data-tab]').forEach((t) => (t.onclick = () => openTab(t.dataset.tab!)));
 
 async function ranking() {
   const note = $('topnote'); note.textContent = 'Rangliste wird geladen'; $('toplist').hidden = true;
@@ -54,14 +58,29 @@ async function ranking() {
   $('toprows').replaceChildren(...list.map((p) => { const r = el('tr'); r.append(el('td', '', p.name), el('td', '', String(p.kills)), el('td', '', String(p.deaths)), el('td', '', String(p.wins))); return r; }));
 }
 
+/** Schieberegler: lackiert bis zum Griff */
+function fill(i: HTMLInputElement) { i.style.setProperty('--p', ((Number(i.value) - Number(i.min)) / (Number(i.max) - Number(i.min))).toFixed(3)); }
 const name = $<HTMLInputElement>('name'); name.value = S.name; name.oninput = () => { S.name = name.value.trim(); save(); };
 const paintWhere = radios($('where'), [], () => (pick.online ? 'online' : 'local'), (v) => { pick.online = v === 'online'; where(); });
-function where() { $('localopt').hidden = pick.online; $('onlineopt').hidden = !pick.online; paintWhere(); }
+$('roomcode').oninput = () => where();
+function where() { $('localopt').hidden = pick.online; $('onlineopt').hidden = !pick.online; $('maps').dataset.note = pick.online && !$<HTMLInputElement>('roomcode').value.trim() ? 'Online legt der Raum die Map fest' : ''; paintWhere(); }
 radios($('modes'), MODE_IDS.map((m) => [m, MODES[m].name, MODES[m].blurb]), () => pick.mode, (v) => (pick.mode = v as ModeId));
-radios($('maps'), MAP_IDS.map((m) => [m, getMap(m).name]), () => pick.map, (v) => { pick.map = v as MapId; if (!game && shown !== pick.map) backdrop(); });
-radios($('guns'), PRIMARIES.map((i) => [String(i), WEAPONS[i].name, WEAPONS[i].hint]), () => String(S.primary), (v) => { S.primary = Number(v); game?.loadout(S.primary); });
+radios($('maps'), MAP_IDS.map((m) => [m, getMap(m).name, getMap(m).blurb]), () => pick.map, (v) => { pick.map = v as MapId; if (!game && shown !== pick.map) backdrop(); });
+radios($('guns'), PRIMARIES.map((i) => [String(i), WEAPONS[i].name, WEAPONS[i].hint]), () => String(S.primary), (v) => { S.primary = Number(v); game?.loadout(S.primary); armName(); play(S.primary); });
+function armName() { $('armname').textContent = WEAPONS[S.primary].name; }
+armName();
+/** Schusszeiten in der ersten Sekunde Dauerfeuer, genau wie stepGun sie taktet. */
+function beats(w: Weapon) { const l: number[] = []; for (let t = 0, n = 0; t < 1 && n < w.mag; n++) { l.push(t); t += w.burst && (n + 1) % w.burst.n ? w.burst.gap : w.rate; } return l; }
+$('guns').querySelectorAll('button').forEach((b) => {
+  const w = WEAPONS[Number(b.dataset.v)], t = el('i', 'tape');
+  for (const s of beats(w)) { const h = el('i'); h.style.left = (s * 96 + 1).toFixed(1) + '%'; h.style.height = Math.round(5 + Math.min(1, w.damage * w.pellets / 105) * 23) + 'px'; t.append(h); }
+  b.append(t);
+});
+let tune: number[] = [];
+/** Beim Auswählen spielt der Lochstreifen einmal ab. */
+function play(i: number) { tune.forEach(clearTimeout); sound.start(); tune = beats(WEAPONS[i]).map((t) => window.setTimeout(() => sound.shot(i, 0.7), t * 1000)); }
 for (const [id, k, f] of [['bots', 'bots', String], ['skill', 'skill', (v: number) => (v < 0.25 ? 'locker' : v < 0.55 ? 'normal' : v < 0.8 ? 'stark' : 'brutal')]] as const) {
-  const i = $<HTMLInputElement>(id), o = i.nextElementSibling!; i.value = String(pick[k]); const p = () => (o.textContent = f(Number(i.value))); i.oninput = () => { pick[k] = Number(i.value); p(); save(); }; p();
+  const i = $<HTMLInputElement>(id), o = i.previousElementSibling!; i.value = String(pick[k]); const p = () => { o.textContent = f(Number(i.value)); fill(i); }; i.oninput = () => { pick[k] = Number(i.value); p(); save(); }; p();
 }
 
 // ---- Einstellungen ----
@@ -76,7 +95,7 @@ function applyGfx() {
 }
 const paintPreset = radios($('presets'), (Object.keys(PRESETS) as Preset[]).map((p) => [p, PRESET_NAMES[p]]), () => S.preset, (v) => { S.preset = v as Preset; S.gfx = { ...PRESETS[v as Preset] }; gfxOptions(); applyGfx(); });
 function select(label: string, opts: [string | number, string][], val: string | number, set: (v: string) => void) { const l = el('label', '', label), s = el('select') as HTMLSelectElement; for (const [v, t] of opts) { const o = el('option', '', t) as HTMLOptionElement; o.value = String(v); s.append(o); } s.value = String(val); s.onchange = () => set(s.value); l.append(s); return l; }
-function range(label: string, a: number, b: number, st: number, val: number, f: (v: number) => string, set: (v: number) => void, live = true) { const l = el('label', '', label), w = el('div', 'rng'), i = el('input') as HTMLInputElement, o = el('output', '', f(val)); i.type = 'range'; i.min = String(a); i.max = String(b); i.step = String(st); i.value = String(val); i.oninput = () => { o.textContent = f(Number(i.value)); if (live) set(Number(i.value)); }; if (!live) i.onchange = () => set(Number(i.value)); w.append(i, o); l.append(w); return l; }
+function range(label: string, a: number, b: number, st: number, val: number, f: (v: number) => string, set: (v: number) => void, live = true) { const l = el('label', '', label), w = el('div', 'rng'), i = el('input') as HTMLInputElement, o = el('output', '', f(val)); i.type = 'range'; i.min = String(a); i.max = String(b); i.step = String(st); i.value = String(val); fill(i); i.oninput = () => { fill(i); o.textContent = f(Number(i.value)); if (live) set(Number(i.value)); }; if (!live) i.onchange = () => set(Number(i.value)); w.append(i, o); l.append(w); return l; }
 function check(label: string, val: boolean, set: (v: boolean) => void) { const l = el('label', '', label), i = el('input') as HTMLInputElement; i.type = 'checkbox'; i.checked = val; i.onchange = () => set(i.checked); l.append(i); return l; }
 function gfxOptions() {
   const g = S.gfx, own = <K extends keyof Gfx>(k: K, v: Gfx[K]) => { S.gfx[k] = v; S.preset = 'eigen'; paintPreset(); applyGfx(); };
@@ -99,7 +118,7 @@ function gfxOptions() {
 gfxOptions();
 const pc = (v: number) => Math.round(v * 100) + ' %';
 $('ctlopts').replaceChildren(
-  range('Maus-Tempo', 0.1, 4, 0.05, S.sens, (v) => v.toFixed(2), (v) => { S.sens = v; save(); }), range('Tempo beim Zielen', 0.2, 2, 0.05, S.aimSens, (v) => v.toFixed(2), (v) => { S.aimSens = v; save(); }),
+  range('Maus-Tempo', 0.1, 4, 0.05, S.sens, (v) => v.toFixed(2).replace('.', ','), (v) => { S.sens = v; save(); }), range('Tempo beim Zielen', 0.2, 2, 0.05, S.aimSens, (v) => v.toFixed(2).replace('.', ','), (v) => { S.aimSens = v; save(); }),
   range('Sichtfeld', 70, 130, 1, S.fov, (v) => v + '°', (v) => { S.fov = v; save(); }), range('Lautstärke', 0, 1, 0.05, S.volume, pc, (v) => { S.volume = v; sound.volume(v); save(); }), check('Kamera wackelt bei Treffern', S.shake, (v) => { S.shake = v; save(); }),
 );
 const keyName = (c: string) => c.replace(/^Key|^Digit/, '').replace('ShiftLeft', 'Shift links').replace('Space', 'Leertaste').replace('ControlLeft', 'Strg links').replace(/^Arrow/, 'Pfeil ');
@@ -111,7 +130,7 @@ $('keys').replaceChildren(...(Object.keys(ACTIONS) as Action[]).map((a) => {
 
 // ---- Spiel starten ----
 const error = (t: string) => ($('error').textContent = t);
-function showMenu(on: boolean) { $('menu').hidden = !on; $('go').hidden = !on; $('hud').hidden = on; $('touch').hidden = on || !input.touch; $('quit').hidden = !on || !game; $('golabel').textContent = game ? 'Weiter' : 'Aufziehen'; }
+function showMenu(on: boolean) { $('menu').hidden = !on; $('hud').hidden = on; $('touch').hidden = on || !input.touch; $('quit').hidden = !on || !game; $('golabel').textContent = game ? 'Weiter' : 'Aufziehen'; document.body.classList.toggle('pause', !!game); if (!on && tab !== 'play') openTab('play'); }
 function leave(why = '') { game?.close(); game = null; hud.spawned(); input.unlock(); backdrop(); showMenu(true); error(why); }
 input.onLock = (l) => showMenu(!l);
 $('quit').onclick = () => leave();
