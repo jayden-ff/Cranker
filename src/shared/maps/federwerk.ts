@@ -68,7 +68,7 @@ export function federwerk(): MapDef {
       skyTop: 0x4f9cc4, skyHorizon: 0xf6e3bd, ground: 0x8a8070,
       sun: [0.55, 0.75, 0.36], sunColor: 0xffe2b0, sunPower: 3.1,
       ambient: 0xbfdcec, ambientGround: 0x8d7355, ambientPower: 1.25,
-      fog: 0xefdcb8, fogNear: 60, fogFar: 190,
+      fog: 0xefdcb8, fogNear: 60, fogFar: 190, horizon: 'stadt',
     },
   };
 }

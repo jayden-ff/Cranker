@@ -71,7 +71,7 @@ export function kesselschlucht(): MapDef {
       skyTop: 0x47305f, skyHorizon: 0xffa565, ground: 0x7a3b30,
       sun: [0.32, 0.42, -0.72], sunColor: 0xffcf9c, sunPower: 3.3,
       ambient: 0xcdbfe0, ambientGround: 0xa8705a, ambientPower: 1.75,
-      fog: 0xeba67c, fogNear: 60, fogFar: 170,
+      fog: 0xeba67c, fogNear: 60, fogFar: 170, horizon: 'fels',
     },
   };
 }

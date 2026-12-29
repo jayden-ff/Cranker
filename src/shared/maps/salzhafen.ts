@@ -67,7 +67,7 @@ export function salzhafen(): MapDef {
       skyTop: 0x2f7fb8, skyHorizon: 0xcfe9ea, ground: 0x4c7f86,
       sun: [-0.45, 0.8, 0.42], sunColor: 0xfff4dc, sunPower: 3.3,
       ambient: 0xcbe8f2, ambientGround: 0x6d8a86, ambientPower: 1.35,
-      fog: 0xcfe6e6, fogNear: 70, fogFar: 220,
+      fog: 0xcfe6e6, fogNear: 70, fogFar: 220, horizon: 'berge',
       water: { y: -2.2, color: 0x1f7f86 },
     },
   };

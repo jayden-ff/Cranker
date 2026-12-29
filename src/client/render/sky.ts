@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { MapDef } from '../../shared/maps';
 import { rng } from '../../shared/math';
 import type { Gfx } from '../settings';
-import { Parts } from './geo';
+import { gearShape, Parts } from './geo';
 import { fbm } from './textures';
 
 export function skyMesh(map: MapDef, clouds: boolean, rich = false) {
@@ -22,7 +22,8 @@ export function skyMesh(map: MapDef, clouds: boolean, rich = false) {
         ${clouds ? `if(y>.015){ vec2 p=v.xz/(y+.16)*1.05+vec2(time*.005,time*.002); vec2 wp=p+vec2(fb(p*.7),fb(p*.7+9.))*.9; float f=fb(wp*1.25);
           float k=smoothstep(.47,.72,f)*smoothstep(.015,.2,y); vec2 ld=normalize(sun.xz+1e-4)*.16; float f2=fb((wp+ld)*1.25); float lit=clamp(.62+(f-f2)*3.4,0.,1.), thick=smoothstep(.55,.85,f);
           vec3 dark=mix(hor,top,.45)*.62, bright=mix(hor,vec3(1.),.55)*1.12+sunC*.12; vec3 cl=mix(dark,bright,lit*(1.-thick*.45)); cl+=sunC*pow(s,10.)*(1.-thick)*.55;
-          c=mix(c,cl,k*.9); disc*=1.-k; }` : ''}
+          ${l.stars ? 'cl*=.42;' : ''} c=mix(c,cl,k*.9); disc*=1.-k; }` : ''}
+        ${l.stars ? `if(y>.02){ vec2 g=v.xz/(y+.35)*46., id=floor(g); float a=h(id); if(a>.9){ vec2 o=fract(g)-.5-(vec2(h(id+7.),h(id+13.))-.5)*.6; c+=vec3(.8,.88,1.)*smoothstep(.11,.0,length(o))*(a-.9)*9.*(.7+.3*sin(time*2.+a*90.))*smoothstep(.02,.3,y); } }` : ''}
         c+=disc;
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
@@ -35,12 +36,19 @@ export function skyMesh(map: MapDef, clouds: boolean, rich = false) {
 
 /** Silhouetten am Horizont, passend zur Map. */
 export function skyline(map: MapDef) {
-  if (map.id === 'salzhafen') return mountains(map);
+  if (map.look.horizon === 'berge') return mountains(map);
   const r = rng(map.id.length * 97), p = new Parts(), fog = new THREE.Color(map.look.fog), base = new THREE.Color(map.look.ground);
   for (let ring = 0; ring < 2; ring++) for (let i = 0; i < 46; i++) {
     const a = (i / 46) * Math.PI * 2 + r() * 0.08, d = 95 + ring * 42 + r() * 18, x = Math.cos(a) * d, z = Math.sin(a) * d;
     const c = base.clone().lerp(fog, 0.5 + ring * 0.25 + r() * 0.08).getHex(), w = 9 + r() * 12;
-    if (map.id === 'federwerk') { const h = 9 + r() * 13 + ring * 7; p.box(c, w, h, w, x, h / 2 - 2, z, 0, a, 0).add(new THREE.CylinderGeometry(0.01, w * 0.72, 4 + r() * 3, 4), c, x, h, z, 0, -a + 0.78, 0); if (r() < 0.2) p.cyl(c, 0.9, 1.4, h + 14, x + 4, h / 2 + 5, z); }
+    if (map.look.horizon === 'zahnrad') {
+      // Riesige Zahnräder und Bauklötze, als stünde die Dose auf einer Werkbank
+      const h = 8 + r() * 16 + ring * 8;
+      if (i % 3 === 0) p.add(gearShape(h * 0.8, 14, 3), c, x, h * 0.45, z, 0, -a + Math.PI / 2, r() * 3); else if (i % 3 === 1) p.box(c, w, h, w, x, h / 2 - 2, z, 0, a, 0); else p.cyl(c, w * 0.5, w * 0.5, h, x, h / 2 - 2, z, 0, 0, 0, 14);
+    } else if (map.look.horizon === 'nachtstadt') {
+      const h = 10 + r() * 16 + ring * 9; p.box(c, w, h, w, x, h / 2 - 2, z, 0, -a, 0).add(new THREE.ConeGeometry(w * 0.72, 4 + r() * 4, 4), c, x, h, z, 0, -a + 0.78, 0);
+      for (let k = 0; k < 9; k++) if (r() < 0.55) { const o = (Math.floor(r() * 4) - 1.5) * w * 0.2; p.add(new THREE.BoxGeometry(0.2, 1.3, 0.9), 0xffcf78, x - Math.cos(a) * w * 0.51 - Math.sin(a) * o, 7 + Math.floor(r() * (h - 8) / 2.6) * 2.6, z - Math.sin(a) * w * 0.51 + Math.cos(a) * o, 0, -a, 0); }
+    } else if (map.look.horizon === 'stadt') { const h = 9 + r() * 13 + ring * 7; p.box(c, w, h, w, x, h / 2 - 2, z, 0, a, 0).add(new THREE.CylinderGeometry(0.01, w * 0.72, 4 + r() * 3, 4), c, x, h, z, 0, -a + 0.78, 0); if (r() < 0.2) p.cyl(c, 0.9, 1.4, h + 14, x + 4, h / 2 + 5, z); }
     else { const h = 16 + r() * 26; p.cyl(c, w * 0.8, w * 1.15, h, x, h / 2 - 14, z, 0, r() * 3, 0, 7).cyl(c, w * 0.95, w * 0.7, 3, x, h - 15, z, 0, r() * 3, 0, 7); }
   }
   return new THREE.Mesh(p.build(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
@@ -48,7 +56,7 @@ export function skyline(map: MapDef) {
 
 /** Drei Bergketten hintereinander, je weiter weg, desto mehr verschwinden sie im Dunst. */
 function mountains(map: MapDef) {
-  const pos: number[] = [], col: number[] = [], fog = new THREE.Color(map.look.skyHorizon), base = new THREE.Color(0x3d5f5a), sun = new THREE.Vector3(...map.look.sun).normalize(), n = 260;
+  const pos: number[] = [], col: number[] = [], fog = new THREE.Color(map.look.skyHorizon), base = new THREE.Color(map.look.snow ? 0xc4d4e4 : 0x3d5f5a), sun = new THREE.Vector3(...map.look.sun).normalize(), n = 260;
   for (let ring = 0; ring < 3; ring++) {
     const f = fbm(400 + ring, 9, 6), R = 120 + ring * 55, y0 = -6, H = 16 + ring * 17, h = (i: number, k: number) => { const u = (((i % n) + n) % n) / n; return Math.max(0, (f(u, 0.13 + k * 0.05) - 0.4) * 2.3) * H * k; };
     const pt = (i: number, k: number) => { const a = (i / n) * Math.PI * 2, d = R + k * 14 + (f((((i % n) + n) % n) / n, 0.5 + k * 0.1) - 0.5) * 10; return new THREE.Vector3(Math.cos(a) * d, y0 + h(i, k) * 1.35, Math.sin(a) * d); };

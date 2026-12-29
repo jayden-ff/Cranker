@@ -5,7 +5,8 @@ export interface Zone { x: number; y: number; z: number; r: number }
 
 /** Reine Deko ohne Kollision. Der Client weiß, wie sie aussieht. */
 export interface Decor {
-  kind: 'gear' | 'chimney' | 'pipe' | 'lamp' | 'tree' | 'cable' | 'sign' | 'window' | 'crane' | 'tank' | 'flag' | 'ship';
+  kind: 'gear' | 'chimney' | 'pipe' | 'lamp' | 'tree' | 'cable' | 'sign' | 'window' | 'crane' | 'tank' | 'flag' | 'ship'
+    | 'walze' | 'schluessel' | 'tanne' | 'gleis' | 'lok' | 'uhr';
   x: number; y: number; z: number;
   /** Drehung um y in Vierteln */
   rot?: number;
@@ -21,6 +22,15 @@ export interface MapLook {
   ambient: number; ambientGround: number; ambientPower: number;
   fog: number; fogNear: number; fogFar: number;
   water?: { y: number; color: number };
+  /** Silhouetten in der Ferne */
+  horizon: 'stadt' | 'nachtstadt' | 'berge' | 'fels' | 'zahnrad';
+  /** Schneefall und Schneehauben */
+  snow?: boolean;
+  stars?: boolean;
+  /** Stärke des Lampenlichts, das beim Laden in die Flächen gebacken wird */
+  lamps?: number;
+  /** Glaskuppel um die ganze Map */
+  dome?: { r: number; y: number };
 }
 
 export interface MapDef {
