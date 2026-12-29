@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import type { Zone } from '../shared/maps';
 import type { Mode } from '../shared/modes';
 import type { PlayerInfo, ServerMsg } from '../shared/protocol';
 import { LADDER, WEAPONS, type Weapon } from '../shared/weapons';
@@ -17,7 +16,7 @@ function pale(c: number) { let k = 0, o = c; while (light(o) < 0.3 && k < 1) { k
 
 export interface HudData {
   hp: number; alive: boolean; respawn: number; killer: string; ammo: number; mag: number; weapon: Weapon; other: string; reload: number; spring: number; speed: number; scoped: boolean; aim: boolean; spread: number;
-  mode: Mode; state: Extract<ServerMsg, { t: 'state' }> | null; time: number; next: number; id: number; team: number; color: number; board: boolean; cam: THREE.PerspectiveCamera; zone: Zone | null; ping: number; room: string; target: string;
+  mode: Mode; state: Extract<ServerMsg, { t: 'state' }> | null; time: number; next: number; id: number; team: number; color: number; board: boolean; cam: THREE.PerspectiveCamera; zone: { x: number; y: number; z: number; text: string } | null; running: boolean; ping: number; room: string; target: string;
 }
 
 const IDS = ['hp', 'hpfill', 'speed', 'spring', 'springfill', 'springkey', 'ammo', 'ammoslot', 'ammofill', 'gun', 'other', 'belt', 'cross', 'dot', 'scope', 'hitmark', 'target', 'banner', 'dead', 'deadby', 'deadin', 'clock', 'solo', 'tred', 'tblue', 'zonemark', 'zonedist', 'board', 'pain', 'streaks', 'numbers', 'hurts', 'feed'] as const;
@@ -47,6 +46,7 @@ export class Hud {
   spawned() { this.e.hurts.replaceChildren(); }
   private say(t: string, s: number) { this.text('banner', t); this.show('banner', true); this.bannerT = s; }
   killed(name: string, head: boolean) { this.say(head ? `Kopftreffer: ${name}` : `${name} zerlegt`, 1.5); }
+  note(t: string, s = 1.6) { this.say(t, s); }
   stage(n: number, of: number, name: string) { this.say(`Waffe ${n} von ${of}: ${name}`, 1.6); }
   feed(by: string, who: string, w: number, head: boolean, c1: number, c2: number, mine: boolean) {
     const chip = (t: string, c: number) => { const b = el('b', '', t); b.style.background = hex(c); b.style.color = ink(c); return b; };
@@ -79,13 +79,13 @@ export class Hud {
     const s = d.state; if (!s) return;
     const t = Math.floor(d.time); if (this.is('sec', t)) this.text('clock', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
     // Platz und Punkte ändern sich nur mit einer neuen Nachricht vom Server
-    if (this.seen !== s) { this.seen = s; this.score(d, s); }
+    if (this.seen !== s || (s.gold === d.id && this.is('running', d.running))) { this.seen = s; this.score(d, s); }
     this.show('zonemark', !!d.zone && d.alive);
     if (d.zone && d.alive) {
       const p = this.v.set(d.zone.x, d.zone.y + 2.4, d.zone.z).project(d.cam), back = p.z > 1; let x = back ? -p.x : p.x, y = back ? -0.9 : p.y; x = Math.max(-0.92, Math.min(0.92, back ? Math.sign(x || 1) * 0.92 : x)); y = Math.max(-0.7, Math.min(0.8, y));
       const at = `translate(${((x + 1) / 2 * innerWidth).toFixed(0)}px,${((1 - y) / 2 * innerHeight).toFixed(0)}px) translate(-50%,-50%)`; if (this.is('zone', at)) e.zonemark.style.transform = at;
       if (this.is('holder', s.holder)) e.zonemark.dataset.holder = String(s.holder);
-      this.text('zonedist', s.holder === 2 ? 'umkämpft' : `${Math.round(Math.hypot(d.zone.x - d.cam.position.x, d.zone.z - d.cam.position.z))} m`);
+      this.text('zonedist', s.holder === 2 ? 'umkämpft' : `${d.zone.text ? d.zone.text + ', ' : ''}${Math.round(Math.hypot(d.zone.x - d.cam.position.x, d.zone.z - d.cam.position.z))} m`);
     }
     this.show('board', d.board); this.boardT -= dt;
     if (d.board && this.boardT <= 0) { this.boardT = 0.4; this.board(d, s); }
@@ -93,10 +93,15 @@ export class Hud {
 
   private score(d: HudData, s: NonNullable<HudData['state']>) {
     const teams = d.mode.teams; this.show('tred', teams); this.show('tblue', teams);
-    if (teams) { this.text('tred', s.teams[0]); this.text('tblue', s.teams[1]); this.text('solo', `bis ${d.mode.goal}, du bist ${d.team === 0 ? 'Rot' : 'Blau'}`); return; }
-    const me = s.players.find((p) => p.id === d.id); if (!me) { this.text('solo', ''); return; }
+    const me = s.players.find((p) => p.id === d.id);
+    if (teams) {
+      if (this.is('sides', d.mode.id)) (['tred', 'tblue'] as const).forEach((t, i) => { const c = d.mode.sides[i].color; this.e[t].style.background = hex(c); this.e[t].style.color = d.mode.id === 'rost' ? ink(c) : ''; });
+      this.text('tred', s.teams[0]); this.text('tblue', s.teams[1]);
+      const n = me?.carry ?? 0, side = d.mode.sides[d.team]?.name ?? '';
+      this.text('solo', d.mode.id === 'rost' ? (s.teams[0] === 0 ? 'Gleich rostet einer' : d.team === 0 ? 'Rost: steck alle an' : 'Rette deinen Lack') : `bis ${d.mode.goal}, du bist ${side}${n ? `, ${n} Schlüssel dabei` : ''}`); return;
+    } if (!me) { this.text('solo', ''); return; }
     const rank = 1 + s.players.filter((p) => p.score > me.score).length;
-    this.text('solo', d.mode.id === 'kette' ? `Platz ${rank}, Waffe ${Math.min(me.score + 1, d.mode.goal)} von ${d.mode.goal}, ${me.score + 1 < LADDER.length ? 'danach ' + WEAPONS[LADDER[me.score + 1]].name : 'letzte Waffe'}` : `Platz ${rank}, ${me.score} von ${d.mode.goal}`);
+    this.text('solo', d.mode.id === 'kette' ? `Platz ${rank}, Waffe ${Math.min(me.score + 1, d.mode.goal)} von ${d.mode.goal}, ${me.score + 1 < LADDER.length ? 'danach ' + WEAPONS[LADDER[me.score + 1]].name : 'letzte Waffe'}` : s.gold === d.id && !d.running ? 'Renn, sonst zählt es nicht' : `Platz ${rank}, ${me.score} von ${d.mode.goal}`);
   }
 
   /** Jede Zeile ist ein Blechstreifen, der bis zum Punktestand lackiert ist. Ganz rechts ist das Ziel. */
@@ -108,6 +113,6 @@ export class Hud {
       const box = el('div', 'half'), h = el('div', 'head'); h.append(cell(head), cell('Abschüsse'), cell('Tode'), cell('Punkte'));
       box.append(h, ...l.sort(by).map((p) => { const r = el('div', p.id === d.id ? 'row me' : 'row'), f = el('i'); f.style.width = `calc(8px + ${Math.min(1, p.score / goal).toFixed(3)} * (100% - 8px))`; f.style.background = pale(p.color); r.append(f, cell(p.name + (p.bot ? ' (Bot)' : '')), cell(p.kills), cell(p.deaths), cell(p.score)); return r; })); return box;
     };
-    $('rows').replaceChildren(...(teams ? [0, 1].map((t) => list(s.players.filter((p) => p.team === t), `${t ? 'Blau' : 'Rot'}: ${s.teams[t]}`)) : [list([...s.players], `Bis ${d.mode.goal} ${d.mode.unit}`)]));
+    $('rows').replaceChildren(...(teams ? [0, 1].map((t) => list(s.players.filter((p) => p.team === t), `${d.mode.sides[t].name}: ${s.teams[t]}`)) : [list([...s.players], `Bis ${d.mode.goal} ${d.mode.unit}`)]));
   }
 }
