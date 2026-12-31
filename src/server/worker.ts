@@ -59,7 +59,7 @@ export class RoomObject implements DurableObject {
     if ((this.room?.humans ?? 0) + this.pending >= MAX_PLAYERS) return json({ error: 'voll' }, 409);
     if (!this.room) {
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
-      this.room = new Room({ id, mode, map: isMap(map) ? map : MAP_IDS[seed % MAP_IDS.length], fill: 6, botSkill: 0.45, rotate: true, seed, onResult: (r) => this.ctx.waitUntil(this.save(r)) });
+      this.room = new Room({ id, mode, map: isMap(map) ? map : MAP_IDS[seed % MAP_IDS.length], fill: 6, botSkill: 0.3, rotate: true, seed, onResult: (r) => this.ctx.waitUntil(this.save(r)) });
     }
     const { 0: client, 1: ws } = new WebSocketPair();
     ws.accept();

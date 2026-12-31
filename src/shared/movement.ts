@@ -1,4 +1,4 @@
-import { Btn, DT, HALF_W, HEIGHT, HEIGHT_CROUCH, type Cmd } from './constants';
+import { Btn, DT, EYE, EYE_CROUCH, HALF_W, HEIGHT, HEIGHT_CROUCH, LEAN_OUT, type Cmd } from './constants';
 import { rampTop, type Solid, type World } from './collision';
 import { clamp } from './math';
 
@@ -61,6 +61,9 @@ export const Move = {
   HOT_TIME: 4,
   HOT_CAP: 20,
   HOT_RUN: 1.12,
+  /** Lehnen: volle Neigung pro Sekunde und Tempo dabei */
+  LEAN_RATE: 7,
+  LEAN_RUN: 0.7,
 } as const;
 
 export interface MoveState {
@@ -84,6 +87,8 @@ export interface MoveState {
   dashT: number; bounceT: number; bounces: number;
   /** Tricks am Stück, Restzeit, die letzten beiden Tricks und die Restzeit von Turbo */
   chain: number; chainT: number; last: number; last2: number; hot: number;
+  /** Lehnen: -1 links, 1 rechts. Schon so begrenzt, dass das Auge nie in einer Wand steckt */
+  lean: number;
   /** nur für Effekte: was in diesem Schritt passiert ist */
   fx: number;
 }
@@ -97,10 +102,26 @@ export const newMove = (x = 0, y = 0, z = 0): MoveState => ({
   x, y, z, vx: 0, vy: 0, vz: 0, grounded: false, crouched: false, sliding: false,
   coyote: 0, jumpBuf: 0, slideCd: 0, dashCd: 0, wallT: 0, wallX: 0, wallZ: 0, wallJumps: 0,
   spring: 0.5, prev: 0, yaw: 0, spin: 0, spinQ: 0, press: 0, pressT: 0, dashT: 0, bounceT: 0, bounces: 0,
-  chain: 0, chainT: 0, last: 0, last2: 0, hot: 0, fx: 0,
+  chain: 0, chainT: 0, last: 0, last2: 0, hot: 0, lean: 0, fx: 0,
 });
 
 export const heightOf = (s: { crouched: boolean }) => (s.crouched ? HEIGHT_CROUCH : HEIGHT);
+
+/** Von hier aus sieht und schießt eine Figur. */
+export function eyeOf(s: { x: number; y: number; z: number; crouched: boolean; lean: number }, yaw: number): [number, number, number] {
+  const o = s.lean * LEAN_OUT;
+  return [s.x + Math.cos(yaw) * o, s.y + (s.crouched ? EYE_CROUCH : EYE) - Math.abs(s.lean) * 0.1, s.z - Math.sin(yaw) * o];
+}
+
+/** Lehnen geht nur mit festem Stand. An einer Wand hört es auf, bevor das Auge hineinragt. */
+function lean(s: MoveState, b: number, yaw: number, w: World) {
+  const to = s.grounded && !s.sliding ? (b & Btn.LEAN_R ? 1 : 0) - (b & Btn.LEAN_L ? 1 : 0) : 0;
+  if (to === 0 && s.lean === 0) return;
+  s.lean += clamp(to - s.lean, -Move.LEAN_RATE * DT, Move.LEAN_RATE * DT);
+  const side = Math.sign(s.lean); if (side === 0) return;
+  const far = w.ray(s.x, s.y + (s.crouched ? EYE_CROUCH : EYE) - 0.1, s.z, Math.cos(yaw) * side, 0, -Math.sin(yaw) * side, LEAN_OUT + 0.2).t;
+  s.lean = side * Math.min(Math.abs(s.lean), Math.max(0, far - 0.2) / LEAN_OUT);
+}
 
 const wind = (s: MoveState, by: number) => { s.spring = clamp(s.spring + by, 0, 1); };
 
@@ -213,7 +234,7 @@ export function stepMove(s: MoveState, cmd: Cmd, w: World, speedMul: number) {
     s.fx |= Fx.DASH; link(s, Trick.DASH);
   }
 
-  const max = Move.RUN * speedMul * (b & Btn.AIM ? Move.AIM_FACTOR : 1) * (s.hot > 0 ? Move.HOT_RUN : 1);
+  const max = Move.RUN * speedMul * (b & Btn.AIM ? Move.AIM_FACTOR : 1) * (s.hot > 0 ? Move.HOT_RUN : 1) * (1 - Math.abs(s.lean) * (1 - Move.LEAN_RUN));
   if (s.grounded) {
     // Wer im Moment der Landung springt, verliert keinen Schwung.
     const hop = s.jumpBuf > 0 || (b & Btn.JUMP) !== 0;
@@ -301,6 +322,8 @@ export function stepMove(s: MoveState, cmd: Cmd, w: World, speedMul: number) {
       s.fx |= Fx.STAMP; link(s, Trick.STAMP);
     }
   }
+
+  lean(s, b, cmd.yaw, w);
 
   // Schwung lädt Energie
   speed = Math.hypot(s.vx, s.vz);

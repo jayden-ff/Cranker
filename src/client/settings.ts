@@ -29,7 +29,8 @@ export const PRESET_NAMES: Record<Preset, string> = { potato: 'Potato', niedrig:
 
 export const ACTIONS = {
   vor: ['KeyW', 'Vorwärts'], zurueck: ['KeyS', 'Rückwärts'], links: ['KeyA', 'Links'], rechts: ['KeyD', 'Rechts'],
-  sprung: ['Space', 'Springen'], rutschen: ['ShiftLeft', 'Rutschen / Ducken'], stoss: ['KeyE', 'Dash'],
+  sprung: ['Space', 'Springen'], rutschen: ['ControlLeft', 'Rutschen / Ducken'], stoss: ['ShiftLeft', 'Dash'],
+  lehnenL: ['KeyQ', 'Nach links lehnen'], lehnenR: ['KeyE', 'Nach rechts lehnen'],
   laden: ['KeyR', 'Nachladen'], waffe1: ['Digit1', 'Hauptwaffe'], waffe2: ['Digit2', 'Zweitwaffe'], tafel: ['Tab', 'Punktetafel'],
 } as const;
 export type Action = keyof typeof ACTIONS;
@@ -38,7 +39,26 @@ export interface Settings {
   name: string; token: string; primary: number;
   preset: Preset | 'eigen'; gfx: Gfx;
   fov: number; sens: number; aimSens: number; volume: number; music: number; cross: 'kreuz' | 'punkt' | 'beides'; crossColor: string; crossSize: number; /** Kamera-Wackeln und Rückstoß im Bild, 0 bis 1 */ shake: number; /** Mündungsfeuer und Aufleuchten bei Treffern, 0 bis 1 */ flash: number; dmgNumbers: boolean; fps: boolean;
+  /** Beim Spielen ins Vollbild gehen, nur dort lässt sich Strg + W abfangen */
+  full: boolean;
   keys: Record<Action, string>;
+  /** Stand der Standardtasten, mit dem die Belegung gespeichert wurde */
+  keyVer: number;
+}
+
+const KEY_VER = 2;
+export const keyName = (c: string) => (c ? c.replace(/^Key|^Digit/, '').replace('ShiftLeft', 'Shift links').replace('Space', 'Leertaste').replace('ControlLeft', 'Strg links').replace(/^Arrow/, 'Pfeil ') : 'nicht belegt');
+
+/** Alte Standardtasten auf die neuen umziehen. Was jemand selbst belegt hat, bleibt und hat Vorrang. */
+export function moveKeys(old: Partial<Record<Action, string>>, ver: number): Record<Action, string> {
+  const keys = Object.fromEntries(Object.entries(ACTIONS).map(([k, v]) => [k, v[0]])) as Record<Action, string>;
+  if (ver >= KEY_VER) return { ...keys, ...old };
+  const was: Partial<Record<Action, string>> = { rutschen: 'ShiftLeft', stoss: 'KeyE' }, out = { ...keys, ...old }, fresh: Action[] = ['rutschen', 'stoss', 'lehnenL', 'lehnenR'];
+  const move = fresh.filter((a) => !old[a] || old[a] === was[a]), own = (Object.keys(out) as Action[]).filter((a) => !move.includes(a)).map((a) => out[a]);
+  for (const a of move) out[a] = own.includes(keys[a]) ? '' : keys[a];
+  // Rutschen und Dash braucht jeder: ist die neue Taste vergeben, nimm die alte oder die nächste freie
+  for (const a of ['rutschen', 'stoss'] as const) if (!out[a]) out[a] = [was[a]!, 'KeyC', 'KeyF', 'KeyV', 'KeyX'].find((c) => !Object.values(out).includes(c)) ?? '';
+  return out;
 }
 
 const KEY = 'cranker.v1';
@@ -66,11 +86,10 @@ export function loadSettings(): Settings {
   const preset = raw.preset ?? guess();
   if (typeof raw.shake === 'boolean') raw.shake = raw.shake ? 1 : 0; // ältere Version: nur an oder aus
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const keys = Object.fromEntries(Object.entries(ACTIONS).map(([k, v]) => [k, v[0]])) as Record<Action, string>;
   return {
-    name: '', primary: 0, fov: 100, sens: 1, aimSens: 0.8, volume: 0.6, music: 0.5, cross: 'kreuz', crossColor: '#ffffff', crossSize: 1, shake: calm ? 0 : 1, flash: calm ? 0.3 : 1, dmgNumbers: true, fps: false, ...raw,
+    name: '', primary: 0, fov: 100, sens: 1, aimSens: 0.8, volume: 0.6, music: 0.5, cross: 'kreuz', crossColor: '#ffffff', crossSize: 1, shake: calm ? 0 : 1, flash: calm ? 0.3 : 1, dmgNumbers: true, fps: false, full: true, ...raw,
     token: raw.token ?? (crypto.randomUUID?.() ?? ''),
-    preset, gfx: preset === 'eigen' ? { ...PRESETS.mittel, ...raw.gfx } : { ...PRESETS[preset] }, keys: { ...keys, ...raw.keys },
+    preset, gfx: preset === 'eigen' ? { ...PRESETS.mittel, ...raw.gfx } : { ...PRESETS[preset] }, keys: moveKeys(raw.keys ?? {}, raw.keyVer ?? 1), keyVer: KEY_VER,
   };
 }
 export function saveSettings(s: Settings) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* privater Modus */ } }

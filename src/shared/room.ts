@@ -1,11 +1,11 @@
 import { Bot, BOT_NAMES } from './bots';
 import { World } from './collision';
-import { Btn, DT, EYE, EYE_CROUCH, HALF_W, HEAD_H, MAX_HP, REGEN_DELAY, REGEN_RATE, RESPAWN_TIME, SERVER_HZ, type Cmd } from './constants';
+import { Btn, DT, EYE, HALF_W, HEAD_H, LEAN_OUT, MAX_HP, REGEN_DELAY, REGEN_RATE, RESPAWN_TIME, SERVER_HZ, type Cmd } from './constants';
 import { getMap, MAP_IDS, type MapDef, type MapId, type Zone } from './maps';
 import { anyLook, cleanLook } from './looks';
 import { clamp, dirFrom, lerp, rng } from './math';
 import { GOLD, GOLD_SPEED, keyPoints, MAX_KEYS, MODES, INFECT_DELAY, INFECT_HP, INFECT_RESPAWN, ZONE_TIME, type ModeId } from './modes';
-import { Fx, heightOf, newMove, stepMove, type MoveState } from './movement';
+import { eyeOf, Fx, heightOf, newMove, stepMove, type MoveState } from './movement';
 import { Nav } from './nav';
 import { decodeCmds, encodeSnap, type ClientMsg, type GameEvent, type Item, type ModeNews, type PlayerInfo, type RemoteState, type ServerMsg } from './protocol';
 import { LADDER, newGun, PRIMARIES, recoilPush, rewind, stepGun, WEAPONS, type GunState } from './weapons';
@@ -18,6 +18,9 @@ const KNIFE = LADDER[LADDER.length - 1];
 const MUSTARD = 0xe3a72f;
 const COLORS = [0xd8432b, 0x2a78b5, MUSTARD, 0x3b9b6d, 0x8a4f9e, 0xe07b39, 0x3aa6a6, 0xb03a5b, 0x7d8c3c, 0xe8dcc0, 0x5b6ea8, 0xa0623a];
 
+/** Alles, was für einen Treffer zählt */
+export interface Pose { x: number; y: number; z: number; crouched: boolean; lean: number; yaw: number }
+
 export interface Player {
   id: number; name: string; team: number; bot: Bot | null; color: number; look: number; token: string | null;
   send: ((d: string | ArrayBuffer) => void) | null;
@@ -25,7 +28,7 @@ export interface Player {
   hp: number; alive: boolean; respawn: number; hurtAgo: number; shield: number;
   primary: number; kills: number; deaths: number; score: number; streak: number; stage: number; carry: number;
   queue: Cmd[]; budget: number; ack: number;
-  hist: { tick: number; x: number; y: number; z: number; c: boolean; alive: boolean }[];
+  hist: (Pose & { tick: number; alive: boolean })[];
   events: GameEvent[];
 }
 
@@ -127,7 +130,7 @@ export class Room {
     while (this.players.size < this.opt.fill) {
       const used = new Set([...this.players.values()].map((p) => p.name));
       const free = BOT_NAMES.filter((n) => !used.has(n));
-      const bot = new Bot(clamp(this.opt.botSkill + (this.rnd() - 0.5) * 0.3, 0, 1), rng(Math.floor(this.rnd() * 1e9)));
+      const bot = new Bot(clamp(this.opt.botSkill + (this.rnd() - 0.5) * Math.min(0.3, this.opt.botSkill), 0, 1), rng(Math.floor(this.rnd() * 1e9)));
       this.join(free[Math.floor(this.rnd() * free.length)] ?? 'Spieler', Math.floor(this.rnd() * PRIMARIES.length), null, null, bot, anyLook(() => this.rnd()));
     }
     if (this.players.size > this.opt.fill) {
@@ -206,7 +209,7 @@ export class Room {
         if (p.hurtAgo > REGEN_DELAY) p.hp = Math.min(this.infected(p) ? INFECT_HP : MAX_HP, p.hp + REGEN_RATE * dt);
         if (p.move.y < this.map.killY) this.kill(p, null, -1, false);
       }
-      p.hist.push({ tick: this.tick, x: p.move.x, y: p.move.y, z: p.move.z, c: p.move.crouched, alive: p.alive });
+      p.hist.push({ tick: this.tick, x: p.move.x, y: p.move.y, z: p.move.z, crouched: p.move.crouched, lean: p.move.lean, yaw: p.yaw, alive: p.alive });
       if (p.hist.length > HISTORY) p.hist.shift();
     }
     this.stepProjectiles(dt);
@@ -228,7 +231,7 @@ export class Room {
     const w = WEAPONS[p.gun.weapons[p.gun.slot]], m = p.move;
     // erst nach dem Schuss wirken lassen, damit die Schusslinie stimmt
     const back = () => recoilPush(m, c.yaw, c.pitch, w);
-    const ox = m.x, oy = m.y + (m.crouched ? EYE_CROUCH : EYE), oz = m.z;
+    const [ox, oy, oz] = eyeOf(m, c.yaw);
     const dirs = shotDirs(c, w, m, p.id);
     if (w.proj) {
       const [dx, dy, dz] = dirs[0];
@@ -251,11 +254,9 @@ export class Room {
         if (!o.alive || this.friends(o, p)) continue;
         const q = this.at(o, seen);
         if (!q) continue;
-        const h = heightOf({ crouched: q.c });
-        const tb = box(ox, oy, oz, dx, dy, dz, q.x, q.y, q.z, HALF_W + 0.05, h - HEAD_H), th = box(ox, oy, oz, dx, dy, dz, q.x, q.y + h - HEAD_H, q.z, 0.3, HEAD_H + 0.06);
-        const tt = Math.min(tb, th);
-        if (w.pierce) { if (tt < t) land(o, tt, th <= tb); continue; }
-        if (tt < t) { t = tt; hit = o; head = th <= tb; }
+        const { t: tt, head: hd } = hitFigure(ox, oy, oz, dx, dy, dz, q, 0.05);
+        if (w.pierce) { if (tt < t) land(o, tt, hd); continue; }
+        if (tt < t) { t = tt; hit = o; head = hd; }
       }
       ends.push(r2(ox + dx * t), r2(oy + dy * t), r2(oz + dz * t));
       if (hit) land(hit, t, head);
@@ -269,12 +270,12 @@ export class Room {
   }
 
   /** Wo stand der Gegner, als der Schütze ihn gesehen hat? */
-  private at(o: Player, tick: number) {
+  private at(o: Player, tick: number): Pose | null {
     const h = o.hist;
-    if (!h.length || tick >= h[h.length - 1].tick) return { x: o.move.x, y: o.move.y, z: o.move.z, c: o.move.crouched };
+    if (!h.length || tick >= h[h.length - 1].tick) return { x: o.move.x, y: o.move.y, z: o.move.z, crouched: o.move.crouched, lean: o.move.lean, yaw: o.yaw };
     for (let i = h.length - 2; i >= 0; i--) if (h[i].tick <= tick) {
       const a = h[i], b = h[i + 1], t = (tick - a.tick) / (b.tick - a.tick);
-      return a.alive ? { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t), c: b.c } : null;
+      return a.alive ? { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t), crouched: b.crouched, lean: lerp(a.lean, b.lean, t), yaw: b.yaw } : null;
     }
     return h[0];
   }
@@ -289,7 +290,7 @@ export class Room {
       let t = wall.t, hit = t < len, direct: Player | null = null;
       for (const o of this.players.values()) {
         if (!o.alive || this.friends(o, q.owner)) continue;
-        const tt = box(q.x, q.y, q.z, dx, dy, dz, o.move.x, o.move.y, o.move.z, HALF_W + 0.12, heightOf(o.move));
+        const tt = hitFigure(q.x, q.y, q.z, dx, dy, dz, { x: o.move.x, y: o.move.y, z: o.move.z, crouched: o.move.crouched, lean: o.move.lean, yaw: o.yaw }, 0.12, HALF_W + 0.12).t;
         if (tt < t || (tt <= len && !hit)) { t = tt; hit = true; direct = o; }
       }
       q.x += dx * t; q.y += dy * t; q.z += dz * t;
@@ -497,7 +498,7 @@ export class Room {
     for (const p of this.players.values()) remotes.push({
       id: p.id, x: p.move.x, y: p.move.y, z: p.move.z, yaw: Math.atan2(Math.sin(p.yaw), Math.cos(p.yaw)), pitch: p.pitch,
       grounded: p.move.grounded, crouched: p.move.crouched, sliding: p.move.sliding, alive: p.alive, aim: (p.buttons & Btn.AIM) !== 0, shield: p.shield > 0, hot: p.move.hot > 0,
-      weapon: p.gun.weapons[p.gun.slot], hp: p.hp,
+      weapon: p.gun.weapons[p.gun.slot], hp: p.hp, lean: p.move.lean,
     });
     let state: string | null = null;
     if (this.dirty || this.tick % SERVER_HZ === 0) {
@@ -518,6 +519,16 @@ export class Room {
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
+
+const found = { t: 0, head: false };
+/** Strahl gegen eine Figur. Beim Lehnen geht der Oberkörper zur Hälfte und der Kopf ganz mit, die Beine bleiben stehen. Ergebnis wird wiederverwendet. */
+export function hitFigure(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, q: Pose, pad: number, headW = 0.3) {
+  const h = heightOf(q), top = h - HEAD_H, sx = Math.cos(q.yaw) * q.lean * LEAN_OUT, sz = -Math.sin(q.yaw) * q.lean * LEAN_OUT;
+  let body = box(ox, oy, oz, dx, dy, dz, q.x, q.y, q.z, HALF_W + pad, q.lean ? top * 0.55 : top);
+  if (q.lean) body = Math.min(body, box(ox, oy, oz, dx, dy, dz, q.x + sx * 0.5, q.y + top * 0.55, q.z + sz * 0.5, HALF_W + pad, top * 0.45));
+  const head = box(ox, oy, oz, dx, dy, dz, q.x + sx, q.y + top, q.z + sz, headW, HEAD_H + 0.06);
+  found.t = Math.min(body, head); found.head = head <= body; return found;
+}
 
 /** Strahl gegen einen Kasten: Entfernung oder Infinity */
 export function box(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, x: number, y: number, z: number, hw: number, h: number): number {

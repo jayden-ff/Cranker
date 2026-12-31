@@ -117,7 +117,7 @@ it.each(MAP_IDS)('Client rechnet auf %s nach jedem Serverstand genauso weiter wi
   const enc = (m: MoveState) => decodeSnap(encodeSnap({ tick: 1, ack: 1, hp: 100, respawn: 0, move: m, gun: newGun(0), players: [], projectiles: [] })).move;
   let b = 0;
   for (let i = 0; i < 20000; i++) {
-    if (i % 10 === 0) { if (Math.max(Math.hypot(copy.x - s.x, copy.y - s.y, copy.z - s.z), Math.abs(copy.spring - s.spring), Math.abs(copy.chain - s.chain)) > 0.02) off++; copy = enc(s); expect({ ...copy, fx: 0 }).toMatchObject({ grounded: s.grounded, sliding: s.sliding, spinQ: s.spinQ, bounces: s.bounces, chain: s.chain, last: s.last, last2: s.last2, prev: s.prev }); b = Math.floor(r() * 128); }
+    if (i % 10 === 0) { if (Math.max(Math.hypot(copy.x - s.x, copy.y - s.y, copy.z - s.z), Math.abs(copy.spring - s.spring), Math.abs(copy.chain - s.chain)) > 0.02) off++; copy = enc(s); expect({ ...copy, fx: 0 }).toMatchObject({ grounded: s.grounded, sliding: s.sliding, spinQ: s.spinQ, bounces: s.bounces, chain: s.chain, last: s.last, last2: s.last2, prev: s.prev }); b = Math.floor(r() * 128) | (r() < 0.4 ? Btn.LEAN_L : r() < 0.6 ? Btn.LEAN_R : 0); }
     yaw += (r() - 0.3) * 0.2; const c = cmd(b, yaw, r()); stepMove(s, c, w, 1); stepMove(copy, c, w, 1); if (s.y < map.killY) { s = newMove(p.x, p.y, p.z); copy = s; }
   }
   expect(off).toBeLessThanOrEqual(3);
