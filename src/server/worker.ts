@@ -4,6 +4,7 @@ import { isMode } from '../shared/modes';
 import type { ClientMsg } from '../shared/protocol';
 import type { Saved } from '../shared/lobby';
 import { Room, type MatchResult } from '../shared/room';
+import { tagged, untagged } from '../shared/social';
 import { accountApi, whoIs, type Who } from './accounts';
 import { cleanName, json, sha } from './web';
 
@@ -32,8 +33,8 @@ export default {
     if (url.pathname === '/api/online') return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/count');
     if (url.pathname === '/api/leaderboard') {
       if (!env.DB) return json([]);
-      const r = await env.DB.prepare('SELECT name, kills, deaths, wins FROM players ORDER BY kills DESC LIMIT 20').all();
-      return json(r.results);
+      const r = await env.DB.prepare('SELECT p.name, p.kills, p.deaths, p.wins, c.tag FROM players p LEFT JOIN accounts a ON a.player = p.id LEFT JOIN clans c ON c.id = a.clan ORDER BY p.kills DESC LIMIT 20').all<{ name: string; tag: string | null }>();
+      return json(r.results.map(({ tag, ...p }) => ({ ...p, name: tagged(tag, p.name) })));
     }
     if (url.pathname === '/api/room') {
       const room = url.searchParams.get('room') ?? '';
@@ -133,7 +134,7 @@ export class RoomObject implements DurableObject {
       const room = this.open(url);
       if (room.humans >= MAX_PLAYERS) { ws.close(GONE.full, 'full'); link.bye(); return; }
       clearTimeout(hello); this.links.add(link);
-      link.pid = room.join(this.unique(who?.name ?? (cleanName(m.name) || 'Spieler')), Number(m.primary), token, (d) => { try { ws.send(d); } catch { link.bye(); } }, null, m.look, link.seat, m.kits).id;
+      const p = room.join(this.unique(who ? tagged(who.tag, who.name) : cleanName(m.name) || 'Spieler'), Number(m.primary), token, (d) => { try { ws.send(d); } catch { link.bye(); } }, null, m.look, link.seat, m.kits); p.acc = who?.id; link.pid = p.id;
       this.afterChange(id);
     });
     ws.addEventListener('close', link.bye); ws.addEventListener('error', link.bye);
@@ -141,7 +142,7 @@ export class RoomObject implements DurableObject {
   }
 
   /** Zwei Spieler mit demselben Namen kann niemand auseinanderhalten */
-  private unique(name: string) { const used = new Set([...(this.room?.players.values() ?? [])].map((p) => p.name)); let n = name; for (let i = 2; used.has(n); i++) n = `${name.slice(0, 13)} ${i}`; return n; }
+  private unique(name: string) { const used = new Set([...(this.room?.players.values() ?? [])].map((p) => p.name)); let n = name; for (let i = 2; used.has(n); i++) n = `${name} ${i}`; return n; }
 
   private afterChange(id: string) {
     const n = this.room?.humans ?? 0;
@@ -181,7 +182,7 @@ export class RoomObject implements DurableObject {
     const q = this.env.DB.prepare(`INSERT INTO players (id, name, kills, deaths, wins, updated) VALUES (?1, ?2, ?3, ?4, ?5, unixepoch())
       ON CONFLICT(id) DO UPDATE SET name = ?2, kills = kills + ?3, deaths = deaths + ?4, wins = wins + ?5, updated = unixepoch()`);
     try {
-      const rows = await Promise.all(list.map(async (r) => q.bind(r.token.startsWith('@') ? r.token.slice(1) : await sha(r.token), r.name, r.kills, r.deaths, r.won ? 1 : 0)));
+      const rows = await Promise.all(list.map(async (r) => q.bind(r.token.startsWith('@') ? r.token.slice(1) : await sha(r.token), untagged(r.name), r.kills, r.deaths, r.won ? 1 : 0)));
       await this.env.DB.batch(rows);
     } catch (e) { console.error('Bestenliste', e); }
   }

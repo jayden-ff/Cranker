@@ -27,7 +27,7 @@ export type ClientMsg =
 /** Stand des Raums. host 0 = kein Gastgeber; vote ist leer, solange die Runde läuft */
 export interface RoomInfo { host: number; open: boolean; mode: ModeId; map: MapId; /** mit Bots auffüllen bis */ fill: number; skill: number; vote: { mode: ModeId; map: MapId; n: number }[] }
 
-export interface PlayerInfo { id: number; name: string; team: number; bot: boolean; kills: number; deaths: number; score: number; color: number; look?: number; /** eingesammelte Marken */ carry: number; /** Stufe der Drohne */ drone?: number; /** Menü offen */ idle?: boolean }
+export interface PlayerInfo { id: number; name: string; /** Konto, falls angemeldet */ acc?: string; team: number; bot: boolean; kills: number; deaths: number; score: number; color: number; look?: number; /** eingesammelte Marken */ carry: number; /** Stufe der Drohne */ drone?: number; /** Menü offen */ idle?: boolean }
 
 /** Ereignisse eines Server-Ticks */
 export type GameEvent =

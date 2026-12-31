@@ -20,6 +20,8 @@ import { el, Hud, voteButtons } from './hud';
 import { canGuard, guardKeys, Input } from './input';
 import { leaderboard, localConn, onlineAvailable, onlineConn, outdated, peekRoom, playing, type RoomPeek } from './net';
 import { Profile } from './profile';
+import { Social } from './social';
+import { tagged, type Pal } from '../shared/social';
 import { View } from './render/view';
 import { ACTIONS, DAYTIMES, gfxOf, keyName, loadSettings, PIC, PRESETS, PRESET_NAMES, saveSettings, STYLES, type Action, type Daytime, type Gfx, type Pic, type Preset, type Style } from './settings';
 
@@ -53,13 +55,13 @@ function radios(box: HTMLElement, items: [string, string, string?][], get: () =>
   paint(); return paint;
 }
 /** Eine Schublade links; derselbe Knopf schließt sie wieder. */
-const TITLES: Record<string, string> = { shop: 'Profil', arms: 'Arsenal', top: 'Rangliste', acc: 'Konto', gfx: 'Grafik', ctl: 'Steuerung' };
+const TITLES: Record<string, string> = { shop: 'Profil', arms: 'Arsenal', top: 'Rangliste', acc: 'Konto', pals: 'Freunde', gfx: 'Grafik', ctl: 'Steuerung' };
 let tab = 'play';
 function openTab(t: string) {
   tab = t === tab ? 'play' : t; const open = tab !== 'play'; $('sheet').hidden = !open; document.body.classList.toggle('open', open); document.body.classList.toggle('shop', (tab === 'shop' || tab === 'arms') && !game); if (tab === 'shop') shop(); else view.show(null); if (tab === 'arms') arsenal.open(); else view.showGun(null); $('sheettitle').textContent = TITLES[tab] ?? '';
   document.querySelectorAll('[data-tab][aria-expanded]').forEach((o) => o.setAttribute('aria-expanded', String((o as HTMLElement).dataset.tab === tab)));
   document.querySelectorAll<HTMLElement>('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== tab));
-  if (tab === 'top') void ranking(); if (tab === 'acc') accUi.open();
+  if (tab === 'top') void ranking(); if (tab === 'acc') accUi.open(); if (tab === 'pals') pals.open();
 }
 document.querySelectorAll<HTMLElement>('[data-tab]').forEach((t) => (t.onclick = () => openTab(t.dataset.tab!)));
 
@@ -268,7 +270,7 @@ async function start() {
     b.disabled = true;
     try {
       if (pick.where !== 'local' && (await outdated())) { reload(friends ? code() : ''); return; }
-      const conn = pick.where !== 'local' ? await onlineConn({ name: myName(), token: S.token, primary: S.primary, look: me.d.look, kits: me.kits, room: friends ? code() : null, mode: pick.mode, map: friends ? pick.map : null, fill: Math.min(10, pick.bots + 1), skill: pick.skill }) : localConn(myName() || 'Du', S.primary, pick.map, pick.mode, pick.skill, pick.bots, me.d.look, me.kits);
+      const conn = pick.where !== 'local' ? await onlineConn({ name: myName(), token: S.token, primary: S.primary, look: me.d.look, kits: me.kits, room: friends ? code() : null, mode: pick.mode, map: friends ? pick.map : null, fill: Math.min(10, pick.bots + 1), skill: pick.skill }) : localConn(tagged(pals.tag, myName()) || 'Du', S.primary, pick.map, pick.mode, pick.skill, pick.bots, me.d.look, me.kits);
       game = new Game(conn, view, input, hud, sound, S, new Feats(me, sound, S, input.touch)); game.onEnd = (w) => leave(w); game.onRoom = () => { if (!$('menu').hidden) roomPanel(); };
       const g = game; g.onUpdate = () => reload(g.room);
       if (friends) { history.replaceState(null, '', `?raum=${code()}`); if (fresh) hud.note(copied ? 'Raum offen. Der Link für deine Freunde ist kopiert' : `Raum ${code()} ist offen. ${input.touch ? 'Im Menü' : 'Mit Esc'} kannst du den Link kopieren`, 7); }
@@ -278,6 +280,14 @@ async function start() {
   }
   if (!(await locked)) { error('Der Browser gibt die Maus noch nicht frei. Warte eine Sekunde und klick noch mal.'); showMenu(true); }
 }
+// ---- Freunde ----
+let net = false;
+const pals = new Social(acc, {
+  online: () => net, shown: () => tab === 'pals', place: () => ({ room: game && !game.local ? game.room : '', mode: game?.mode ?? '' }),
+  join: (p) => joinPal(p), signIn: () => openTab('acc'), note: (t) => { if (game) hud.note(t, 3); }, changed: () => { crewKey = ''; if (game) roomPanel(); },
+});
+/** Zu einem Freund in den Raum, auch mitten aus einer eigenen Runde heraus */
+function joinPal(p: Pal) { if (game) leave(); if (tab !== 'play') openTab('play'); pick.where = 'friends'; if (p.mode) pick.mode = p.mode; codeBox.value = p.room; peek = null; where(); void start(); }
 $('go').onclick = () => void start();
 input.bindTouch($('pad'), $('knob'), document.querySelectorAll('#touch button'));
 
@@ -291,12 +301,12 @@ $('invite').onclick = () => {
   if (input.touch && navigator.share) { void navigator.share({ title: 'Cranker', text: 'Komm in meinen Raum', url }).catch(() => {}); return; }
   void navigator.clipboard.writeText(url).then(() => done('Kopiert'), () => error(url));
 };
-const next = { mode: 'ffa' as ModeId, map: MAP_IDS[0] as MapId, fill: 6, skill: 0.3 }; let built = '';
+const next = { mode: 'ffa' as ModeId, map: MAP_IDS[0] as MapId, fill: 6, skill: 0.3 }; let built = '', crewKey = '';
 function roomPanel() {
   const g = game, r = g?.lobby, st = g?.state; if (!g || !r || !st) { $('room').hidden = true; return; } $('room').hidden = $('menu').hidden;
   const boss = r.host === g.id, folk = st.players.filter((p) => !p.bot && !isMob(p.look)), host = folk.find((p) => p.id === r.host), mine = st.players.find((p) => p.id === g.id), sides = MODES[g.mode].teams && MODES[g.mode].sides[0].name === 'Rot';
   $('roomname').textContent = g.local ? MODES[g.mode].name : r.open ? 'Öffentlicher Raum' : `Raum ${g.room}`; $('invite').hidden = g.local; $('crew').hidden = g.local;
-  $('crew').replaceChildren(...folk.map((p) => { const l = el('li', p.id === g.id ? 'me' : '', p.name), t = [p.id === r.host ? 'Gastgeber' : '', p.idle && p.id !== g.id ? 'im Menü' : ''].filter(Boolean).join(', '); if (sides) l.style.borderColor = '#' + p.color.toString(16).padStart(6, '0'); if (t) l.append(el('span', '', t)); return l; }));
+  const ck = JSON.stringify([r.host, sides, folk.map((p) => [p.id, p.name, p.idle, p.color])]); if (ck !== crewKey) { crewKey = ck; $('crew').replaceChildren(...folk.map((p) => { const l = el('li', p.id === g.id ? 'me' : '', p.name), t = [p.id === r.host ? 'Gastgeber' : '', p.idle && p.id !== g.id ? 'im Menü' : ''].filter(Boolean).join(', '); if (sides) l.style.borderColor = '#' + p.color.toString(16).padStart(6, '0'); if (t) l.append(el('span', '', t)); const a = p.acc; if (a && acc.me && a !== acc.me.id && !pals.isFriend(a)) { const b = el('button', '', 'Als Freund hinzufügen') as HTMLButtonElement; b.onclick = () => { b.disabled = true; void pals.do('add', { id: a }).then((ok) => { if (!ok) b.disabled = false; }); }; l.append(b); } return l; })); }
   $('swap').hidden = !sides || !!st.over || !mine; if (mine) $('swap').textContent = `Zu ${MODES[g.mode].sides[1 - mine.team]?.name ?? ''} wechseln`;
   $('roomvote').hidden = !r.vote.length; $('roomvote').replaceChildren(...voteButtons(r.vote, g.ballot, g.vote));
   $('restart').hidden = !boss; $('hostopts').hidden = !boss;
@@ -318,7 +328,7 @@ addEventListener('pagehide', () => { me.save(); acc.flush(); });
 const saidWhere = (localStorage.getItem('cranker.pick') ?? '').includes('"where"');
 try { if (sessionStorage.getItem('cranker.neu')) { sessionStorage.removeItem('cranker.neu'); error('Cranker wurde gerade erneuert. Ein Klick und du bist wieder dabei.'); } } catch { /* egal */ }
 if (isMode(q.get('modus'))) { pick.mode = q.get('modus') as ModeId; group = MODES[pick.mode].group; modeList(); paintGroup(); }
-void onlineAvailable().then((ok) => { $('accbtn').hidden = !ok; if (ok) void acc.start(); const b = $('where').querySelectorAll<HTMLButtonElement>('[data-v=friends], [data-v=public]'); b.forEach((x) => (x.disabled = !ok)); $('netinfo').textContent = ok ? '' : 'Online geht, sobald das Spiel auf Cloudflare läuft.'; $('netinfo').hidden = ok; if (!ok) pick.where = 'local'; else { if (invite) pick.where = 'friends'; else if (!saidWhere) pick.where = 'public'; void crowd(); } if (ok && invite) lookUp(true); else where(); });
+void onlineAvailable().then((ok) => { $('accbtn').hidden = $('friendbtn').hidden = !ok; net = ok; if (ok) void acc.start(); const b = $('where').querySelectorAll<HTMLButtonElement>('[data-v=friends], [data-v=public]'); b.forEach((x) => (x.disabled = !ok)); $('netinfo').textContent = ok ? '' : 'Online geht, sobald das Spiel auf Cloudflare läuft.'; $('netinfo').hidden = ok; if (!ok) pick.where = 'local'; else { if (invite) pick.where = 'friends'; else if (!saidWhere) pick.where = 'public'; void crowd(); } if (ok && invite) lookUp(true); else where(); });
 /** Zeigt an den Modi, wo gerade jemand spielt. Höchstens eine Anfrage pro Minute und nur im Menü. */
 let asked = 0, online: Record<string, number> = {};
 async function crowd() {
@@ -351,4 +361,4 @@ void document.fonts.load('20px "Bowlby One"').finally(() => {
   // Erst das Menü zeigen, dann die Map bauen: so ist auch auf Ultra sofort etwas da
   showMenu(true); $('loading').hidden = false; requestAnimationFrame(() => setTimeout(() => { backdrop(); requestAnimationFrame(frame); }));
 });
-if (import.meta.env.DEV || q.has('test')) Object.assign(window, { cranker: { input, S, me, acc, arsenal, get game() { return game; }, get view() { return view; }, start } });
+if (import.meta.env.DEV || q.has('test')) Object.assign(window, { cranker: { input, S, me, acc, pals, arsenal, get game() { return game; }, get view() { return view; }, start } });

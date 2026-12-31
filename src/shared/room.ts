@@ -28,7 +28,7 @@ const COLORS = [0xd8432b, 0x2a78b5, MUSTARD, 0x3b9b6d, 0x8a4f9e, 0xe07b39, 0x3aa
 export interface Pose { x: number; y: number; z: number; crouched: boolean; lean: number; yaw: number; /** Größe, 1 = Mensch */ scale?: number; /** Größe des Kopfs dazu */ skull?: number; /** Gegenstand statt Figur, -1 = keiner */ prop?: number }
 
 export interface Player {
-  id: number; name: string; team: number; bot: Bot | null; color: number; look: number; token: string | null;
+  id: number; name: string; /** Konto, falls angemeldet */ acc?: string; team: number; bot: Bot | null; color: number; look: number; token: string | null;
   send: ((d: string | ArrayBuffer) => void) | null;
   move: MoveState; gun: GunState; yaw: number; pitch: number; buttons: number;
   hp: number; alive: boolean; respawn: number; hurtAgo: number; shield: number;
@@ -694,7 +694,7 @@ export class Room {
 
   /** Was alle über einen Spieler wissen */
   card(p: Player): PlayerInfo {
-    return { id: p.id, name: p.name, team: MODES[this.mode].teams ? p.team : -1, bot: !!p.bot, idle: p.idle || undefined, kills: p.kills, deaths: p.deaths, score: Math.floor(p.score), drone: p.run?.lv[U.DRONE] || undefined, color: MODES[this.mode].teams && !this.horde ? MODES[this.mode].sides[p.team].color : p.id === this.gold ? (this.mode === 'bombe' ? BOMB_RED : GOLD) : p.color, carry: p.carry, look: this.shape(p) };
+    return { id: p.id, name: p.name, acc: p.acc, team: MODES[this.mode].teams ? p.team : -1, bot: !!p.bot, idle: p.idle || undefined, kills: p.kills, deaths: p.deaths, score: Math.floor(p.score), drone: p.run?.lv[U.DRONE] || undefined, color: MODES[this.mode].teams && !this.horde ? MODES[this.mode].sides[p.team].color : p.id === this.gold ? (this.mode === 'bombe' ? BOMB_RED : GOLD) : p.color, carry: p.carry, look: this.shape(p) };
   }
 
   private broadcast() {
