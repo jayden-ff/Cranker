@@ -71,7 +71,12 @@ export const WEAPONS: Weapon[] = [
   { id: 23, key: 'schwarmwerfer', name: 'Schwarmwerfer', hint: 'Vier kleine Raketen, die sich ihr Ziel selbst suchen', auto: false, rate: 0.75, damage: 27, head: 1, pellets: 1, spread: 0.09, aimSpread: 0.05, moveSpread: 0, near: 200, far: 201, min: 1, mag: 16, reload: 1.6, speed: 0.98, zoom: 0.8, kick: 0.012, burst: { n: 4, gap: 0.07 }, proj: { speed: 27, radius: 1.3, push: 3, grav: 0, home: 3.4 } },
   { id: 24, key: 'schwerkraftwerfer', name: 'Schwerkraftwerfer', hint: 'Ein schwarzes Loch saugt alle an und platzt dann', auto: false, rate: 1, damage: 95, head: 1, pellets: 1, spread: 0.004, aimSpread: 0.001, moveSpread: 0, near: 200, far: 201, min: 1, mag: 2, reload: 2, speed: 0.96, zoom: 0.8, kick: 0.04, proj: { speed: 28, radius: 3.6, push: 10, grav: 5, pull: { r: 6.5, time: 1, force: 34 } } },
   { id: 25, key: 'teilchenkanone', name: 'Teilchenkanone', hint: 'Dicker Strahl, quer durch alle Gegner', auto: false, rate: 1.1, damage: 80, head: 1.3, pellets: 1, spread: 0.01, aimSpread: 0, moveSpread: 0.008, near: 200, far: 201, min: 1, mag: 4, reload: 1.8, speed: 0.94, zoom: 0.65, kick: 0.05, pierce: true, wide: 0.22 },
+  { id: 26, key: 'saeure', name: 'Säure', hint: 'Spuckt nur der Zombie', auto: false, rate: 1, damage: 16, head: 1, pellets: 1, spread: 0, aimSpread: 0, moveSpread: 0, near: 200, far: 201, min: 1, mag: 1, reload: 1, speed: 1, zoom: 1, kick: 0, proj: { speed: 19, radius: 1.7, push: 3, grav: 13 } },
 ];
+/** Was Upgrades an der Waffe und am Tempo ändern. Gehört zur Vorhersage, deshalb kennen es Server und Client. */
+export interface Perks { speed: number; rate: number; reload: number; mag: number }
+export const NO_PERKS: Perks = { speed: 1, rate: 1, reload: 1, mag: 1 };
+export const magOf = (w: Weapon, k: Perks) => (k.mag === 1 || w.melee ? w.mag : Math.min(250, Math.ceil(w.mag * k.mag)));
 export const PRIMARIES = [0, 1, 2, 3, 4, 20, 21, 22, 23, 24, 25, 16, 18];
 export const SIDEARM = 5;
 export const SWITCH_TIME = 0.18;
@@ -102,22 +107,23 @@ export function recoilPush(m: { vx: number; vy: number; vz: number; grounded: bo
   if (up > 3) { m.vy = Math.max(m.vy, 0) + up * 0.75; m.grounded = false; }
 }
 
-/** Ein Abschuss füllt das halbe Magazin. Läuft gerade das Nachladen dieser Waffe, ist es damit fertig. Gibt zurück, ob etwas dazukam. */
-export function rewind(g: GunState, weapon: number): boolean {
-  const i = g.weapons.indexOf(weapon), w = WEAPONS[weapon]; if (i < 0 || w.melee || g.ammo[i] >= w.mag) return false;
-  g.ammo[i] = Math.min(w.mag, g.ammo[i] + Math.ceil(w.mag / 2)); if (g.slot === i) g.reload = 0; return true;
+/** Ein Abschuss füllt das halbe Magazin (part = 0.5). Läuft gerade das Nachladen dieser Waffe, ist es damit fertig. Gibt zurück, ob etwas dazukam. */
+export function rewind(g: GunState, weapon: number, part = 0.5, k = NO_PERKS): boolean {
+  const i = g.weapons.indexOf(weapon), w = WEAPONS[weapon], mag = magOf(w, k); if (i < 0 || w.melee || g.ammo[i] >= mag) return false;
+  g.ammo[i] = Math.min(mag, g.ammo[i] + Math.ceil(mag * part)); if (g.slot === i) g.reload = 0; return true;
 }
 
 /** Ein Schritt Waffenlogik, gleich auf Server und Client. true = in diesem Schritt fällt ein Schuss. */
-export function stepGun(g: GunState, fire: boolean, reload: boolean, slot: number, dt: number): boolean {
+export function stepGun(g: GunState, fire: boolean, reload: boolean, slot: number, dt: number, k = NO_PERKS): boolean {
   if (slot !== g.slot && (slot === 0 || slot === 1) && g.weapons[slot] >= 0) {
     g.slot = slot; g.reload = 0; g.burst = 0; g.cooldown = SWITCH_TIME; g.prevFire = fire;
   }
-  const w = WEAPONS[g.weapons[g.slot]];
-  g.cooldown = Math.max(0, g.cooldown - dt);
+  const w = WEAPONS[g.weapons[g.slot]], mag = magOf(w, k);
+  // Mit schnellerer Feuerrate zählt der angebrochene Schritt mit, sonst ginge das Upgrade bei schnellen Waffen im Raster unter
+  g.cooldown = Math.max(k.rate === 1 ? 0 : -dt, g.cooldown - dt); const rest = Math.min(0, g.cooldown);
   if (g.reload > 0) {
     g.reload -= dt;
-    if (g.reload <= 0) { g.reload = 0; g.ammo[g.slot] = w.mag; }
+    if (g.reload <= 0) { g.reload = 0; g.ammo[g.slot] = mag; }
   }
   const pull = fire && (w.auto || !g.prevFire);
   // Einzelschuss-Waffen merken sich einen zu frühen Klick, solange gehalten wird
@@ -125,7 +131,7 @@ export function stepGun(g: GunState, fire: boolean, reload: boolean, slot: numbe
   if (g.burst > 0 && g.cooldown <= 0) {
     if (g.ammo[g.slot] > 0) {
       g.burst--; g.ammo[g.slot]--;
-      g.cooldown = g.burst > 0 ? w.burst!.gap : w.rate;
+      g.cooldown = rest + (g.burst > 0 ? w.burst!.gap : w.rate) / k.rate;
       return true;
     }
     g.burst = 0;
@@ -133,9 +139,9 @@ export function stepGun(g: GunState, fire: boolean, reload: boolean, slot: numbe
   if (pull && g.cooldown <= 0 && g.reload <= 0 && g.ammo[g.slot] > 0) {
     g.prevFire = true;
     if (!w.melee) g.ammo[g.slot]--;
-    if (w.burst) { g.burst = w.burst.n - 1; g.cooldown = w.burst.gap; } else g.cooldown = w.rate;
+    if (w.burst) { g.burst = w.burst.n - 1; g.cooldown = rest + w.burst.gap / k.rate; } else g.cooldown = rest + w.rate / k.rate;
     return true;
   }
-  if (g.reload <= 0 && g.cooldown <= 0 && ((reload && g.ammo[g.slot] < w.mag) || g.ammo[g.slot] === 0)) g.reload = w.reload;
+  if (g.reload <= 0 && g.cooldown <= 0 && ((reload && g.ammo[g.slot] < mag) || g.ammo[g.slot] === 0)) g.reload = w.reload / k.reload;
   return false;
 }

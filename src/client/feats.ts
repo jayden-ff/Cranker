@@ -74,6 +74,14 @@ export class Feats {
     return this.chain;
   }
 
+  /** Zombie erledigt: zählt für Kette und Serie, aber ohne Abzeichen und Aufträge, sonst wäre alles in einer Runde durch */
+  mob(boss: boolean): number { const now = performance.now(); this.chain = now - this.chainAt < 2500 ? this.chain + 1 : 1; this.chainAt = now; this.streak(this.run + 1); this.best = Math.max(this.best, this.run); const xp = boss ? 40 : 2; this.xp += xp; this.me.add(xp); return Math.min(5, this.chain); }
+  /** Durchlauf vorbei: wie weit ging es */
+  private waves(st: State, p: State['players'][number]) {
+    const n = st.wave?.n ?? 0, record = n > this.me.d.wave, bonus = this.shots > 0 ? n * 15 : 0; if (this.shots > 0) { this.me.d.rounds++; this.me.deed('round'); this.me.d.wave = Math.max(n, this.me.d.wave); }
+    this.sum(bonus, record, [[String(n), record ? 'neuer Rekord' : `Welle, Rekord ${this.me.d.wave}`], [String(p.kills), 'Zombies erledigt'], [this.shots ? `${Math.min(100, Math.round(this.hits / this.shots * 100))} %` : '0 %', 'Trefferquote']]);
+  }
+
   /** Abzeichen kommen nacheinander ins Bild, jedes mit eigenem Schlag */
   private pin(list: string[]) {
     if (!list.length) return; const tray = $('badges'); this.sound.stamps(list.length);
@@ -87,14 +95,18 @@ export class Feats {
   /** Ende der Runde: Bonus, Zahlen und was neu ist. */
   over(st: State, my: number, mode: ModeId) {
     const p = st.players.find((q) => q.id === my); if (!p) return;
+    if (mode === 'zombies') { this.waves(st, p); return; }
     const teams = MODES[mode].teams, list = [...st.players].sort((a, b) => b.score - a.score || a.deaths - b.deaths), rank = list.indexOf(p) + 1;
     const won = teams ? st.over === MODES[mode].sides[p.team].wins : rank === 1;
     // Wer erst zum Schluss dazukommt und nichts tut, bekommt keinen Rundenbonus
     const active = this.shots > 0 || p.score > 0, bonus = active ? (won ? 100 : 40) + (!teams && rank > 1 && rank < 4 ? 20 : 0) : 0;
     if (active) { this.me.d.rounds++; this.me.deed('round'); if (won) { this.me.d.wins++; this.me.deed('win'); } }
+    this.sum(bonus, won, [[teams ? (won ? 'Sieg' : 'Vorbei') : `${rank}.`, teams ? 'dein Team' : 'Platz'], [this.shots ? `${Math.min(100, Math.round(this.hits / this.shots * 100))} %` : '0 %', 'Trefferquote'], [String(this.best), 'beste Serie']]);
+  }
+  private sum(bonus: number, won: boolean, l: [string, string][]) {
     this.xp += bonus; this.me.add(bonus); this.me.d.shots += this.shots; this.me.d.hits += this.hits; this.me.save(); this.sound.finish(won);
     const facts = el('div', 'facts'), fact = (n: string, t: string) => { const f = el('p'); f.append(el('b', '', n), el('span', '', t)); facts.append(f); };
-    fact(`+${this.xp}`, 'Erfahrung'); fact(teams ? (won ? 'Sieg' : 'Vorbei') : `${rank}.`, teams ? 'dein Team' : 'Platz'); fact(this.shots ? `${Math.min(100, Math.round(this.hits / this.shots * 100))} %` : '0 %', 'Trefferquote'); fact(String(this.best), 'beste Serie');
+    fact(`+${this.xp}`, 'Erfahrung'); for (const [a, b] of l) fact(a, b);
     const bar = el('div', 'xpbar'), fill = el('i'); fill.style.transform = `scaleX(${this.me.part.toFixed(3)})`; bar.append(fill, el('span', '', `Level ${this.me.level}`));
     const top = [...this.medals].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t, n]) => (n > 1 ? `${n}x ${t}` : t));
     $('sum').replaceChildren(facts, bar, ...[top.join(', '), ...this.news.slice(-2)].filter(Boolean).map((t) => el('p', 'note', t))); $('sum').hidden = false;

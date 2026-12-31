@@ -8,7 +8,8 @@ import { GOLD, GOLD_SPEED, keyPoints, MAX_KEYS, MODES, INFECT_DELAY, INFECT_HP, 
 import { eyeOf, Fx, heightOf, newMove, stepMove, type MoveState } from './movement';
 import { Nav } from './nav';
 import { decodeCmds, encodeSnap, type ClientMsg, type GameEvent, type Item, type ModeNews, type PlayerInfo, type RemoteState, type ServerMsg } from './protocol';
-import { LADDER, newGun, PRIMARIES, recoilPush, rewind, stepGun, WEAPONS, type GunState } from './weapons';
+import { Horde, isMob, MOB, scaleOf, U, type Mob, type Run } from './zombies';
+import { LADDER, newGun, NO_PERKS, PRIMARIES, recoilPush, rewind, stepGun, WEAPONS, type GunState, type Perks } from './weapons';
 
 const HISTORY = 16;
 /** Tricks, die auch die anderen sehen und hören */
@@ -19,7 +20,7 @@ const MUSTARD = 0xe3a72f;
 const COLORS = [0xd8432b, 0x2a78b5, MUSTARD, 0x3b9b6d, 0x8a4f9e, 0xe07b39, 0x3aa6a6, 0xb03a5b, 0x7d8c3c, 0xe8dcc0, 0x5b6ea8, 0xa0623a];
 
 /** Alles, was für einen Treffer zählt */
-export interface Pose { x: number; y: number; z: number; crouched: boolean; lean: number; yaw: number }
+export interface Pose { x: number; y: number; z: number; crouched: boolean; lean: number; yaw: number; /** Größe, 1 = Mensch */ scale?: number }
 
 export interface Player {
   id: number; name: string; team: number; bot: Bot | null; color: number; look: number; token: string | null;
@@ -29,6 +30,8 @@ export interface Player {
   primary: number; kills: number; deaths: number; score: number; streak: number; stage: number; carry: number;
   /** Laser: wen er gerade trifft, wie oft am Stück und wann zuletzt */
   heat: { id: number; n: number; tick: number };
+  /** Zombie-Wellen: ist selbst ein Zombie / gesammelte Upgrades, ihre Wirkung und die Zweitwaffe (-1 = Pistole) */
+  mob: Mob | null; run: Run | null; perks: Perks; maxHp: number; side: number;
   queue: Cmd[]; budget: number; ack: number;
   hist: (Pose & { tick: number; alive: boolean })[];
   events: GameEvent[];
@@ -65,7 +68,7 @@ export class Room {
   map!: MapDef; world!: World; mode: ModeId;
   time = 0; teams: [number, number] = [0, 0]; over: string | null = null; next = 0;
   zone = -1; holder = -1; items: (Item & { life: number })[] = []; gold = 0;
-  private nav!: Nav; private projectiles: Projectile[] = []; private pid = 0; private nextId = 1;
+  private horde: Horde | null = null; private nav!: Nav; private projectiles: Projectile[] = []; private pid = 0; private nextId = 1;
   private rnd: () => number; private zoneT = 0; private events: GameEvent[] = []; private dirty = true;
   private itemId = 0; private goldAt = { x: 0, y: 0, z: 0 }; private lastOne = false;
 
@@ -75,7 +78,7 @@ export class Room {
     this.load(opt.map);
   }
 
-  get humans() { let n = 0; for (const p of this.players.values()) if (!p.bot) n++; return n; }
+  get humans() { let n = 0; for (const p of this.players.values()) if (!p.bot && !p.mob) n++; return n; }
 
   private load(id: MapId) {
     this.map = getMap(id);
@@ -86,6 +89,9 @@ export class Room {
     this.items = []; this.gold = 0; this.lastOne = false;
     if (this.mode === 'krone') { const z = this.map.zones[0]; this.drop(2, z.x, z.y, z.z); }
     if (this.mode === 'infektion') for (const p of this.players.values()) p.team = 1;
+    for (const p of [...this.players.values()]) if (p.mob) this.players.delete(p.id);
+    this.horde = this.mode === 'zombies' ? new Horde(this, this.nav, this.rnd, this.opt.botSkill) : null;
+    if (this.horde) for (const p of this.players.values()) this.horde.enter(p);
     for (const p of this.players.values()) { p.kills = p.deaths = p.score = p.streak = p.stage = p.carry = 0; this.spawn(p); }
     this.dirty = true;
   }
@@ -101,10 +107,10 @@ export class Room {
       id, name, bot, token, send, look: cleanLook(look), team: this.newTeam(), color: COLORS.find((c) => !used.has(c) && !(this.mode === 'krone' && c === MUSTARD)) ?? COLORS[id % COLORS.length],
       move: newMove(), gun: newGun(0), yaw: 0, pitch: 0, buttons: 0, hp: MAX_HP, alive: true, respawn: 0, hurtAgo: 99, shield: 0,
       primary: PRIMARIES.includes(primary) ? primary : 0, kills: 0, deaths: 0, score: 0, streak: 0, stage: 0, carry: 0,
-      heat: { id: 0, n: 0, tick: 0 }, queue: [], budget: 6, ack: 0, hist: [], events: [],
+      heat: { id: 0, n: 0, tick: 0 }, mob: null, run: null, perks: NO_PERKS, maxHp: MAX_HP, side: -1, queue: [], budget: 6, ack: 0, hist: [], events: [],
     };
     this.players.set(id, p);
-    this.spawn(p);
+    this.horde?.enter(p); this.spawn(p);
     if (!bot) {
       this.fillBots();
       this.msg(p, { t: 'welcome', id, map: this.map.id as MapId, mode: this.mode, tick: this.tick, room: this.opt.id });
@@ -120,7 +126,24 @@ export class Room {
     this.dirty = true;
   }
 
+  /** Setzt einen Zombie ins Spiel. Er läuft durch dieselbe Simulation wie alle anderen */
+  addMob(name: string, mob: Mob, color: number, x: number, y: number, z: number): Player {
+    let id = this.nextId; while (this.players.has(id)) id = (id % 250) + 1; this.nextId = (id % 250) + 1;
+    const p: Player = {
+      id, name, bot: null, token: null, send: null, look: MOB + mob.kind, team: 0, color, move: newMove(x, y, z), gun: newGun(KNIFE, -1), yaw: this.rnd() * 6.28, pitch: 0, buttons: 0, hp: mob.max, alive: true, respawn: 0, hurtAgo: 99, shield: 0,
+      primary: 0, kills: 0, deaths: 0, score: 0, streak: 0, stage: 0, carry: 0, heat: { id: 0, n: 0, tick: 0 }, mob, run: null, perks: NO_PERKS, maxHp: mob.max, side: -1, queue: [], budget: 0, ack: 0, hist: [], events: [],
+    };
+    p.move.grounded = true; this.players.set(id, p); this.events.push({ e: 'rise', x: r2(x), y: r2(y), z: r2(z), r: scaleOf(p.look) }); this.dirty = true; return p;
+  }
+  emit(e: GameEvent) { this.events.push(e); }
+  touch() { this.dirty = true; }
+  /** Runde vorbei */
+  finish(text: string) { this.over = text; this.next = 12; this.dirty = true; }
+  /** Wie stark einen Stöße und Sog bewegen */
+  heft(p: Player) { const s = scaleOf(p.look); return s > 1.6 ? 0 : 1 / (s * s * s); }
+
   private newTeam() {
+    if (this.mode === 'zombies') return 1;
     // Wer bei Infektion spät dazukommt, ist schon infiziert
     if (this.mode === 'infektion') return this.time < MODES.infektion.time - 30 ? 0 : 1;
     let a = 0, b = 0;
@@ -129,6 +152,7 @@ export class Room {
   }
 
   private fillBots() {
+    if (this.mode === 'zombies') return;
     while (this.players.size < this.opt.fill) {
       const used = new Set([...this.players.values()].map((p) => p.name));
       const free = BOT_NAMES.filter((n) => !used.has(n));
@@ -145,7 +169,7 @@ export class Room {
   friends(a: Player, b: Player) { return a === b || (MODES[this.mode].teams && a.team === b.team); }
   activeZone(): Zone | null { return this.zone < 0 ? null : this.map.zones[this.zone]; }
 
-  private spawn(p: Player) {
+  spawn(p: Player) {
     const teams = MODES[this.mode].teams;
     let best = this.map.spawns[0], bs = -Infinity;
     for (const s of this.map.spawns) {
@@ -165,8 +189,8 @@ export class Room {
     p.move = newMove(best.x, best.y, best.z);
     p.move.grounded = true;
     p.yaw = best.yaw; p.pitch = 0; p.bot?.reset(best.yaw);
-    p.gun = this.mode === 'gungame' ? newGun(LADDER[Math.min(LADDER.length - 1, p.stage)], -1) : this.infected(p) ? newGun(KNIFE, -1) : newGun(p.primary);
-    p.hp = this.infected(p) ? INFECT_HP : MAX_HP; p.alive = true; p.hurtAgo = 99; p.shield = 1.5; p.hist = [];
+    p.gun = this.mode === 'gungame' ? newGun(LADDER[Math.min(LADDER.length - 1, p.stage)], -1) : this.infected(p) ? newGun(KNIFE, -1) : this.horde ? this.horde.arm(p) : newGun(p.primary);
+    p.hp = this.infected(p) ? INFECT_HP : p.maxHp; p.alive = true; p.hurtAgo = 99; p.shield = 1.5; p.hist = [];
     this.events.push({ e: 'spawn', id: p.id, yaw: best.yaw });
   }
 
@@ -186,10 +210,11 @@ export class Room {
     let m: ClientMsg;
     try { m = JSON.parse(data); } catch { return; }
     if (m?.t === 'ping' && typeof m.at === 'number') this.msg(p, { t: 'pong', at: m.at });
+    else if (m?.t === 'pick') this.horde?.pick(p, m.i);
     else if (m?.t === 'loadout') { if (PRIMARIES.includes(m.primary)) p.primary = m.primary; const look = cleanLook(m.look ?? p.look); if (look !== p.look) { p.look = look; this.dirty = true; } }
   }
 
-  private msg(p: Player, m: ServerMsg) { p.send?.(JSON.stringify(m)); }
+  msg(p: Player, m: ServerMsg) { p.send?.(JSON.stringify(m)); }
 
   // ---- Simulation, 30 mal pro Sekunde ----
 
@@ -197,21 +222,23 @@ export class Room {
     const dt = 1 / SERVER_HZ;
     this.tick++;
     for (const p of this.players.values()) {
-      if (p.bot) { for (let i = 0; i < 2; i++) if (p.alive) this.run(p, p.bot.cmd(p, this, this.nav)); }
+      if (p.mob) { if (p.alive && !this.over) { const c = this.horde!.think(p); this.run(p, c); this.run(p, c); } }
+      else if (p.bot) { for (let i = 0; i < 2; i++) if (p.alive) this.run(p, p.bot.cmd(p, this, this.nav)); }
       else {
         // Zeitbudget: im Schnitt höchstens 60 Schritte pro Sekunde, kurze Aussetzer dürfen aufholen.
         p.budget = Math.min(p.budget + 2.04, 24);
         while (p.queue.length && p.budget >= 1) { p.budget--; const c = p.queue.shift()!; p.ack = c.seq; if (p.alive) this.run(p, c); }
       }
       if (!p.alive) {
-        p.respawn -= dt;
-        if (p.respawn <= 0 && !this.over) this.spawn(p);
+        // Bei den Zombie-Wellen steht man erst nach der Welle wieder auf
+        if (p.mob || !this.horde) p.respawn -= dt;
+        if (p.respawn <= 0 && !this.over && !p.mob) this.spawn(p);
       } else {
         p.hurtAgo += dt; p.shield = Math.max(0, p.shield - dt);
-        if (p.hurtAgo > REGEN_DELAY) p.hp = Math.min(this.infected(p) ? INFECT_HP : MAX_HP, p.hp + REGEN_RATE * dt);
-        if (p.move.y < this.map.killY) this.kill(p, null, -1, false);
+        if (p.hurtAgo > REGEN_DELAY && !p.mob) p.hp = Math.min(this.infected(p) ? INFECT_HP : p.maxHp, p.hp + REGEN_RATE * dt);
+        if (p.move.y < this.map.killY) this.fell(p);
       }
-      p.hist.push({ tick: this.tick, x: p.move.x, y: p.move.y, z: p.move.z, crouched: p.move.crouched, lean: p.move.lean, yaw: p.yaw, alive: p.alive });
+      p.hist.push({ tick: this.tick, x: p.move.x, y: p.move.y, z: p.move.z, crouched: p.move.crouched, lean: p.move.lean, yaw: p.yaw, scale: scaleOf(p.look), alive: p.alive });
       if (p.hist.length > HISTORY) p.hist.shift();
     }
     this.stepProjectiles(dt);
@@ -219,13 +246,26 @@ export class Room {
     this.broadcast();
   }
 
+  private fell(p: Player) {
+    if (p.mob) { this.horde!.move(p); return; }
+    // In den Abgrund kostet hier Leben, wirft einen aber nicht für die ganze Welle raus
+    if (this.horde && p.hp > 40) { const { hp, gun } = p; this.spawn(p); p.hp = hp - 40; p.gun = gun; p.hurtAgo = 0; return; }
+    this.kill(p, null, -1, false);
+  }
+
   private run(p: Player, c: Cmd) {
     if (this.over) c = { ...c, buttons: 0 };
     p.yaw = c.yaw; p.pitch = c.pitch; p.buttons = c.buttons;
-    stepMove(p.move, c, this.world, WEAPONS[p.gun.weapons[p.gun.slot]].speed);
-    const m = p.move, k = m.fx & SEEN;
+    if (p.mob) { stepMove(p.move, c, this.world, p.mob.speed * p.mob.pace); return; }
+    stepMove(p.move, c, this.world, WEAPONS[p.gun.weapons[p.gun.slot]].speed * p.perks.speed);
+    const m = p.move, k = m.fx & SEEN; this.horde?.moved(p);
     if (k) this.events.push({ e: 'move', id: p.id, k, x: r2(m.x), y: r2(m.y), z: r2(m.z), n: m.wallX ? m.wallX : m.wallZ * 2 });
-    if (stepGun(p.gun, (c.buttons & Btn.FIRE) !== 0, (c.buttons & Btn.RELOAD) !== 0, c.slot, DT)) this.shoot(p, c);
+    if (stepGun(p.gun, (c.buttons & Btn.FIRE) !== 0, (c.buttons & Btn.RELOAD) !== 0, c.slot, DT, p.perks)) this.shoot(p, c);
+  }
+
+  launch(p: Player, w: number, x: number, y: number, z: number, vx: number, vy: number, vz: number) {
+    const pr = WEAPONS[w].proj!; this.projectiles.push({ id: this.pid++ & 255, owner: p, w, x, y, z, vx, vy, vz, life: pr.fuse ?? 4, bounce: pr.bounce ?? 0, hole: 0 });
+    this.events.push({ e: 'shot', id: p.id, w, p: [] });
   }
 
   private shoot(p: Player, c: Cmd) {
@@ -237,14 +277,16 @@ export class Room {
     const dirs = shotDirs(c, w, m, p.id);
     if (w.proj) {
       const [dx, dy, dz] = dirs[0];
-      this.projectiles.push({ id: this.pid++ & 255, owner: p, w: w.id, x: ox, y: oy - 0.1, z: oz, vx: dx * w.proj.speed, vy: dy * w.proj.speed, vz: dz * w.proj.speed, life: w.proj.fuse ?? 4, bounce: w.proj.bounce ?? 0, hole: 0 });
-      this.events.push({ e: 'shot', id: p.id, w: w.id, p: [] });
+      this.launch(p, w.id, ox, oy - 0.1, oz, dx * w.proj.speed, dy * w.proj.speed, dz * w.proj.speed);
       back();
       return;
     }
     const seen = clamp(c.viewTick, this.tick - 12, this.tick), ends: number[] = [];
     const dmg = new Map<Player, { d: number; head: boolean; x: number; y: number; z: number }>();
+    // Durchschlag: so viele Treffer pro Kugel, der Rest der Reihe bleibt heil
+    const through = w.pierce ? Infinity : w.melee ? 0 : p.run?.lv[U.PIERCE] ?? 0, line: { o: Player; t: number; head: boolean }[] = [];
     for (const [dx, dy, dz] of dirs) {
+      line.length = 0;
       let t = this.world.ray(ox, oy, oz, dx, dy, dz, w.range ?? 200).t, hit: Player | null = null, head = false;
       const land = (o: Player, at: number, hd: boolean) => {
         const f = lerp(1, w.min, clamp((at - w.near) / (w.far - w.near), 0, 1));
@@ -257,15 +299,16 @@ export class Room {
         const q = this.at(o, seen);
         if (!q) continue;
         const { t: tt, head: hd } = hitFigure(ox, oy, oz, dx, dy, dz, q, 0.05 + (w.wide ?? 0), 0.3 + (w.wide ?? 0));
-        if (w.pierce) { if (tt < t) land(o, tt, hd); continue; }
+        if (through) { if (tt < t) line.push({ o, t: tt, head: hd }); continue; }
         if (tt < t) { t = tt; hit = o; head = hd; }
       }
+      if (line.length) { line.sort((a, b) => a.t - b.t); for (const h of line.slice(0, through + 1)) land(h.o, h.t, h.head); if (line.length > through) t = line[through].t; }
       ends.push(r2(ox + dx * t), r2(oy + dy * t), r2(oz + dz * t));
       if (hit) land(hit, t, head);
     }
     this.events.push({ e: 'shot', id: p.id, w: w.id, p: ends });
     for (const [o, e] of dmg) {
-      if (w.push && o.shield <= 0) { const [fx, , fz] = dirFrom(c.yaw, 0); o.move.vx += fx * w.push; o.move.vz += fz * w.push; o.move.vy = Math.max(o.move.vy, 5); o.move.grounded = false; }
+      if (w.push && o.shield <= 0) { const [fx, , fz] = dirFrom(c.yaw, 0), h = this.heft(o); o.move.vx += fx * w.push * h; o.move.vz += fz * w.push * h; if (h) { o.move.vy = Math.max(o.move.vy, 5 * h); o.move.grounded = false; } }
       if (w.ramp) { const q = p.heat; q.n = q.id === o.id && this.tick - q.tick < 9 ? q.n + 1 : 0; q.id = o.id; q.tick = this.tick; e.d *= 1 + Math.min(w.ramp, q.n * 0.03); }
       this.damage(o, p, e.d, w.id, e.head, e.x, e.y, e.z);
     }
@@ -274,7 +317,7 @@ export class Room {
   }
 
   /** Kettenblitz: von einem Getroffenen zum nächsten, solange Sichtkontakt besteht */
-  private arc(from: Player, by: Player, d: number, c: { n: number; r: number; k: number }, w: number, at: [number, number, number]) {
+  arc(from: Player, by: Player, d: number, c: { n: number; r: number; k: number }, w: number, at: [number, number, number]) {
     const done = new Set([from]), path = at.map(r2); let [x, y, z] = at;
     for (let i = 0; i < c.n; i++, d *= c.k) {
       let best: Player | null = null, bd = c.r;
@@ -307,7 +350,7 @@ export class Room {
     for (const o of this.players.values()) {
       if (!o.alive || o.shield > 0 || this.friends(o, q.owner)) continue;
       const x = q.x - o.move.x, y = q.y - o.move.y - 0.8, z = q.z - o.move.z, l = Math.hypot(x, y, z); if (l > pull.r || l < 0.4) continue;
-      const m = o.move, k = Math.min(1, dt * 5), f = pull.force * dt / l;
+      const m = o.move, h = this.heft(o), k = Math.min(1, dt * 5) * h, f = pull.force * dt / l * h; if (!h) continue;
       m.vx += x * f - m.vx * k; m.vz += z * f - m.vz * k; m.vy = Math.max(m.vy, Math.min(4, y * 2 + 1.2)); m.grounded = false;
     }
   }
@@ -315,10 +358,10 @@ export class Room {
   /** Wo stand der Gegner, als der Schütze ihn gesehen hat? */
   private at(o: Player, tick: number): Pose | null {
     const h = o.hist;
-    if (!h.length || tick >= h[h.length - 1].tick) return { x: o.move.x, y: o.move.y, z: o.move.z, crouched: o.move.crouched, lean: o.move.lean, yaw: o.yaw };
+    if (!h.length || tick >= h[h.length - 1].tick) return { x: o.move.x, y: o.move.y, z: o.move.z, crouched: o.move.crouched, lean: o.move.lean, yaw: o.yaw, scale: scaleOf(o.look) };
     for (let i = h.length - 2; i >= 0; i--) if (h[i].tick <= tick) {
       const a = h[i], b = h[i + 1], t = (tick - a.tick) / (b.tick - a.tick);
-      return a.alive ? { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t), crouched: b.crouched, lean: lerp(a.lean, b.lean, t), yaw: b.yaw } : null;
+      return a.alive ? { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t), crouched: b.crouched, lean: lerp(a.lean, b.lean, t), yaw: b.yaw, scale: b.scale } : null;
     }
     return h[0];
   }
@@ -335,7 +378,7 @@ export class Room {
       let t = wall.t, hit = t < len, direct: Player | null = null;
       for (const o of this.players.values()) {
         if (!o.alive || this.friends(o, q.owner)) continue;
-        const tt = hitFigure(q.x, q.y, q.z, dx, dy, dz, { x: o.move.x, y: o.move.y, z: o.move.z, crouched: o.move.crouched, lean: o.move.lean, yaw: o.yaw }, 0.12, HALF_W + 0.12).t;
+        const tt = hitFigure(q.x, q.y, q.z, dx, dy, dz, { x: o.move.x, y: o.move.y, z: o.move.z, crouched: o.move.crouched, lean: o.move.lean, yaw: o.yaw, scale: scaleOf(o.look) }, 0.12, HALF_W + 0.12).t;
         if (tt < t || (tt <= len && !hit)) { t = tt; hit = true; direct = o; }
       }
       q.x += dx * t; q.y += dy * t; q.z += dz * t;
@@ -364,31 +407,40 @@ export class Room {
       const d = Math.max(0, Math.hypot(dx, dy, dz) - 0.6);
       if (d > pr.radius || (o !== direct && !this.world.sees(q.x, q.y + 0.05, q.z, o.move.x, cy, o.move.z))) continue;
       const f = 1 - d / pr.radius, l = Math.hypot(dx, dy, dz) || 1;
-      const push = pr.push * (0.45 + 0.55 * f);
+      const heft = this.heft(o), push = pr.push * (0.45 + 0.55 * f) * heft;
       o.move.vx += dx / l * push * 0.8; o.move.vz += dz / l * push * 0.8;
-      o.move.vy = Math.max(o.move.vy, 0) + Math.max(0.35, dy / l) * push * 0.85; o.move.grounded = false;
+      if (heft) { o.move.vy = Math.max(o.move.vy, 0) + Math.max(0.35, dy / l) * push * 0.85; o.move.grounded = false; }
       const dmg = o === direct ? w.damage : w.damage * (0.25 + 0.65 * f);
       this.damage(o, q.owner, o === q.owner ? dmg * 0.3 : dmg, w.id, false, o.move.x, cy, o.move.z);
     }
   }
 
-  private damage(o: Player, by: Player, d: number, w: number, head: boolean, x: number, y: number, z: number) {
+  damage(o: Player, by: Player, d: number, w: number, head: boolean, x: number, y: number, z: number) {
     if (!o.alive || o.shield > 0 || this.over) return;
     // Was ein frisch Infizierter vorher noch abgefeuert hat, zählt nicht mehr
     if (this.infected(by) && !WEAPONS[w].melee) return;
     if (o.id === this.gold) d *= 0.65; // die Krone fängt etwas ab
+    if (this.horde) d = o.mob ? this.horde.boost(o, by, d, head, x, y, z) : d * this.horde.hurtBy(by);
+    if (!o.alive) return;
     o.hp -= d; o.hurtAgo = 0;
     if (WEAPONS[w]?.slow) o.move.slow = Math.max(o.move.slow, WEAPONS[w].slow!);
     if (o !== by) by.events.push({ e: 'hit', id: o.id, dmg: Math.round(d), head, x: r2(x), y: r2(y), z: r2(z) });
     o.events.push({ e: 'hurt', from: by.id, dmg: Math.round(d), x: r2(by.move.x), z: r2(by.move.z) });
-    if (o.hp <= 0) this.kill(o, by, w, head);
+    if (o.hp <= 0 && !this.horde?.saved(o)) this.kill(o, by, w, head);
   }
 
-  private kill(o: Player, by: Player | null, w: number, head: boolean) {
+  kill(o: Player, by: Player | null, w: number, head: boolean) {
     o.alive = false; o.hp = 0; o.deaths++; o.streak = 0; o.respawn = RESPAWN_TIME;
     this.events.push({ e: 'kill', by: by?.id ?? 0, id: o.id, w, head, x: r2(o.move.x), y: r2(o.move.y), z: r2(o.move.z) });
     this.dirty = true;
     this.fallApart(o);
+    if (this.horde) {
+      if (!o.mob) return;
+      this.horde.died(o, by); if (!by || by.mob) return;
+      // Bei so vielen Gegnern gibt jeder einzelne weniger zurück
+      by.kills++; by.streak++; by.score = by.kills; by.move.spring = Math.min(1, by.move.spring + 0.07); if (by.alive && w >= 0) rewind(by.gun, w, 0.08, by.perks);
+      return;
+    }
     // Infizierte kommen langsamer zurück, sonst ist die Runde nach Sekunden vorbei
     if (this.infected(o)) o.respawn = INFECT_RESPAWN;
     if (!by || by === o) { if (this.mode === 'gungame' && o.stage > 0) { o.stage--; o.score = o.stage; } return; }
@@ -411,7 +463,7 @@ export class Room {
 
   /** Infiziert: nur noch das Messer, dafür lädt die Energie von selbst */
   private infected(p: Player) { return this.mode === 'infektion' && p.team === 0; }
-  private news(k: ModeNews, id: number, n = 0) { this.events.push({ e: 'mode', k, id, n }); this.dirty = true; }
+  news(k: ModeNews, id: number, n = 0) { this.events.push({ e: 'mode', k, id, n }); this.dirty = true; }
   private inZone(p: Player, z: Zone) { return p.alive && Math.hypot(p.move.x - z.x, p.move.z - z.z) < z.r && Math.abs(p.move.y - z.y) < 2.2; }
 
   /** Legt etwas auf begehbaren Boden, auch wenn der Besitzer gerade in den Abgrund gefallen ist. */
@@ -507,11 +559,12 @@ export class Room {
 
   private stepRound(dt: number) {
     const mode = MODES[this.mode];
+    if (this.horde && !this.over) { this.horde.step(dt); this.time = Math.max(0, this.horde.pause); return; }
     if (this.over) {
       this.next -= dt;
       if (this.next <= 0) {
         const i = MAP_IDS.indexOf(this.map.id as MapId);
-        this.load(this.opt.rotate ? MAP_IDS[(i + 1) % MAP_IDS.length] : (this.map.id as MapId));
+        this.load(this.opt.rotate && !this.horde ? MAP_IDS[(i + 1) % MAP_IDS.length] : (this.map.id as MapId));
         for (const p of this.players.values()) this.msg(p, { t: 'round', map: this.map.id as MapId, mode: this.mode });
       }
       return;
@@ -548,13 +601,13 @@ export class Room {
     const remotes: RemoteState[] = [], { teams, sides } = MODES[this.mode];
     for (const p of this.players.values()) remotes.push({
       id: p.id, x: p.move.x, y: p.move.y, z: p.move.z, yaw: Math.atan2(Math.sin(p.yaw), Math.cos(p.yaw)), pitch: p.pitch,
-      grounded: p.move.grounded, crouched: p.move.crouched, sliding: p.move.sliding, alive: p.alive, aim: (p.buttons & Btn.AIM) !== 0, shield: p.shield > 0, hot: p.move.hot > 0, cold: p.move.slow > 0,
-      weapon: p.gun.weapons[p.gun.slot], hp: p.hp, lean: p.move.lean,
+      grounded: p.move.grounded, crouched: p.move.crouched, sliding: p.move.sliding, alive: p.alive, aim: (p.buttons & Btn.AIM) !== 0, shield: p.shield > 0, hot: p.mob ? !!p.mob.burn : p.move.hot > 0, cold: p.move.slow > 0,
+      weapon: p.gun.weapons[p.gun.slot], hp: p.mob ? p.hp / p.mob.max * 100 : p.hp, lean: p.move.lean,
     });
     let state: string | null = null;
     if (this.dirty || this.tick % SERVER_HZ === 0) {
-      const players: PlayerInfo[] = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: teams ? p.team : -1, bot: !!p.bot, kills: p.kills, deaths: p.deaths, score: Math.floor(p.score), color: teams ? sides[p.team].color : p.id === this.gold ? GOLD : p.color, carry: p.carry, look: p.look }));
-      state = JSON.stringify({ t: 'state', players, time: Math.max(0, this.time), teams: [Math.floor(this.teams[0]), Math.floor(this.teams[1])], zone: this.zone, holder: this.holder, over: this.over, tick: this.tick, next: this.next, items: this.items.map(({ id, kind, x, y, z }) => ({ id, kind, x, y, z })), gold: this.gold } satisfies ServerMsg);
+      const players: PlayerInfo[] = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: teams ? p.team : -1, bot: !!p.bot, kills: p.kills, deaths: p.deaths, score: Math.floor(p.score), drone: p.run?.lv[U.DRONE] || undefined, color: teams && !this.horde ? sides[p.team].color : p.id === this.gold ? GOLD : p.color, carry: p.carry, look: p.look }));
+      state = JSON.stringify({ t: 'state', players, time: Math.max(0, this.time), teams: [Math.floor(this.teams[0]), Math.floor(this.teams[1])], zone: this.zone, holder: this.holder, over: this.over, tick: this.tick, next: this.next, items: this.items.map(({ id, kind, x, y, z }) => ({ id, kind, x, y, z })), gold: this.gold, wave: this.horde ? { n: this.horde.wave, left: this.horde.left, pause: this.horde.pause > 0 } : undefined } satisfies ServerMsg);
       this.dirty = false;
     }
     for (const p of this.players.values()) {
@@ -574,10 +627,10 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const found = { t: 0, head: false };
 /** Strahl gegen eine Figur. Beim Lehnen geht der Oberkörper zur Hälfte und der Kopf ganz mit, die Beine bleiben stehen. Ergebnis wird wiederverwendet. */
 export function hitFigure(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, q: Pose, pad: number, headW = 0.3) {
-  const h = heightOf(q), top = h - HEAD_H, sx = Math.cos(q.yaw) * q.lean * LEAN_OUT, sz = -Math.sin(q.yaw) * q.lean * LEAN_OUT;
-  let body = box(ox, oy, oz, dx, dy, dz, q.x, q.y, q.z, HALF_W + pad, q.lean ? top * 0.55 : top);
-  if (q.lean) body = Math.min(body, box(ox, oy, oz, dx, dy, dz, q.x + sx * 0.5, q.y + top * 0.55, q.z + sz * 0.5, HALF_W + pad, top * 0.45));
-  const head = box(ox, oy, oz, dx, dy, dz, q.x + sx, q.y + top, q.z + sz, headW, HEAD_H + 0.06);
+  const k = q.scale ?? 1, h = heightOf(q) * k, headH = HEAD_H * k, half = HALF_W * k + pad, top = h - headH, sx = Math.cos(q.yaw) * q.lean * LEAN_OUT, sz = -Math.sin(q.yaw) * q.lean * LEAN_OUT;
+  let body = box(ox, oy, oz, dx, dy, dz, q.x, q.y, q.z, half, q.lean ? top * 0.55 : top);
+  if (q.lean) body = Math.min(body, box(ox, oy, oz, dx, dy, dz, q.x + sx * 0.5, q.y + top * 0.55, q.z + sz * 0.5, half, top * 0.45));
+  const head = box(ox, oy, oz, dx, dy, dz, q.x + sx, q.y + top, q.z + sz, headW * k, headH + 0.06);
   found.t = Math.min(body, head); found.head = head <= body; return found;
 }
 

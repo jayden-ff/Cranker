@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { backOf, headOf, outfitOf } from '../../shared/looks';
+import { BOMBER, BOSS, BRUTE, isMob, scaleOf, SPITTER, SPRINTER } from '../../shared/zombies';
 import type { RemoteState } from '../../shared/protocol';
 import { WEAPONS } from '../../shared/weapons';
 import { gunGeometry, MUZZLE } from './guns';
@@ -322,6 +323,52 @@ const BACKS: ((s: Skin, t: Tint) => void)[] = [
   },
 ];
 
+// ---- Zombies ----
+/** Ein Körper pro Art: zerrissene Kleidung, nackte Unterarme, glühende Augen. Die Farbe ist die Haut. */
+function zombie(s: Skin, kind: number, color: number) {
+  const c = new THREE.Color(color), mix = (o: number, k: number) => c.clone().lerp(new THREE.Color(o), k).getHex(), skin = color, dark = mix(0x1c2418, 0.55), raw = 0x8c2f2a, bone = 0xd9cfae;
+  const wide = kind === BRUTE ? 1.42 : kind === BOSS ? 1.5 : kind === SPRINTER ? 0.86 : 1, glow = [0xffd23a, 0xff3b2a, 0xff8a1e, 0xc8ff2e, 0xffa21e, 0xff2a5a][kind];
+  const shirt = [0x4d5a66, 0x7a3038, 0x4a4338, 0x5c5470, 0x6e6a4a, 0x2c2f38][kind], pants = [0x33383f, 0x2a2d33, 0x3d3326, 0x33383f, 0x2f3440, 0x1f2126][kind];
+  legs(s, { pants, shoe: 0x2a2420, sole: 0x14120f, wide: kind === BRUTE || kind === BOSS ? 1.25 : 0.96 });
+  // Hosenbeine unten ausgefranst: das Schienbein schaut heraus
+  both((k, i) => { if (kind !== BOSS) s.on(B.SHIN_R + i).tube(i ? skin : dark, SKIN, [[0.36, 0.08, 0.094, k * LX, 0.014], [0.26, 0.07, 0.08, k * LX, 0.01], [0.17, 0.062, 0.068, k * LX, 0.004]]); });
+  const torso = (d: number): Ring[] => TORSO.map((r) => [r[0], (r[1] + d) * wide, (r[2] + d) * (1 + (wide - 1) * 0.8), 0, r[4] ?? 0, r[5]] as Ring);
+  s.bend(B.CHEST, B.HIP, 0.96, 1.06).tube(skin, SKIN, torso(0.002), undefined, undefined, 16);
+  // Hemd mit Loch an der Seite, darunter die Rippen
+  s.tube(shirt, CLOTH, torso(0.022).filter((r) => r[0] < 1.4), -0.75, 4.9, 18).tube(shirt, CLOTH, [[0.86, 0.17 * wide, 0.13 * wide], [0.93, 0.192 * wide, 0.15 * wide]], 0.3, 5.2, 16).on(B.CHEST);
+  for (let i = 0; i < 4; i++) s.tube(bone, SKIN, [[1.1 + i * 0.05, (0.178 + i * 0.012) * wide, 0.146 * (1 + (wide - 1) * 0.8)], [1.118 + i * 0.05, (0.182 + i * 0.012) * wide, 0.148 * (1 + (wide - 1) * 0.8)]], 5.0 - 6.283, 5.62 - 6.283, 10);
+  s.tube(raw, LEATHER, [[1.06, 0.166 * wide, 0.13 * wide], [1.3, 0.222 * wide, 0.148 * wide]], 4.96 - 6.283, 5.66 - 6.283, 10);
+  // Arme: kurzer Ärmel, dann Haut
+  arms(s, { sleeve: skin, cuff: dark, glove: dark, stuff: SKIN, wide: kind === BRUTE || kind === BOSS ? 1.5 : kind === SPRINTER ? 0.84 : 0.96 });
+  const aw = kind === BRUTE || kind === BOSS ? 1.5 : 1; both((k, i) => { s.on(B.ARM_R + i).tube(shirt, CLOTH, [[SY + 0.06, 0.06 * aw, 0.062 * aw, k * SX - k * 0.01], [SY + 0.01, 0.092 * aw, 0.096 * aw, k * SX], [SY - 0.07 - i * 0.05, 0.088 * aw, 0.092 * aw, k * SX]]).on(B.FORE_R + i); for (let j = 0; j < 3; j++) s.box(bone, SKIN, 0.012, 0.012, 0.06, k * SX - k * 0.02 + (j - 1) * 0.022, SY - ARM - FORE - 0.09, -0.05, 0.3); });
+  s.on(B.CHEST).tube(skin, SKIN, [[1.36, 0.085, 0.085], [1.45, 0.068, 0.075, 0, -0.004], [1.5, 0.068, 0.075]]);
+  // Kopf: eingefallene Augen, offener Kiefer, Haarreste
+  s.on(B.HEAD).tube(skin, SKIN, [[1.45, 0.06, 0.07, 0, -0.03], [1.49, 0.102, 0.118, 0, -0.034], [1.54, 0.122, 0.14, 0, -0.02], [1.6, 0.142, 0.158], [1.68, 0.146, 0.162, 0, 0.004], [1.75, 0.105, 0.12, 0, 0.01], [1.785, 0.002, 0.002, 0, 0.01]])
+    .box(0x1a0d0c, SKIN, 0.105, 0.058, 0.05, 0, 1.497, -0.132, 0.1).box(skin, SKIN, 0.028, 0.045, 0.034, 0, 1.572, -0.165, -0.25).ball(skin, SKIN, 0.034, 0.146, 1.58, 0.01, 0.5, 1, 0.8);
+  for (let i = -2; i <= 2; i++) s.box(bone, SKIN, 0.013, 0.018, 0.012, i * 0.021, 1.52, -0.153).box(bone, SKIN, 0.013, 0.015, 0.012, i * 0.02, 1.476, -0.15);
+  for (const k of [-1, 1]) s.box(0x14100e, SKIN, 0.062, 0.042, 0.014, k * 0.055, 1.612, -0.148, 0, -k * 0.3).ball(glow, GLOW, 0.017, k * 0.054, 1.612, -0.15);
+  if (kind !== BRUTE && kind !== BOSS) for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.05 + (i % 3) * 0.035; s.box(0x2b231c, KNIT, 0.05, 0.085, 0.02, Math.sin(a) * r, 1.765 - r * 0.25, 0.03 + Math.cos(a) * r, 0.5 * Math.cos(a), a, 0.4 * Math.sin(a)); }
+  if (kind === SPRINTER) s.tube(shirt, CLOTH, [[1.655, 0.15, 0.166, 0, 0.004], [1.695, 0.15, 0.166, 0, 0.005]], undefined, undefined, 16);
+  if (kind === BRUTE) { // Stahlplatten und Helm
+    s.tube(0x5a5f58, STEEL, [[1.63, 0.165, 0.18, 0, 0.004], [1.7, 0.158, 0.174, 0, 0.006], [1.78, 0.1, 0.115, 0, 0.01], [1.81, 0.002, 0.002, 0, 0.012]], undefined, undefined, 16).on(B.CHEST).tube(0x5a5f58, STEEL, [[1.08, 0.2, 0.175, 0, 0, 3], [1.32, 0.24, 0.185, 0, 0, 3]], -0.85, 0.85, 12);
+    both((k, i) => s.on(B.ARM_R + i).cap(0x6b4a34, STEEL, 0.17, k * Math.PI / 2, 3, 0.1, 1.5, k * (SX + 0.01), SY - 0.02, 0, 1, 0.9, 1));
+  }
+  if (kind === SPITTER) { // praller, leuchtender Kehlsack
+    s.on(B.CHEST).ball(mix(0xd8ff4a, 0.5), SKIN, 0.13, 0, 1.38, -0.1, 1.05, 0.95, 0.9); for (let i = 0; i < 7; i++) { const a = i * 0.9 - 2.7; s.ball(glow, GLOW, 0.022 + (i % 3) * 0.007, Math.sin(a) * 0.1, 1.37 + Math.cos(i * 2.1) * 0.06, -0.19 + Math.abs(Math.sin(a)) * 0.05); }
+    s.on(B.HEAD).ball(glow, GLOW, 0.03, 0, 1.495, -0.142, 1.3, 0.7, 0.6);
+  }
+  if (kind === BOMBER) { // aufgeblähter Bauch voller Glut
+    s.on(B.CHEST).ball(mix(0xff7a2a, 0.35), SKIN, 0.25, 0, 1.13, -0.08, 1.05, 1.05, 0.95); for (let i = 0; i < 12; i++) { const a = i * 2.4, r = Math.sqrt(i / 12) * 0.2; s.ball(glow, GLOW, 0.026 + (i % 3) * 0.012, Math.sin(a) * r, 1.13 + Math.cos(a) * r, -0.09 - Math.sqrt(Math.max(0, 0.0529 - r * r)) * 0.98); }
+    for (const k of [-1, 1]) s.ball(glow, GLOW, 0.05, k * 0.12, 1.3, 0.13).ball(mix(0xff7a2a, 0.5), SKIN, 0.07, k * 0.06, 1.18, 0.15);
+  }
+  if (kind === BOSS) { // Knochenstacheln, Ketten, glühender Kern
+    s.on(B.CHEST).ball(glow, GLOW, 0.075, 0, 1.24, -0.14, 1, 1, 0.6).tube(0x23262d, STEEL, [[1.12, 0.2, 0.24, 0, 0, 3], [1.17, 0.21, 0.25, 0, 0, 3]], -0.6, 0.6, 12); for (let i = 0; i < 3; i++) s.box(0x23262d, STEEL, 0.3, 0.022, 0.02, 0, 1.18 + i * 0.06, -0.21, 0, 0, (i - 1) * 0.35);
+    for (let i = 0; i < 6; i++) for (const k of [-1, 1]) s.add(new THREE.ConeGeometry(0.036 - i * 0.003, 0.3 - i * 0.03, 6), bone, SKIN, k * (0.05 + i * 0.045), 1.38 - i * 0.055, 0.2, 1.05, 0, -k * i * 0.16);
+    both((k, i) => { s.on(B.ARM_R + i); for (let j = 0; j < 3; j++) s.add(new THREE.ConeGeometry(0.032, 0.19, 6), bone, SKIN, k * (SX + 0.06), SY + 0.06 - j * 0.07, (j - 1) * 0.05, 0, 0, -k * (0.7 + j * 0.35)); s.on(B.FORE_R + i).tube(0x23262d, STEEL, [[SY - ARM - 0.08, 0.085, 0.09, k * SX], [SY - ARM - 0.17, 0.08, 0.085, k * SX]]); });
+    s.on(B.HEAD); for (const k of [-1, 1]) s.add(new THREE.ConeGeometry(0.03, 0.26, 8), bone, SKIN, k * 0.14, 1.79, -0.02, -0.35, 0, -k * 0.75).add(new THREE.ConeGeometry(0.02, 0.15, 6), bone, SKIN, k * 0.09, 1.82, 0.0, -0.2, 0, -k * 0.35);
+  }
+}
+
 const cache = new Map<string, THREE.BufferGeometry>();
 /** Nach einem Wechsel der Formqualität neu bauen lassen */
 export function clearFighters() { cache.clear(); }
@@ -329,7 +376,7 @@ function geometry(color: number, look: number, near: boolean) {
   const key = color + '/' + look + near; let g = cache.get(key); if (g) return g;
   const was = isFine(); if (!near) setFine(false);
   const s = new Skin(), t = tint(color);
-  OUTFITS[outfitOf(look)](s, t); s.on(B.CHEST).tube(BLACK, KNIT, [[1.36, 0.085, 0.085], [1.45, 0.07, 0.078, 0, -0.004], [1.5, 0.07, 0.078]]); s.on(B.HEAD); HEADS[headOf(look)](s, t); BACKS[backOf(look)](s, t);
+  if (isMob(look)) zombie(s, look & 7, color); else { OUTFITS[outfitOf(look)](s, t); s.on(B.CHEST).tube(BLACK, KNIT, [[1.36, 0.085, 0.085], [1.45, 0.07, 0.078, 0, -0.004], [1.5, 0.07, 0.078]]); s.on(B.HEAD); HEADS[headOf(look)](s, t); BACKS[backOf(look)](s, t); }
   g = s.build(); setFine(was); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.5);
   // Online kommen immer neue Leute vorbei: die ältesten Formen wieder freigeben. Wird eine noch benutzt, lädt sie einfach neu.
   if (cache.size >= 48) { const old = cache.keys().next().value!; cache.get(old)!.dispose(); cache.delete(old); }
@@ -376,12 +423,13 @@ export class Figure {
     this.gun = new THREE.Mesh(gunGeometry(0), gunMat); this.gun.scale.setScalar(1.15);
     flame ??= new Parts().cyl(0xffffff, 0.004, 0.045, 0.3, 0.12, 0.09, 0.16, 1.15, 0, 0, 8).cyl(0xffffff, 0.004, 0.045, 0.3, -0.12, 0.09, 0.16, 1.15, 0, 0, 8).build();
     this.fire = new THREE.Mesh(flame, HOT); this.fire.visible = false;
+    if (isMob(look)) { this.mob = true; this.gun.visible = false; this.root.scale.setScalar(scaleOf(look)); this.tilt = (Math.random() - 0.5) * 0.5; }
     this.root.add(this.mesh, this.gun, this.fire);
     for (const o of [this.mesh, this.gun]) { o.castShadow = shadow; o.receiveShadow = shadow; if (shadow) o.layers.enable(MOVING); }
   }
   /** Abstand zur Kamera: weit weg genügt die einfache Form */
-  detail(d: number) { if (!isFine()) return; const near = this.near ? d < 20 : d < 17; if (near !== this.near) { this.near = near; this.mesh.geometry = geometry(this.color, this.look, near); } }
-  private near = true;
+  detail(d: number) { if (!isFine()) return; const k = this.mob ? 0.55 : 1, near = this.near ? d < 20 * k : d < 17 * k; if (near !== this.near) { this.near = near; this.mesh.geometry = geometry(this.color, this.look, near); } }
+  private near = true; private mob = false; private strike = 0; private was2 = false; private tilt = 0;
   dispose() { this.root.removeFromParent(); this.mesh.skeleton.dispose(); }
 
   /** Zwei Knochen von S nach T, der Knick zeigt zu `pole` */
@@ -395,6 +443,17 @@ export class Figure {
     by.subVectors(a, b).normalize(); bz.copy(P).addScaledVector(by, -P.dot(by)).normalize(); bx.crossVectors(by, bz); this.bones[bone].quaternion.setFromRotationMatrix(basis.makeBasis(bx, by, bz)); this.bones[bone].position.copy(a);
   }
 
+  /** Zombies greifen nach vorn. Beim Ausholen gehen die Arme hoch, danach schlagen sie herunter */
+  private reach(r: RemoteState, dt: number, run: number) {
+    if (this.was2 && !r.aim) this.strike = 1; this.was2 = r.aim; this.strike = Math.max(0, this.strike - dt * 3.2); this.kick += ((r.aim ? 1 : 0) - this.kick) * (1 - Math.exp(-dt * 9)) + dt * 9 * (r.aim ? 1 : 0); this.kick = Math.min(1, this.kick);
+    const up = this.kick, hit = Math.sin(this.strike * Math.PI);
+    for (let i = 0; i < 2; i++) {
+      const m = i ? -1 : 1, sway = Math.sin(this.t * 2.1 + i * 2) * 0.05 + Math.sin(this.phase + i * Math.PI) * 0.09 * run;
+      pole.set(m * 0.35, -1, 0.1); S.set(m * SX, SY - 1, 0).applyQuaternion(chestQ).add(chest);
+      T.set(m * (0.2 + up * 0.17 - hit * 0.1), 0.38 + sway - i * 0.09 + up * 0.41 - hit * 0.45, -0.52 + up * 0.31).applyQuaternion(chestQ).add(chest); this.limb(B.ARM_R + i, B.FORE_R + i, ARM, FORE);
+    }
+  }
+
   update(r: RemoteState, dt: number) {
     const g = this.root; g.visible = r.alive; if (!r.alive) { this.seen = false; return; }
     if (!this.seen) { this.seen = true; this.px = r.x; this.py = r.y; this.pz = r.z; this.vx = this.vz = this.vy = 0; }
@@ -406,8 +465,8 @@ export class Figure {
     if (r.grounded && !this.was) this.dip = Math.min(1, Math.max(0, -this.vy) / 9); this.was = r.grounded; this.vy += (cy - this.vy) * ease(20); this.dip = Math.max(0, this.dip - dt * 4.5);
     const sin = Math.sin(r.yaw), cos = Math.cos(r.yaw), fwd = -(this.vx * sin + this.vz * cos), right = this.vx * cos - this.vz * sin, speed = Math.hypot(fwd, right);
     // Beine drehen sich in die Laufrichtung, rückwärts läuft der Schritt andersherum
-    let turn = speed > 0.6 ? Math.atan2(right, fwd) : 0, dir = 1; if (Math.abs(turn) > 1.75) { turn -= Math.sign(turn) * Math.PI; dir = -1; }
-    this.hipYaw += (-turn * 0.8 - this.hipYaw) * ease(10); this.phase += dt * Math.min(speed, 13) * 1.5 * dir;
+    const size = this.mob ? this.root.scale.x : 1; let turn = speed > 0.6 ? Math.atan2(right, fwd) : 0, dir = 1; if (Math.abs(turn) > 1.75) { turn -= Math.sign(turn) * Math.PI; dir = -1; }
+    this.hipYaw += (-turn * 0.8 - this.hipYaw) * ease(10); this.phase += dt * Math.min(speed, 13) * 1.5 * dir / size;
     const to = (on: boolean, now: number, k: number) => now + ((on ? 1 : 0) - now) * ease(k);
     this.wAir = to(!r.grounded && !r.sliding, this.wAir, 13); this.wSlide = to(r.sliding, this.wSlide, 14); this.wCrouch = to(r.crouched && !r.sliding, this.wCrouch, 15); this.wRun += (Math.min(1, speed / 6.5) - this.wRun) * ease(12); this.fall += (Math.max(-1, Math.min(1, -this.vy / 7)) - this.fall) * ease(9);
     this.lean += (r.lean - this.lean) * ease(20);
@@ -438,8 +497,11 @@ export class Figure {
     if (this.jolt > 0) this.jolt = Math.max(0, this.jolt - dt * 6); this.kick = Math.max(0, this.kick - dt * 9);
     const shake = Math.sin(this.jolt * 9) * this.jolt * 0.2 * this.side, twist = -0.42 + Math.sin(this.phase) * 0.09 * run;
     chestQ.setFromEuler(e.set(lean + r.pitch * 0.35 + this.kick * 0.04 + this.jolt * 0.1, twist, roll + shake - this.lean * 0.32)); chest.set(0, 0.1, 0).applyQuaternion(hipQ).add(hip);
+    if (this.mob) chestQ.setFromEuler(e.set(lean - 0.12 + this.jolt * 0.25 - this.strike * 0.35, Math.sin(this.phase) * 0.22 * run, roll + shake + Math.sin(this.phase) * 0.09 * run + Math.sin(this.t * 1.3) * 0.03));
     this.bones[B.CHEST].position.copy(chest); this.bones[B.CHEST].quaternion.copy(chestQ);
-    this.bones[B.HEAD].position.set(0, NECK - 1 + breath * 0.003, 0).applyQuaternion(chestQ).add(chest); headQ.setFromEuler(e.set(r.pitch * 0.75 + lerp(0, 0.12, crouch), -0.05, shake * 0.6 - 0.05)); this.bones[B.HEAD].quaternion.copy(headQ);
+    this.bones[B.HEAD].position.set(0, NECK - 1 + breath * 0.003, 0).applyQuaternion(chestQ).add(chest); headQ.setFromEuler(e.set(r.pitch * 0.75 + lerp(0, 0.12, crouch), -0.05, shake * 0.6 - 0.05 + this.tilt)); this.bones[B.HEAD].quaternion.copy(headQ);
+
+    if (this.mob) { this.reach(r, dt, run); return; }
 
     // Waffe vor der rechten Schulter, beim Zielen näher am Auge
     gunQ.setFromEuler(e.set(r.pitch + this.kick * 0.07 - run * 0.06 * (r.aim ? 0 : 1), 0.02, roll * 0.5)); const len = MUZZLE[r.weapon], small = short(r.weapon);

@@ -1,9 +1,10 @@
-export type ModeId = 'ffa' | 'team' | 'zone' | 'gungame' | 'marken' | 'krone' | 'infektion';
+export type ModeId = 'ffa' | 'team' | 'zone' | 'gungame' | 'marken' | 'krone' | 'infektion' | 'zombies';
 export interface Side { name: string; color: number; wins: string }
 export interface Mode { id: ModeId; name: string; blurb: string; teams: boolean; goal: number; time: number; unit: string; sides: [Side, Side] }
 
 const RB: [Side, Side] = [{ name: 'Rot', color: 0xd8432b, wins: 'Rot gewinnt' }, { name: 'Blau', color: 0x2a78b5, wins: 'Blau gewinnt' }];
 const INFECTED: [Side, Side] = [{ name: 'Infizierte', color: 0x7fb52a, wins: 'Alle sind infiziert' }, { name: 'Überlebende', color: 0x2a78b5, wins: 'Die Überlebenden gewinnen' }];
+const UNDEAD: [Side, Side] = [{ name: 'Zombies', color: 0x7fa05a, wins: '' }, { name: 'Überlebende', color: 0x2a78b5, wins: '' }];
 
 export const MODES: Record<ModeId, Mode> = {
   ffa: { id: 'ffa', name: 'Jeder gegen jeden', blurb: 'Wer zuerst 25 Abschüsse hat, gewinnt.', teams: false, goal: 25, time: 300, unit: 'Abschüsse', sides: RB },
@@ -13,6 +14,7 @@ export const MODES: Record<ModeId, Mode> = {
   marken: { id: 'marken', name: 'Marken sammeln', blurb: 'Ausgeschaltete Gegner lassen ihre Marke fallen. Bring sie zur Abgabe: je mehr auf einmal, desto mehr Punkte.', teams: true, goal: 60, time: 420, unit: 'Punkte', sides: RB },
   krone: { id: 'krone', name: 'Kronenjagd', blurb: 'Alle jagen eine Krone. Wer sie trägt, sammelt Sekunden, aber nur solange er rennt.', teams: false, goal: 30, time: 300, unit: 'Sekunden', sides: RB },
   infektion: { id: 'infektion', name: 'Infektion', blurb: 'Einer ist infiziert und steckt mit dem Messer alle an. Bleib gesund, bis die Zeit um ist.', teams: true, goal: 0, time: 100, unit: 'Punkte', sides: INFECTED },
+  zombies: { id: 'zombies', name: 'Zombie-Wellen', blurb: 'Haltet zusammen durch, solange es geht. Nach jeder Welle suchst du dir ein Upgrade aus, jede fünfte bringt einen Boss.', teams: true, goal: 0, time: 0, unit: 'Abschüsse', sides: UNDEAD },
 };
 export const MODE_IDS = Object.keys(MODES) as ModeId[];
 export const isMode = (v: unknown): v is ModeId => typeof v === 'string' && MODE_IDS.includes(v as ModeId);

@@ -105,6 +105,13 @@ export class Sound {
   clink(near: number, pan: number) { if (!this.ctx) return; const g = near * near; this.tone('sine', 0.09, 0.22 * g, 3400, 3300, pan); this.tone('sine', 0.12, 0.12 * g, 5200, 5100, pan, 0.02); }
   zap(near: number, pan: number) { if (!this.ctx || near < 0.03) return; const g = near * near; this.hiss(0.14, 0.3 * g, 6500, 2200, 3, pan); this.tone('sawtooth', 0.12, 0.09 * g, 2400, 300, pan, 0.01); }
   hole(near: number, pan: number) { if (!this.ctx || near < 0.03) return; const g = near * near; this.tone('sine', 1.05, 0.55 * g, 46, 190, pan); this.tone('sawtooth', 1, 0.06 * g, 120, 900, pan); this.hiss(1, 0.35 * g, 200, 2600, 1.4, pan); }
+  /** Knurren: tief und rau, große klingen tiefer */
+  growl(near: number, pan: number, size = 1) { if (!this.ctx || near < 0.05) return; const g = near * near, f = (78 + Math.random() * 34) / size, l = 0.45 + Math.random() * 0.4; this.tone('sawtooth', l, 0.16 * g, f * 1.25, f * 0.7, pan); this.tone('sawtooth', l, 0.12 * g, f * 1.31, f * 0.74, pan, 0.01); this.hiss(l, 0.32 * g, 520 / size, 240 / size, 3.5, pan); }
+  /** Ein Zombie geht zu Boden */
+  splat(near: number, pan: number, size = 1) { if (!this.ctx || near < 0.03) return; const g = near * near; this.hiss(0.18, 0.5 * g, 900 / size, 160, 0.9, pan, 'lowpass'); this.tone('sine', 0.16, 0.25 * g, 170 / size, 50, pan); }
+  /** Neue Welle: zwei Hörner, beim Boss eines tiefer */
+  horn(boss: boolean) { if (!this.ctx) return; (boss ? [87, 65, 65] : [131, 98]).forEach((f, i) => { this.tone('sawtooth', 0.9, 0.13, f, f * 0.97, 0, i * 0.32); this.tone('square', 0.9, 0.05, f * 2.01, f * 1.95, 0, i * 0.32); }); }
+  pickup() { if (!this.ctx) return; [523, 784, 1047, 1568].forEach((f, i) => { this.tone('triangle', 0.25, 0.14, f, f, 0, i * 0.045); this.tone('sine', 0.4, 0.07, f * 2, f * 2, 0, i * 0.045); }); }
   stage() { if (!this.ctx) return; [440, 554, 659, 880].forEach((f, i) => this.tone('square', 0.09, 0.09, f, f, 0, i * 0.055)); }
   boom(near: number, pan: number) { if (!this.ctx) return; const g = near * near; this.hiss(0.7, 1.1 * g, 900, 50, 0.4, pan, 'lowpass'); this.tone('sine', 0.5, 0.7 * g, 110, 28, pan); for (let i = 0; i < 3; i++) this.tone('triangle', 0.15, 0.07 * g, 1500 + i * 730, 1300 + i * 600, pan, 0.08 + i * 0.07); }
   /** Eigener Schuss: kurzer Druck im Bauch dazu, je nach Wucht der Waffe */

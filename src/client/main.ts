@@ -69,7 +69,7 @@ function shop() {
   looks('heads', HEADS, () => headOf(d.look), (i) => wear(i, backOf(l), outfitOf(l))); looks('outfits', OUTFITS, () => outfitOf(d.look), (i) => wear(headOf(l), backOf(l), i)); looks('backs', BACKS, () => backOf(d.look), (i) => wear(headOf(l), i, outfitOf(l)));
   $('badgewall').replaceChildren(...Object.entries(BADGES).map(([t, b]) => { const n = d.badges[t] ?? 0, e = el('div', n ? '' : 'leer'); e.append(badgeArt(t), el('span', '', n > 1 ? `${n}x ${t}` : t), el('small', '', b.how)); return e; }));
   const row = (a: string, b: string | number) => { const r = el('div', 'row', a); r.append(el('output', '', String(b))); return r; };
-  $('stats').replaceChildren(row('Runden, davon gewonnen', `${d.rounds}, ${d.wins}`), row('Abschüsse und Tode', `${d.kills}, ${d.deaths}`), row('Kopftreffer', d.heads || '0'), row('Beste Serie', d.streak || '0'), row('Trefferquote', d.shots ? `${Math.min(100, Math.round(d.hits / d.shots * 100))} %` : 'noch keine'));
+  $('stats').replaceChildren(row('Runden, davon gewonnen', `${d.rounds}, ${d.wins}`), row('Abschüsse und Tode', `${d.kills}, ${d.deaths}`), row('Kopftreffer', d.heads || '0'), row('Weiteste Zombie-Welle', d.wave || '0'), row('Beste Serie', d.streak || '0'), row('Trefferquote', d.shots ? `${Math.min(100, Math.round(d.hits / d.shots * 100))} %` : 'noch keine'));
 }
 levelName();
 /** Die eigene Figur steht an einem Startpunkt und dreht sich, die Kamera schaut auf den freien Teil neben der Schublade. */
@@ -95,8 +95,11 @@ function fill(i: HTMLInputElement) { i.style.setProperty('--p', ((Number(i.value
 const name = $<HTMLInputElement>('name'); name.value = S.name; name.oninput = () => { S.name = name.value.trim(); save(); };
 const paintWhere = radios($('where'), [], () => (pick.online ? 'online' : 'local'), (v) => { pick.online = v === 'online'; where(); });
 $('roomcode').oninput = () => where();
-function where() { $('localopt').hidden = pick.online; $('onlineopt').hidden = !pick.online; $('maps').dataset.note = pick.online && !$<HTMLInputElement>('roomcode').value.trim() ? 'Online legt der Raum die Map fest' : getMap(pick.map).blurb; paintWhere(); }
-radios($('modes'), MODE_IDS.map((m) => [m, MODES[m].name, MODES[m].blurb]), () => pick.mode, (v) => (pick.mode = v as ModeId));
+function where() {
+  const z = pick.mode === 'zombies'; $('botfield').hidden = z; $('where').querySelector('[data-v=local]')!.textContent = z ? 'Allein' : 'Übung mit Bots';
+  $('localopt').hidden = pick.online; $('onlineopt').hidden = !pick.online; $('maps').dataset.note = pick.online && !$<HTMLInputElement>('roomcode').value.trim() ? 'Online legt der Raum die Map fest' : getMap(pick.map).blurb; paintWhere();
+}
+radios($('modes'), MODE_IDS.map((m) => [m, MODES[m].name, MODES[m].blurb]), () => pick.mode, (v) => { pick.mode = v as ModeId; where(); });
 radios($('maps'), MAP_IDS.map((m) => [m, getMap(m).name]), () => pick.map, (v) => { pick.map = v as MapId; where(); if (!game && shown !== pick.map) backdrop(); });
 radios($('guns'), PRIMARIES.map((i) => [String(i), WEAPONS[i].name, WEAPONS[i].hint]), () => String(S.primary), (v) => { S.primary = Number(v); game?.loadout(S.primary, me.d.look); armName(); play(S.primary); });
 function armName() { $('armname').textContent = WEAPONS[S.primary].name; }

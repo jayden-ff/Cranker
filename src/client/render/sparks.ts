@@ -40,7 +40,7 @@ export class Sparks {
     this.dots = new THREE.Points(g, glow(`attribute vec4 a,b,c,d; uniform float time,high; varying vec4 k; void main(){ float t=time-a.w,f=t/b.w; if(f<0.||f>=1.){ gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=0.; return; }
       vec3 p; if(d.w>.5){ float r=pow(1.-f,.7), w=d.z*t*(1.+2.*f), s=sin(w), q=cos(w); p=a.xyz+vec3(b.x*q-b.z*s,b.y*r,b.x*s+b.z*q)*r; }
       else { p=a.xyz+b.xyz*(1.-exp(-d.y*t))/d.y; p.y-=.5*d.x*t*t; float w=a.w*91.+b.x*7.; p+=d.z*t*vec3(sin(t*11.+w),cos(t*9.+w*1.7),sin(t*10.+w*2.3)); }
-      vec4 m=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*m; float s=c.w*(1.-f*f)*high*projectionMatrix[1][1]/max(.3,-m.z); gl_PointSize=clamp(s,1.5,high*.09); k=vec4(c.rgb*min(1.,s/1.5)*smoothstep(.25,.9,-m.z),f); }`,
+      vec4 m=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*m; float s=c.w*(1.-f*f)*high*projectionMatrix[1][1]/max(.3,-m.z); gl_PointSize=clamp(s,1.5,high*.09); k=vec4(c.rgb*min(1.,s/1.5)*(.12+.88*smoothstep(.5,2.6,-m.z)),f); }`,
     `varying vec4 k; uniform float gain; void main(){ vec2 u=gl_PointCoord*2.-1.; float e=1.-dot(u,u); if(e<=0.) discard; e*=e; gl_FragColor=vec4((k.rgb*e+vec3(e*e*e*.6)*k.rgb)*gain*(1.-k.w*k.w),1.);\nEND }`, { ...this.u, gain }));
     const ribbon = new THREE.InstancedBufferGeometry(), pos: number[] = [], ix: number[] = [];
     for (let i = 0; i <= SEG; i++) { pos.push(i / SEG, -1, 0, i / SEG, 1, 0); if (i) ix.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1); }
@@ -50,8 +50,8 @@ export class Sparks {
     this.rays = new THREE.Mesh(ribbon, glow(`attribute vec4 a,b,c,d; uniform float time; varying vec4 k; float h(float n){ return fract(sin(n*127.1)*43758.5453)*2.-1.; }
       void main(){ float f=(time-a.w)/b.w; if(f<0.||f>=1.){ gl_Position=vec4(2.,2.,2.,1.); return; }
       vec3 q=b.xyz-a.xyz; float l=length(q); vec3 z=q/max(l,.001), x=normalize(cross(z,abs(z.y)>.95?vec3(1.,0.,0.):vec3(0.,1.,0.))), y=cross(x,z); float t=position.x, i=t*${SEG}., n=d.y+floor(time*28.)*3.7, end=smoothstep(0.,.08,t)*smoothstep(1.,.94,t);
-      vec3 p=a.xyz+q*t+(x*h(i+n)+y*h(i*1.7+n+9.))*d.x*end; float w=t*d.w*6.283+d.y; p+=(x*cos(w)+y*sin(w))*d.z*(.4+f)*smoothstep(0.,.05,t);
-      vec3 e=normalize(cross(z,p-cameraPosition)+1e-5); float s=c.w*(1.-f*.7); gl_Position=projectionMatrix*viewMatrix*vec4(p+e*position.y*s,1.); k=vec4(c.rgb*(1.-f),position.y); }`,
+      vec3 p=a.xyz+q*t+(x*h(i+n)+y*h(i*1.7+n+9.))*min(d.x,l*.14)*end; float w=t*d.w*6.283+d.y; p+=(x*cos(w)+y*sin(w))*d.z*(.4+f)*smoothstep(0.,.05,t);
+      vec3 e=normalize(cross(z,p-cameraPosition)+1e-5); float o=smoothstep(.4,2.6,distance(p,cameraPosition)), s=c.w*(1.-f*.7)*(.45+.55*o); gl_Position=projectionMatrix*viewMatrix*vec4(p+e*position.y*s,1.); k=vec4(c.rgb*(1.-f)*(.2+.8*o),position.y); }`,
     `varying vec4 k; uniform float gain; void main(){ float e=1.-abs(k.w), c=smoothstep(.55,.95,e); gl_FragColor=vec4((k.rgb*e*e+vec3(dot(k.rgb,vec3(.33)))*c)*gain,1.);\nEND }`, { time: this.u.time, gain }));
     this.dots.onBeforeRender = (r) => { const t = r.getRenderTarget(); this.u.high.value = (t ? t.viewport.w : r.getDrawingBufferSize(px).y) * 0.5; };
     for (const o of [this.dots, this.rays]) { o.frustumCulled = false; o.visible = false; o.renderOrder = 6; this.group.add(o); }
@@ -91,7 +91,7 @@ export class Sparks {
 }
 
 /** Wie die Energiewaffen aussehen: Haupt- und Zweitfarbe */
-export const ENERGY: Record<number, [number, number]> = { 16: [0x46d9ff, 0xffffff], 18: [0x9a6bff, 0xff7bf0], 20: [0x5aa8ff, 0xd9f0ff], 21: [0xff2a4d, 0xffa23a], 22: [0x7fe9ff, 0xffffff], 23: [0xffb02e, 0xff4a7a], 24: [0x8a3dff, 0xff8a3c], 25: [0x38ffb0, 0xfff36b] };
+export const ENERGY: Record<number, [number, number]> = { 16: [0x46d9ff, 0xffffff], 18: [0x9a6bff, 0xff7bf0], 20: [0x5aa8ff, 0xd9f0ff], 21: [0xff2a4d, 0xffa23a], 22: [0x7fe9ff, 0xffffff], 23: [0xffb02e, 0xff4a7a], 24: [0x8a3dff, 0xff8a3c], 25: [0x38ffb0, 0xfff36b], 26: [0x9dff2e, 0xe6ff7a] };
 
 /** Alles, was die Energiewaffen auslösen. Die Zahlen hier dürfen groß sein, ein Partikel kostet nach dem Start nichts mehr. */
 export class EnergyFx {
@@ -119,6 +119,10 @@ export class EnergyFx {
     s.nova(x, y, z, 26 * r, c, r, 0.45, 0.07); s.spray(x, y, z, 16 * r, d, r * 4, 0.7, 0.045); s.dot(x, y, z, 0, 0, 0, 0.16, r * 0.5, d);
     if (w === 24) { s.nova(x, y, z, 160, d, r * 1.5, 0.7, 0.06, 0.12); s.spray(x, y, z, 80, c, 16, 1.1, 0.06, 0, 0.4, 0, 9); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; s.ray(x, y, z, x + Math.cos(a) * r, y + R() * r * 0.6, z + Math.sin(a) * r, c, 0.08, 0.3, 0.5); } }
   }
+  /** Zombie steigt aus dem Boden */
+  rise(x: number, y: number, z: number, r: number) { const s = this.s; for (let i = 0; i < 4; i++) s.spray(x, y + 0.1 + i * 0.3 * r, z, 14 * r, i % 2 ? 0x9dff2e : 0x3fbf4a, 2.2, 0.9, 0.06 * r, 0, 0.9, 0, -1, 2, 0.8); s.nova(x, y + 0.1, z, 30 * r, 0x5fd05a, 1.1 * r, 0.6, 0.05, 0.1); }
+  /** Druckwelle am Boden */
+  stomp(x: number, y: number, z: number, r: number) { const s = this.s; s.nova(x, y + 0.25, z, 30 * r, 0xffb02e, r * 0.95, 0.55, 0.08, 0.04); s.nova(x, y + 0.15, z, 18 * r, 0xffffff, r * 0.8, 0.4, 0.05, 0.1); }
   /** Schwarzes Loch, einmal pro Bild, solange es offen ist */
   hole(x: number, y: number, z: number, r: number, dt: number) {
     const s = this.s, [c, d] = ENERGY[24], n = dt * 60; s.suck(x, y, z, 14 * n, c, r, 0.75, 0.06); s.suck(x, y, z, 7 * n, d, r * 0.55, 0.5, 0.045); if (Math.random() < 0.25 * n) { const a = Math.random() * 6.283; s.ray(x, y, z, x + Math.cos(a) * r * 0.7, y + R(), z + Math.sin(a) * r * 0.7, c, 0.04, 0.14, 0.45); }
