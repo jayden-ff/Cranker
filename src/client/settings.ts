@@ -6,26 +6,51 @@ export interface Gfx {
   material: 0 | 1 | 2;
   textures: 0 | 1 | 2 | 3;
   ao: 0 | 1 | 2;
+  /** Schattenkanten: 0 scharf, 1 weich, je weiter der Schatten fällt, 2 dasselbe feiner und mit Schatten in kleinsten Ritzen */
+  soft: 0 | 1 | 2;
+  /** Tiefe in Steinen und Fugen: 0 aufgemalt, 1 räumlich, 2 räumlich mit eigenem Schatten */
+  relief: 0 | 1 | 2;
+  /** Farbe strahlt von beleuchteten Flächen auf ihre Umgebung ab */
+  gi: boolean;
+  /** Schüsse, Explosionen und Leuchtgeschosse erhellen die Umgebung */
+  lights: boolean;
+  /** Schatten der Wolken ziehen über die Map */
+  clouds: boolean;
   bloom: boolean;
   shafts: boolean;
   /** Farbstimmung, Schärfe, Korn und Farbsaum am Rand */
   film: boolean;
-  grass: 0 | 1 | 2;
+  grass: 0 | 1 | 2 | 3;
   /** 1: TAA (aus mehreren Bildern zusammengesetzt), 4 und 8: Mehrfach-Abtastung */
   msaa: 0 | 1 | 4 | 8;
   water: 0 | 1 | 2;
   particles: 0 | 1 | 2;
   decor: boolean;
+  /** Tageszeit, gehört nicht zur Stufe */
+  time?: Daytime;
 }
-export type Preset = 'potato' | 'niedrig' | 'mittel' | 'hoch' | 'ultra';
+export const DAYTIMES = { map: 'Wie die Map', morgen: 'Morgen', mittag: 'Mittag', abend: 'Abend', nacht: 'Nacht', grau: 'Bewölkt' } as const;
+export type Daytime = keyof typeof DAYTIMES;
+export type Preset = 'potato' | 'niedrig' | 'mittel' | 'hoch' | 'ultra' | 'extrem';
 export const PRESETS: Record<Preset, Gfx> = {
-  potato: { scale: 0.5, autoScale: true, shadows: 0, material: 0, textures: 0, ao: 0, bloom: false, shafts: false, film: false, grass: 0, msaa: 0, water: 0, particles: 0, decor: false },
-  niedrig: { scale: 0.75, autoScale: true, shadows: 0, material: 0, textures: 1, ao: 0, bloom: false, shafts: false, film: false, grass: 0, msaa: 0, water: 0, particles: 1, decor: true },
-  mittel: { scale: 1, autoScale: true, shadows: 1, material: 1, textures: 1, ao: 0, bloom: false, shafts: false, film: false, grass: 0, msaa: 4, water: 1, particles: 1, decor: true },
-  hoch: { scale: 1, autoScale: true, shadows: 2, material: 1, textures: 2, ao: 1, bloom: true, shafts: false, film: true, grass: 1, msaa: 1, water: 1, particles: 2, decor: true },
-  ultra: { scale: 1, autoScale: true, shadows: 3, material: 2, textures: 3, ao: 2, bloom: true, shafts: true, film: true, grass: 2, msaa: 1, water: 2, particles: 2, decor: true },
+  potato: { scale: 0.5, autoScale: true, shadows: 0, material: 0, textures: 0, ao: 0, soft: 0, relief: 0, gi: false, lights: false, clouds: false, bloom: false, shafts: false, film: false, grass: 0, msaa: 0, water: 0, particles: 0, decor: false },
+  niedrig: { scale: 0.75, autoScale: true, shadows: 0, material: 0, textures: 1, ao: 0, soft: 0, relief: 0, gi: false, lights: false, clouds: false, bloom: false, shafts: false, film: false, grass: 0, msaa: 0, water: 0, particles: 1, decor: true },
+  mittel: { scale: 1, autoScale: true, shadows: 1, material: 1, textures: 1, ao: 0, soft: 0, relief: 0, gi: false, lights: false, clouds: true, bloom: false, shafts: false, film: false, grass: 0, msaa: 4, water: 1, particles: 1, decor: true },
+  hoch: { scale: 1, autoScale: true, shadows: 2, material: 1, textures: 2, ao: 1, soft: 0, relief: 0, gi: false, lights: true, clouds: true, bloom: true, shafts: false, film: true, grass: 1, msaa: 1, water: 1, particles: 2, decor: true },
+  ultra: { scale: 1, autoScale: true, shadows: 3, material: 2, textures: 3, ao: 2, soft: 1, relief: 1, gi: true, lights: true, clouds: true, bloom: true, shafts: true, film: true, grass: 2, msaa: 1, water: 2, particles: 2, decor: true },
+  extrem: { scale: 1.25, autoScale: true, shadows: 3, material: 2, textures: 3, ao: 2, soft: 2, relief: 2, gi: true, lights: true, clouds: true, bloom: true, shafts: true, film: true, grass: 3, msaa: 1, water: 2, particles: 2, decor: true },
 };
-export const PRESET_NAMES: Record<Preset, string> = { potato: 'Potato', niedrig: 'Niedrig', mittel: 'Mittel', hoch: 'Hoch', ultra: 'Ultra' };
+export const PRESET_NAMES: Record<Preset, string> = { potato: 'Potato', niedrig: 'Niedrig', mittel: 'Mittel', hoch: 'Hoch', ultra: 'Ultra', extrem: 'Extrem' };
+
+/** Bildeinstellungen: wirken sofort und auf jeder Stufe, ohne die Map neu aufzubauen. 1 heißt normal. */
+export interface Pic {
+  style: Style; bright: number; contrast: number; sat: number; /** -1 kalt bis 1 warm */ warm: number;
+  bloom: number; haze: number; rays: number; sharp: number; grain: number; vig: number; fringe: number;
+  /** Bewegungsunschärfe, 0 aus */ blur: number; /** Hintergrund beim Zielen unscharf */ dof: boolean;
+}
+export const STYLES = { normal: 'Normal', kraeftig: 'Kräftig', warm: 'Sommer', kalt: 'Eisig', retro: 'Alte Kamera', duester: 'Düster', neon: 'Neon', comic: 'Comic', grau: 'Schwarz-Weiß' } as const;
+export type Style = keyof typeof STYLES;
+export const PIC: Pic = { style: 'normal', bright: 1, contrast: 1, sat: 1, warm: 0, bloom: 1, haze: 1, rays: 1, sharp: 1, grain: 1, vig: 1, fringe: 1, blur: 0, dof: false };
 
 export const ACTIONS = {
   vor: ['KeyW', 'Vorwärts'], zurueck: ['KeyS', 'Rückwärts'], links: ['KeyA', 'Links'], rechts: ['KeyD', 'Rechts'],
@@ -37,7 +62,7 @@ export type Action = keyof typeof ACTIONS;
 
 export interface Settings {
   name: string; token: string; primary: number;
-  preset: Preset | 'eigen'; gfx: Gfx;
+  preset: Preset | 'eigen'; gfx: Gfx; pic: Pic; time: Daytime; /** Höchstens so viele Bilder pro Sekunde, 0 ohne Grenze */ cap: number;
   fov: number; sens: number; aimSens: number; volume: number; music: number; cross: 'kreuz' | 'punkt' | 'beides'; crossColor: string; crossSize: number; /** Kamera-Wackeln und Rückstoß im Bild, 0 bis 1 */ shake: number; /** Mündungsfeuer und Aufleuchten bei Treffern, 0 bis 1 */ flash: number; dmgNumbers: boolean; fps: boolean;
   /** Beim Spielen ins Vollbild gehen, nur dort lässt sich Strg + W abfangen */
   full: boolean;
@@ -82,6 +107,15 @@ function guess(): Preset {
   return cores <= 4 ? 'potato' : 'niedrig';
 }
 
+/** Gespeicherte Werte prüfen, damit eine alte oder kaputte Datei kein schwarzes Bild macht */
+export function cleanPic(raw: unknown): Pic {
+  const o = { ...PIC } as Record<string, unknown>, r = (raw ?? {}) as Record<string, unknown>;
+  for (const [k, v] of Object.entries(PIC)) if (typeof r[k] === typeof v && (typeof v !== 'number' || Number.isFinite(r[k]))) o[k] = r[k];
+  if (!Object.hasOwn(STYLES, o.style as string)) o.style = 'normal'; return o as unknown as Pic;
+}
+/** Grafikstufe samt Tageszeit, so wie die Ansicht sie braucht */
+export const gfxOf = (s: Settings): Gfx => ({ ...s.gfx, time: s.time });
+
 export function loadSettings(): Settings {
   let raw: Partial<Settings> = {};
   try { raw = JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { /* neu anfangen */ }
@@ -89,7 +123,7 @@ export function loadSettings(): Settings {
   if (typeof raw.shake === 'boolean') raw.shake = raw.shake ? 1 : 0; // ältere Version: nur an oder aus
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   return {
-    name: '', primary: 0, fov: 100, sens: 1, aimSens: 0.8, volume: 0.6, music: 0.5, cross: 'kreuz', crossColor: '#ffffff', crossSize: 1, shake: calm ? 0 : 1, flash: calm ? 0.3 : 1, dmgNumbers: true, fps: false, full: true, ...raw,
+    name: '', primary: 0, fov: 100, sens: 1, aimSens: 0.8, volume: 0.6, music: 0.5, cross: 'kreuz', crossColor: '#ffffff', crossSize: 1, shake: calm ? 0 : 1, flash: calm ? 0.3 : 1, dmgNumbers: true, fps: false, full: true, cap: 0, ...raw, pic: cleanPic(raw.pic), time: raw.time && Object.hasOwn(DAYTIMES, raw.time) ? raw.time : 'map',
     token: raw.token ?? (crypto.randomUUID?.() ?? ''),
     preset, gfx: preset === 'eigen' ? { ...PRESETS.mittel, ...raw.gfx } : { ...PRESETS[preset] }, keys: moveKeys(raw.keys ?? {}, raw.keyVer ?? 1), keyVer: KEY_VER,
   };

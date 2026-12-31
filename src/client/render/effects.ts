@@ -106,8 +106,8 @@ export class Effects {
   /** Staubwolke am Einschlag */
   dust(x: number, y: number, z: number, nx: number, ny: number, nz: number, color: number) { const l = c.set(color); this.smoke?.puff(x, y, z, nx * 1.4, ny * 1.4 + 0.2, nz * 1.4, 0.7, 0.28, 0.4, 0.25 + (l.r + l.g + l.b) / 3 * 0.8); }
   /** Feuerstoß des Flammenwerfers in Richtung (dx, dy, dz) */
-  flame(x: number, y: number, z: number, dx: number, dy: number, dz: number) { this.burst(x, y, z, 2, 0xff8a2a, 7, 0.17, 0.3, dx * 2.4, dy * 2.8, dz * 2.4, -3); this.burst(x, y, z, 1, 0xffdc6a, 8, 0.1, 0.22, dx * 2.4, dy * 2.8, dz * 2.4, -3); }
-  tracer(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w = 0.02) { const t = this.tr[this.th]; this.th = (this.th + 1) % 64; t.a.set(ax, ay, az); t.b.set(bx, by, bz); t.t = 0.09; t.w = w; }
+  flame(x: number, y: number, z: number, dx: number, dy: number, dz: number) { this.sparks.glow(x + dx, y + dy, z + dz, 0xff8a2a, 3, 9, 0.12); this.burst(x, y, z, 2, 0xff8a2a, 7, 0.17, 0.3, dx * 2.4, dy * 2.8, dz * 2.4, -3); this.burst(x, y, z, 1, 0xffdc6a, 8, 0.1, 0.22, dx * 2.4, dy * 2.8, dz * 2.4, -3); }
+  tracer(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w = 0.02) { const far = Math.hypot(bx - ax, by - ay, bz - az) || 1, k = Math.min(0.3, far) / far; this.sparks.glow(ax + (bx - ax) * k, ay + (by - ay) * k, az + (bz - az) * k, 0xffb35a, w > 0.03 ? 3 : 1.6, 8, 0.06); const t = this.tr[this.th]; this.th = (this.th + 1) % 64; t.a.set(ax, ay, az); t.b.set(bx, by, bz); t.t = 0.09; t.w = w; }
   /** Druckwelle: flache Ringe quer zu (nx, ny, nz) */
   wave(x: number, y: number, z: number, nx: number, ny: number, nz: number, r: number, reach = 0.15, life = 0.32, turns = 2) {
     for (let i = 0; i < turns; i++) { const o = this.ring[this.rh]; this.rh = (this.rh + 1) % RINGS; o.p.set(x, y, z); o.n.set(nx, ny, nz).normalize(); o.max = o.t = life * (1 + i * 0.12); o.r0 = r * 0.5; o.r1 = r * (1 - i * 0.35); o.go = reach * i; }
@@ -115,7 +115,7 @@ export class Effects {
   }
   boom(x: number, y: number, z: number, r = 3.4) {
     if (r === 0) { this.burst(x, y, z, 9, 0x8fe3e6, 3, 0.05, 0.5); return; }
-    const b = this.booms.reduce((p, o) => (o.t < p.t ? o : p)); b.t = 0.28; b.r = r; b.mesh.position.set(x, y, z); b.mesh.visible = true;
+    this.sparks.glow(x, y + 0.4, z, 0xffa14a, 9, 6 + r * 2.6, 0.42); const b = this.booms.reduce((p, o) => (o.t < p.t ? o : p)); b.t = 0.28; b.r = r; b.mesh.position.set(x, y, z); b.mesh.visible = true;
     if (this.smoke) for (let i = 0; i < 12; i++) this.smoke.puff(x, y, z, (Math.random() - 0.5) * r * 2.4, Math.random() * r * 1.3, (Math.random() - 0.5) * r * 2.4, 1 + Math.random() * 0.8, r * 0.42, 0.5, 0.22 + Math.random() * 0.25);
     this.burst(x, y, z, 26, 0xf2b04a, 6, 0.12, 0.7); if (!this.smoke) this.burst(x, y, z, 18, 0x4a4540, 3.5, 0.26, 1.1, 0, 1, 0, 2);
   }

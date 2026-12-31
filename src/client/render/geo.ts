@@ -8,6 +8,8 @@ const PBR: Record<number, [number, number]> = {
   0xc9962f: [1, 0.3], 0xc98f2e: [1, 0.36], 0x7b868c: [1, 0.34], 0xc06a35: [1, 0.3], 0x1d2b30: [0, 0.62], 0x26343a: [0.6, 0.55], 0x9a6638: [0, 0.7], 0x23272b: [0.45, 0.48], 0x5a636a: [0.9, 0.38], 0xa48c66: [0, 0.75], 0x57623f: [0, 0.72], 0x6a4a30: [0, 0.95],
   0x2a4b54: [0.35, 0.06], 0xbfe6ea: [0, 0.05], 0xe9dcc0: [0, 0.6],
 };
+/** Marke für Laubkronen: der Shader macht daraus Blätter statt glatter Kugeln */
+export const LEAF = 0.92;
 let fine = false;
 /** Feinere Formen mit gerundeten Kanten für die höheren Grafikstufen */
 export function setFine(on: boolean) { const c = fine !== on; fine = on; return c; }
@@ -30,7 +32,7 @@ export class Parts {
   add(g: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
     const s = g.index ? g.toNonIndexed() : g;
     s.applyMatrix4(tmp.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), new THREE.Vector3(sx, sy, sz)));
-    const p = s.getAttribute('position'), n = s.getAttribute('normal'), c = new THREE.Color(color), k = this.stuff ?? PBR[color] ?? [0, this.leaf && c.g > c.r * 1.1 && c.g > c.b * 1.3 ? 0.88 : 0.4];
+    const p = s.getAttribute('position'), n = s.getAttribute('normal'), c = new THREE.Color(color), green = this.leaf && c.g > c.r * 1.1 && c.g > c.b * 1.3, k = this.stuff ?? PBR[color] ?? [0, !green ? 0.4 : g.type === 'IcosahedronGeometry' ? LEAF : 0.88];
     for (let i = 0; i < p.count; i++) {
       this.pos.push(p.getX(i), p.getY(i), p.getZ(i)); this.nor.push(n.getX(i), n.getY(i), n.getZ(i)); this.col.push(c.r, c.g, c.b); this.pbr.push(k[0], k[1]); if (this.zone >= 0) this.zn.push(this.zone);
       // einfache Weltprojektion für Texturen

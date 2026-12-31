@@ -25,7 +25,7 @@ import type { Shown } from './render/items';
 import { kitShapes } from './render/attachments';
 import { ENERGY } from './render/sparks';
 import type { View } from './render/view';
-import type { Settings } from './settings';
+import { gfxOf, type Settings } from './settings';
 
 /** Der Flammenwerfer zeigt Feuer statt Leuchtspuren */
 const FLAME = 10;
@@ -73,7 +73,7 @@ export class Game {
 
   private load(map: MapId, mode: ModeId) {
     this.map = getMap(map); this.world = new World(this.map.solids, ...this.map.area); this.mode = mode; this.snaps = []; this.pending = []; this.out = []; this.views = []; this.hasClock = false; this.idle = false; this.folk = null; this.dealt.clear();
-    this.view.load(this.map, this.world, this.s.gfx); this.cues(); this.onLoad();
+    this.view.load(this.map, this.world, gfxOf(this.s)); this.cues(); this.onLoad();
   }
 
   private msg(m: ServerMsg) {

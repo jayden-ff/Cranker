@@ -4,7 +4,7 @@ import type { MapDef } from '../../shared/maps';
 import { rng } from '../../shared/math';
 
 /** Gras und Unkraut am Fuß von Wänden, auf Wiesen auch frei: ein Draw-Call, der Wind läuft im Vertex-Shader. */
-export function grass(map: MapDef, w: World, amount: 1 | 2, time: { value: number }): THREE.Group | null {
+export function grass(map: MapDef, w: World, amount: 1 | 2 | 3, time: { value: number }): THREE.Group | null {
   const cfg = map.look.grass; if (!cfg) return null; const { dry, open, on: ground } = cfg;
   const r = rng(4711), pos: number[] = [], nor: number[] = [], tip: number[] = [];
   for (let b = 0; b < 9; b++) {
@@ -13,7 +13,7 @@ export function grass(map: MapDef, w: World, amount: 1 | 2, time: { value: numbe
     at(0, -1); at(0, 1); at(0.55, 1); at(0, -1); at(0.55, 1); at(0.55, -1); at(0.55, -1); at(0.55, 1); at(1, 0);
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('tip', new THREE.Float32BufferAttribute(tip, 1));
-  const spots: THREE.Matrix4[] = [], want = cfg.n * amount, q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), hosts = map.solids.filter((s) => !s.clip && s.ramp === undefined && s.y0 <= 0.01 && s.y1 > 0.8 && s.y0 > -5), floors = map.solids.filter((s) => s.mat === ground);
+  const spots: THREE.Matrix4[] = [], want = cfg.n * [0, 1, 2, 4][amount], q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), hosts = map.solids.filter((s) => !s.clip && s.ramp === undefined && s.y0 <= 0.01 && s.y1 > 0.8 && s.y0 > -5), floors = map.solids.filter((s) => s.mat === ground);
   for (let tries = 0; spots.length < want && tries < want * 8; tries++) {
     let x: number, z: number;
     if (open && r() < (dry ? 0.35 : 0.7)) { const s = floors[Math.floor(r() * floors.length)]; x = s.x0 + r() * (s.x1 - s.x0); z = s.z0 + r() * (s.z1 - s.z0); if (Math.sin(x * 0.7) * Math.cos(z * 0.6) + r() * 0.4 < (dry ? 0.75 : 0.1)) continue; }

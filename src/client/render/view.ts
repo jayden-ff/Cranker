@@ -4,7 +4,10 @@ import { Water } from 'three/addons/objects/Water.js';
 import type { World } from '../../shared/collision';
 import type { MapDef } from '../../shared/maps';
 import type { PlayerInfo, RemoteState } from '../../shared/protocol';
-import type { Gfx } from '../settings';
+import { PIC, type Gfx, type Pic } from '../settings';
+import { cssOf } from './bild';
+import { sunShadows } from './schatten';
+import { atTime } from './tageszeit';
 import { Effects } from './effects';
 import { Figure } from './fighter';
 import { clearShapes } from './figures';
@@ -14,7 +17,7 @@ import { Decoys } from './props';
 import { setFine } from './geo';
 import { buildMap, type MapMesh } from './mapmesh';
 import { painted } from './textures';
-import { Post } from './post';
+import { GLOWS, Post } from './post';
 import { noiseMap, wearParts, type Mirror } from './realism';
 import { ShadowPatch, type Body } from './temporal';
 import { ViewModel } from './viewmodel';
@@ -32,20 +35,24 @@ export class View {
   private gfx!: Gfx; private dyn = 1; private ema = 16; private hold = 0; private time = 0; private antialias: boolean; private low = false;
   private noise: THREE.Texture | null = null; private shore: THREE.Texture | null = null; private mirror: { r: Reflector; u: Mirror; hide: THREE.Object3D[] } | null = null; private clock = { value: 0 }; private snow: Snow | null = null;
   private patch: ShadowPatch | null = null; private bodies: Body[] = []; private lastPos = new Map<number, THREE.Vector3>(); private movers: { x: number; y: number; z: number; r: number }[] = []; private n = 0; private ceil = 1; private ceilT = 0; private dir = new THREE.Vector3(); private turn = 0;
+  private pic: Pic = PIC; private flash = 1; private ray: World['ray'] | null = null; /** gewünschte Bilder pro Sekunde, danach richtet sich die Auflösung */ goal = 60;
+  /** Bildeinstellungen übernehmen, wirkt sofort */
+  look(p: Pic, flash: number) { this.pic = p; this.flash = flash; const c = this.post ? { filter: '', tint: '' } : cssOf(p); this.canvas.style.filter = c.filter; const s = this.canvas.parentElement; if (s) s.style.setProperty('--tint', c.tint || 'transparent'), s.classList.toggle('tint', !!c.tint); }
   calls = 0; tris = 0;
   /** false, solange der Browser im Hintergrund Shader übersetzt */
   ready = false; onReady: () => void = () => {}; private key = ''; private run = 0; private building: Promise<unknown> = Promise.resolve(); private late: THREE.Material[] = []; private doll: Figure | null = null;
 
   constructor(public canvas: HTMLCanvasElement, g: Gfx) {
-    this.antialias = g.msaa > 0 && !this.wantsPost(g);
+    this.antialias = g.msaa > 0 && !View.wantsPost(g);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.antialias, powerPreference: 'high-performance', stencil: false });
     this.renderer.info.autoReset = false; this.cam.rotation.order = 'YXZ';
   }
-  private wantsPost(g: Gfx) { return g.bloom || g.ao > 0 || g.shafts || g.film || g.msaa === 1; }
+  static wantsPost(g: Gfx) { return g.bloom || g.gi || g.lights || g.ao > 0 || g.shafts || g.film || g.msaa === 1; }
   /** Direkte Kantenglättung lässt sich nur mit einer frischen Zeichenfläche umschalten. */
-  needsNewCanvas(g: Gfx) { return (g.msaa > 0 && !this.wantsPost(g)) !== this.antialias && !this.wantsPost(g); }
+  needsNewCanvas(g: Gfx) { return (g.msaa > 0 && !View.wantsPost(g)) !== this.antialias && !View.wantsPost(g); }
 
-  load(def: MapDef, world: World, g: Gfx) {
+  load(map: MapDef, world: World, g: Gfx) {
+    const def = atTime(map, g.time);
     // Vom Menü ins Spiel und zurück bleibt alles stehen, wenn sich nichts geändert hat
     const key = def.id + JSON.stringify(g); if (key === this.key) { for (const f of this.figs.values()) f.dispose(); this.figs.clear(); this.lastPos.clear(); this.setZone(null, 0); this.setLava(null); this.setRing(null); this.decoys.set(undefined); this.items.update(0, []); this.show(null); return; }
     this.key = key; this.ready = false; this.calls = 0; const run = ++this.run;
@@ -55,7 +62,7 @@ export class View {
     if (setFine(real)) clearShapes(); if (real) this.noise ??= noiseMap();
     r.toneMapping = real ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping; r.toneMappingExposure = real ? 1.12 : 1; r.shadowMap.enabled = g.shadows > 0; r.shadowMap.type = THREE.PCFShadowMap;
     sc.fog = new THREE.Fog(l.fog, l.fogNear, l.fogFar);
-    this.sky = skyMesh(def, !this.low && !l.planet, this.wantsPost(g)); sc.add(this.sky);
+    this.sky = skyMesh(def, !this.low && !l.planet, View.wantsPost(g)); sc.add(this.sky);
     if (g.decor) sc.add(skyline(def));
     if (l.snow) sc.add((this.snow = new Snow(world, [160, 700, 1800][g.particles])).mesh);
     sc.add(new THREE.HemisphereLight(l.ambient, real ? new THREE.Color(l.ambientGround).lerp(new THREE.Color(0x8a8a8a), 0.4) : l.ambientGround, l.ambientPower * (this.low ? 2.3 : 0.62)));
@@ -75,7 +82,7 @@ export class View {
     this.map = buildMap(def, g, g.textures > 1 ? r.capabilities.getMaxAnisotropy() : 2, real ? this.noise : null, this.mirror?.u ?? null); if (this.mirror) this.mirror.hide = this.map.group.children.filter((o) => o.name === 'pflaster' || o.name === 'tiefe'); sc.add(this.map.group);
     const parts = (skin: boolean) => {
       const m = g.material === 0 ? new THREE.MeshLambertMaterial({ vertexColors: true }) : g.material === 1 ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.05 }) : new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.12 });
-      if (real) wearParts(m as THREE.MeshStandardMaterial, this.noise!, false, skin); if (!skin) skinParts(m, this.clock); return m;
+      if (real) wearParts(m as THREE.MeshStandardMaterial, this.noise!, false, skin); if (!skin) skinParts(m, this.clock); if (g.msaa === 1) m.defines = { ...m.defines, MARKE: 1 }; return m;
     };
     this.figMat = parts(false); this.bodyMat = parts(true);
     // Unsichtbare Figur, damit ihr Shader schon übersetzt ist, wenn der erste Gegner auftaucht
@@ -104,8 +111,9 @@ export class View {
     this.ring = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 72, 1, true), new THREE.MeshBasicMaterial({ color: 0xff4a2a, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false })); this.ring.visible = false; sc.add(this.ring);
     this.decoys = new Decoys(this.figMat, g.shadows > 0); sc.add(this.decoys.group);
     this.lava = lavaMesh(sc.fog as THREE.Fog); sc.add(this.lava);
-    this.post = this.wantsPost(g) ? new Post(r, g, l.sun, l.sunColor, l.skyHorizon, sun, l.water?.y ?? (l.mist !== undefined ? -6 : 0)) : null; r.autoClear = true;
+    this.post = View.wantsPost(g) ? new Post(r, g, l.sun, l.sunColor, l.skyHorizon, sun, l.water?.y ?? (l.mist !== undefined ? -6 : 0)) : null; r.autoClear = true;
     this.patch = g.shadows > 1 ? new ShadowPatch(r, sun) : null;
+    sunShadows(sc, sun, g, !l.planet && !l.stars); this.ray = (...a) => world.ray(...a); this.look(this.pic, this.flash);
     this.resize();
     // Shader im Hintergrund übersetzen lassen, statt das Fenster einzufrieren. Alte Materialien erst danach wegwerfen, dann werden gleiche Shader weiterbenutzt.
     const old = this.late, before = this.building; this.late = [];
@@ -185,11 +193,11 @@ export class View {
     const tm = this.post?.temporal;
     if (this.gfx.autoScale && dt < 0.25) {
       this.ema += (dt * 1000 - this.ema) * 0.05; this.hold -= dt; this.ceilT -= dt;
-      const low = tm ? 0.58 : 0.5, slow = tm ? 17.6 : 20;
+      const low = tm ? 0.58 : 0.5, f = 60 / Math.min(60, this.goal), slow = (tm ? 17.6 : 20) * f;
       if (this.hold <= 0) {
         // Eine Stufe, die gerade zu teuer war, wird erst nach einer Weile wieder probiert
-        if (this.ema > slow && this.dyn > low) { this.ceil = Math.max(low, this.dyn - 0.04); this.ceilT = 25; this.dyn = Math.max(low, this.dyn - (this.ema > 22 ? 0.14 : 0.07)); this.hold = 0.7; if (!tm) this.resize(); }
-        else if (this.ema < 17.2 && this.dyn < (tm && this.ceilT > 0 ? this.ceil : 1)) { this.dyn = Math.min(1, this.dyn + (tm ? 0.03 : 0.05)); this.hold = tm ? 1.5 : 4; if (!tm) this.resize(); }
+        if (this.ema > slow && this.dyn > low) { this.ceil = Math.max(low, this.dyn - 0.04); this.ceilT = 25; this.dyn = Math.max(low, this.dyn - (this.ema > 22 * f ? 0.14 : 0.07)); this.hold = 0.7; if (!tm) this.resize(); }
+        else if (this.ema < 17.2 * f && this.dyn < (tm && this.ceilT > 0 ? this.ceil : 1)) { this.dyn = Math.min(1, this.dyn + (tm ? 0.03 : 0.05)); this.hold = tm ? 1.5 : 4; if (!tm) this.resize(); }
       }
     }
     if (tm) {
@@ -205,6 +213,12 @@ export class View {
     if (this.patch) { const l = this.movers; for (const q of this.map!.spin) { if (!q.o.userData.r) continue; const p = q.o.getWorldPosition(new THREE.Vector3()); l.push({ x: p.x, y: p.y, z: p.z, r: q.o.userData.r }); } if (this.light.shadow.map) this.patch.update(this.scene, l); }
     this.movers = []; this.n++;
     if (this.mirror && (!tm || this.n < 3 || this.n % 2 === 0)) { const m = this.mirror, gun = this.gun.root.visible; this.cam.updateMatrixWorld(); for (const o of m.hide) o.visible = false; this.gun.root.visible = false; m.r.onBeforeRender(this.renderer, this.scene, this.cam, m.r.geometry, m.r.material as THREE.Material, null as never); for (const o of m.hide) o.visible = true; this.gun.root.visible = gun; }
+    if (this.gfx.shadows) this.light.shadow.radius = this.time;
+    if (this.post) {
+      const p = this.post, c = this.cam.position, l = this.gfx.lights && this.flash > 0 ? this.fx.sparks.glows : []; p.pic = this.pic; p.dt = dt; p.aim = this.gun.root.visible ? this.gun.aim : 0;
+      p.glows = l.length > GLOWS ? [...l].sort((a, b) => b.now / (4 + c.distanceToSquared(b as unknown as THREE.Vector3)) - a.now / (4 + c.distanceToSquared(a as unknown as THREE.Vector3))).slice(0, GLOWS) : l; p.flash = this.flash;
+      if (this.pic.dof && p.aim > 0 && this.ray) { const d = this.cam.getWorldDirection(new THREE.Vector3()); p.focus += (Math.max(3, this.ray(c.x, c.y, c.z, d.x, d.y, d.z, 90).t) - p.focus) * (1 - Math.exp(-dt * 10)); }
+    }
     if (this.post) this.post.render(this.scene, this.cam); else this.renderer.render(this.scene, this.cam);
     this.calls = this.renderer.info.render.calls; this.tris = this.renderer.info.render.triangles;
   }

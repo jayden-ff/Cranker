@@ -173,9 +173,9 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
     const common = { vertexColors: true, map: surf?.map ?? null };
     const hard = HARD.includes(m);
     if (g.material === 0) return new THREE.MeshLambertMaterial(common);
-    const std = { ...common, normalMap: surf?.normal ?? null, normalScale: new THREE.Vector2(0.8, 0.8), roughnessMap: surf?.rough ?? null, roughness: surf ? 1 : 0.8, metalness: m === 'stahl' ? 0.55 : 0, envMapIntensity: hard ? 1 : 0.55 };
+    const std = { ...common, normalMap: surf?.normal ?? null, normalScale: new THREE.Vector2(1, 1).multiplyScalar(m === 'gras' && g.material === 2 ? 0.3 : 0.8), roughnessMap: surf?.rough ?? null, roughness: surf ? 1 : 0.8, metalness: m === 'stahl' ? 0.55 : 0, envMapIntensity: hard ? 1 : 0.55 };
     const mat = g.material === 2 && m === 'blech' ? new THREE.MeshPhysicalMaterial({ ...std, clearcoat: 0.6, clearcoatRoughness: 0.2 }) : new THREE.MeshStandardMaterial(std);
-    if (noise) wearMap(mat, m, noise, g.material === 2, map.look.wet?.[m] ?? 0, m === 'pflaster' ? mirror : null, g.msaa === 1 ? -0.8 : 0, map.look.clean);
+    if (noise) wearMap(mat, m, noise, g.material === 2, map.look.wet?.[m] ?? 0, m === 'pflaster' ? mirror : null, g.msaa === 1 ? -0.8 : 0, map.look.clean, g.relief, sun);
     return mat;
   };
   const first = g.msaa === 1 ? new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }) : null;
@@ -191,7 +191,7 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
 
   const spin: MapMesh['spin'] = [];
   const plain = g.material === 0 ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.1 });
-  if (noise) wearParts(plain as THREE.MeshStandardMaterial, noise, true);
+  if (noise) wearParts(plain as THREE.MeshStandardMaterial, noise, true, false, g.material === 2);
   const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd890).multiplyScalar(g.bloom ? 2.4 : 1) });
   const shine = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(0xffffff).multiplyScalar(g.bloom ? 1.9 : 1) });
   const deco = new Parts(true), bulbs = new Parts(), bulbs2 = new Parts();
@@ -234,11 +234,11 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
       case 'window': {
         const f = Math.sin(rot), co = Math.cos(rot), px = (q: number, o: number) => [x + co * q + f * o, z - f * q + co * o] as const;
         const put = (col: number, ww: number, hh: number, q: number, yy: number, o: number) => { const [a, b] = px(q, o); deco.box(col, ww, hh, 0.08, a, y + yy, b, 0, rot, 0); };
-        put(0x2a4b54, s * 1.5, s * 1.9, 0, 0, 0.02); put(0xe9dcc0, s * 1.7, 0.16, 0, s, 0.07); put(0xe9dcc0, s * 1.8, 0.2, 0, -s, 0.1);
+        if (g.time === 'nacht' && Math.sin(x * 12.9 + y * 4.1 + z * 7.7) > -0.2) { const [a, b] = px(0, 0.02); bulbs2.add(new THREE.BoxGeometry(s * 1.5, s * 1.9, 0.08), 0xffb24a, a, y, b, 0, rot, 0); } else put(0x2a4b54, s * 1.5, s * 1.9, 0, 0, 0.02); put(0xe9dcc0, s * 1.7, 0.16, 0, s, 0.07); put(0xe9dcc0, s * 1.8, 0.2, 0, -s, 0.1);
         for (const q of [-0.8, 0, 0.8]) put(0xe9dcc0, 0.1, s * 2, q * s, 0, 0.06); put(0xe9dcc0, s * 1.6, 0.08, 0, 0.2 * s, 0.06); if (d.color !== undefined) for (const q of [-1.28, 1.28]) put(c, s * 0.72, s * 2, q * s, 0, 0.05); break;
       }
       case 'flag': deco.cyl(0x26343a, 0.06, 0.08, h, x, y + h / 2, z).box(c, 1.7, 1, 0.04, x + 0.88, y + h - 0.6, z, 0, 0.2, 0).box(0xf0e6cf, 1.7, 0.25, 0.05, x + 0.88, y + h - 0.6, z, 0, 0.2, 0); break;
-      case 'tree': deco.cyl(0x6a4a30, 0.12, 0.2, 1.6 * s, x, y + 0.8 * s, z); for (let k = 0; k < 4; k++) deco.add(new THREE.IcosahedronGeometry((0.95 - k * 0.12) * s, 0), shade(c, 0.85 + k * 0.1), x + Math.sin(k * 2.2) * 0.5 * s, y + (1.7 + k * 0.42) * s, z + Math.cos(k * 2.2) * 0.5 * s, k, k * 2, 0, 1, 0.75, 1); break;
+      case 'tree': deco.cyl(0x6a4a30, 0.12, 0.2, 1.6 * s, x, y + 0.8 * s, z); for (let k = 0; k < 4; k++) deco.add(new THREE.IcosahedronGeometry((0.95 - k * 0.12) * s, g.material === 2 ? 2 : 0), shade(c, 0.85 + k * 0.1), x + Math.sin(k * 2.2) * 0.5 * s, y + (1.7 + k * 0.42) * s, z + Math.cos(k * 2.2) * 0.5 * s, k, k * 2, 0, 1, 0.75, 1); break;
       case 'crane': {
         for (const k of [-1, 1]) deco.box(c, 0.35, h, 0.35, x + k * 1.2, y - 6.7 + h / 2, z);
         for (let k = 0; k < 6; k++) deco.box(c, 0.16, 3, 0.16, x, y - 5.4 + k * 2.1, z, 0, 0, k % 2 ? 0.95 : -0.95);
