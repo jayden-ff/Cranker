@@ -38,6 +38,6 @@ describe('Energiewaffen', () => {
   it('keine Waffe macht auf Dauer deutlich mehr Schaden als die alten', () => {
     // Schaden pro Sekunde ohne Nachladen, Körpertreffer
     const dps = (i: number) => { const w = WEAPONS[i], n = w.burst ? w.burst.n / (w.rate + (w.burst.n - 1) * w.burst.gap) : 1 / w.rate; return w.damage * w.pellets * n * (1 + (w.ramp ?? 0)); };
-    for (const i of [20, 21, 22, 23, 24, 25]) expect(dps(i), WEAPONS[i].name).toBeLessThan(dps(1) * 1.02);
+    for (const i of [20, 21, 22, 23, 24, 25, 27, 28, 29, 30, 31, 32, 33, 36, 37, 38]) expect(dps(i), WEAPONS[i].name).toBeLessThan(dps(1) * 1.02);
   });
 });

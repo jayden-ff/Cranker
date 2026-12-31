@@ -43,7 +43,7 @@ export interface Player {
   seat?: string; idle?: boolean; quiet?: number; swapped?: number;
 }
 
-interface Projectile { id: number; owner: Player; w: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; bounce: number; /** Restzeit als schwarzes Loch */ hole: number }
+interface Projectile { id: number; owner: Player; w: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; bounce: number; /** Restzeit als schwarzes Loch */ hole: number; /** klebt fest */ stuck?: boolean; /** schon geschnitten, bis zum nächsten Abprall */ cut?: Player[] }
 
 export interface MatchResult { token: string; name: string; kills: number; deaths: number; won: boolean }
 export interface RoomOptions {
@@ -432,18 +432,22 @@ export class Room {
     for (const q of this.projectiles) {
       const pr = WEAPONS[q.w].proj!;
       if (q.hole > 0) { this.suck(q, pr.pull!, dt); if ((q.hole -= dt) > 0) keep.push(q); else this.explode(q, null); continue; }
+      if (q.stuck) { q.life -= dt; if (q.life <= 0 || this.prey(q, pr.stick!)) this.explode(q, null); else keep.push(q); continue; }
       if (pr.home) this.steer(q, pr.home, dt);
       q.life -= dt; q.vy -= pr.grav * dt;
       const sp = Math.hypot(q.vx, q.vy, q.vz) || 1e-6, dx = q.vx / sp, dy = q.vy / sp, dz = q.vz / sp, len = sp * dt;
       const wall = this.world.ray(q.x, q.y, q.z, dx, dy, dz, len);
       let t = wall.t, hit = t < len, direct: Player | null = null;
       for (const o of this.players.values()) {
-        if (!o.alive || this.friends(o, q.owner)) continue;
+        if (!o.alive || this.friends(o, q.owner) || q.cut?.includes(o)) continue;
         const tt = hitFigure(q.x, q.y, q.z, dx, dy, dz, { x: o.move.x, y: o.move.y, z: o.move.z, crouched: o.move.crouched, lean: o.move.lean, yaw: o.yaw, ...this.build(o) }, 0.12, HALF_W + 0.12).t;
         if (tt < t || (tt <= len && !hit)) { t = tt; hit = true; direct = o; }
       }
       q.x += dx * t; q.y += dy * t; q.z += dz * t;
+      if (direct && pr.slice) { (q.cut ??= []).push(direct); this.explode(q, direct); direct = null; hit = false; }
+      if (hit && !direct && pr.stick) { q.x += wall.nx * 0.06; q.y += wall.ny * 0.06; q.z += wall.nz * 0.06; q.vx = q.vy = q.vz = 0; q.stuck = true; keep.push(q); continue; }
       if (hit && !direct && q.bounce > 0) {
+        q.cut = undefined;
         const { nx, ny, nz } = wall, into = q.vx * nx + q.vy * ny + q.vz * nz, k = pr.fuse ? 0.55 : 0.9;
         q.vx = (q.vx - 2 * into * nx) * k; q.vy = (q.vy - 2 * into * ny) * k; q.vz = (q.vz - 2 * into * nz) * k;
         q.x += nx * 0.03; q.y += ny * 0.03; q.z += nz * 0.03; q.bounce--; hit = false;
@@ -456,6 +460,12 @@ export class Room {
       if (hit || (pr.fuse && q.life <= 0)) this.explode(q, direct); else if (q.life > 0 && q.y > -20) keep.push(q);
     }
     this.projectiles = keep;
+  }
+
+  /** Ist ein Gegner nah genug an der Haftbombe und nicht hinter einer Wand? */
+  private prey(q: Projectile, r: number): boolean {
+    for (const o of this.players.values()) if (o.alive && o.shield <= 0 && !this.friends(o, q.owner) && Math.hypot(o.move.x - q.x, o.move.y + 0.9 - q.y, o.move.z - q.z) < r && this.world.sees(q.x, q.y, q.z, o.move.x, o.move.y + 0.9, o.move.z)) return true;
+    return false;
   }
 
   private explode(q: Projectile, direct: Player | null) {
