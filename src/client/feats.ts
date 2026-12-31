@@ -1,11 +1,12 @@
 import { WEAPONS } from '../shared/weapons';
 import type { MapId } from '../shared/maps';
-import { MODES, type ModeId } from '../shared/modes';
+import { isHorde, MODES, type ModeId } from '../shared/modes';
 import type { ServerMsg } from '../shared/protocol';
 import type { Sound } from './audio';
 import { badgeArt } from './badges';
 import { el } from './hud';
 import { JOB_XP, type Profile } from './profile';
+import { Step } from '../shared/story';
 import { keyName, type Settings } from './settings';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -87,8 +88,8 @@ export class Feats {
   mob(boss: boolean, w: number, head: boolean): number { this.me.gunKill(w, head, boss ? 5 : 0.25); const now = performance.now(); this.chain = now - this.chainAt < 2500 ? this.chain + 1 : 1; this.chainAt = now; this.streak(this.run + 1); this.best = Math.max(this.best, this.run); const xp = boss ? 40 : 2; this.xp += xp; this.me.add(xp); return Math.min(5, this.chain); }
   /** Durchlauf vorbei: wie weit ging es */
   private waves(st: State, p: State['players'][number]) {
-    const n = st.wave?.n ?? 0, record = n > this.me.d.wave, bonus = this.shots > 0 ? n * 15 : 0; if (this.shots > 0) { this.me.d.rounds++; this.me.deed('round'); this.me.d.wave = Math.max(n, this.me.d.wave); }
-    this.sum(bonus, record, [[String(n), record ? 'neuer Rekord' : `Welle, Rekord ${this.me.d.wave}`], [String(p.kills), 'Zombies erledigt'], [this.shots ? `${Math.min(100, Math.round(this.hits / this.shots * 100))} %` : '0 %', 'Trefferquote']]);
+    const n = st.wave?.n ?? 0, tale = st.story, won = tale?.step === Step.DONE, record = !tale && n > this.me.d.wave, bonus = this.shots > 0 ? n * 15 + (won ? 500 : 0) : 0; if (this.shots > 0) { this.me.d.rounds++; this.me.deed('round'); if (won) { this.me.d.wins++; this.me.d.story++; this.me.deed('win'); } if (!tale) this.me.d.wave = Math.max(n, this.me.d.wave); }
+    this.sum(bonus, record || won, [tale ? [won ? 'Geschafft' : String(n), won ? `in ${n} Wellen` : 'Wellen überstanden'] : [String(n), record ? 'neuer Rekord' : `Welle, Rekord ${this.me.d.wave}`], [String(p.kills), 'Zombies erledigt'], [this.shots ? `${Math.min(100, Math.round(this.hits / this.shots * 100))} %` : '0 %', 'Trefferquote']]);
   }
 
   /** Abzeichen kommen nacheinander ins Bild, jedes mit eigenem Schlag */
@@ -104,7 +105,7 @@ export class Feats {
   /** Ende der Runde: Bonus, Zahlen und was neu ist. */
   over(st: State, my: number, mode: ModeId) {
     const p = st.players.find((q) => q.id === my); if (!p) return;
-    if (mode === 'zombies') { this.waves(st, p); return; }
+    if (isHorde(mode)) { this.waves(st, p); return; }
     const teams = MODES[mode].teams, list = [...st.players].sort((a, b) => b.score - a.score || a.deaths - b.deaths), rank = list.indexOf(p) + 1;
     const won = teams ? st.over === MODES[mode].sides[p.team].wins : rank === 1;
     // Wer erst zum Schluss dazukommt und nichts tut, bekommt keinen Rundenbonus

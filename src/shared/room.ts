@@ -1,13 +1,13 @@
 import { Bot, BOT_NAMES } from './bots';
 import { World } from './collision';
 import { Btn, DT, EYE, HALF_W, HEAD_H, LEAN_OUT, MAX_HP, REGEN_DELAY, REGEN_RATE, RESPAWN_TIME, SERVER_HZ, type Cmd } from './constants';
-import { getMap, MAP_IDS, type MapDef, type MapId, type Zone } from './maps';
+import { getMap, mapFor, MAP_IDS, type MapDef, type MapId, type Zone } from './maps';
 import { anyLook, cleanLook, propOf, PROPS, skullOf } from './looks';
 import { SKINS } from './kits';
 import { Lobby, type Saved } from './lobby';
 import { LootBox } from './loot';
 import { clamp, dirFrom, lerp, rng } from './math';
-import { GOLD, GOLD_SPEED, keyPoints, MAX_KEYS, MODES, INFECT_DELAY, INFECT_HP, INFECT_RESPAWN, MIX, ZONE_TIME, type ModeId } from './modes';
+import { GOLD, GOLD_SPEED, isHorde, keyPoints, MAX_KEYS, MODES, INFECT_DELAY, INFECT_HP, INFECT_RESPAWN, MIX, ZONE_TIME, type ModeId } from './modes';
 import { eyeOf, Fx, heightOf, newMove, stepMove, type MoveState } from './movement';
 import { Nav } from './nav';
 import { BOMB_RED, rulesFor, type Rules } from './party';
@@ -99,7 +99,7 @@ export class Room {
       this.turn = this.turn < 0 ? Math.floor(this.rnd() * MIX.length) : (this.turn + 1) % MIX.length; this.mode = MIX[this.turn];
       let i = 0; for (const p of this.players.values()) p.team = i++ % 2;
     }
-    this.map = getMap(id);
+    this.map = getMap(mapFor(this.mode, id));
     this.world = new World(this.map.solids, ...this.map.area);
     this.nav = new Nav(this.world, this.map.killY);
     this.time = MODES[this.mode].time; this.teams = [0, 0]; this.over = null; this.projectiles = [];
@@ -108,7 +108,7 @@ export class Room {
     if (this.mode === 'krone') { const z = this.map.zones[0]; this.drop(2, z.x, z.y, z.z); }
     if (this.mode === 'infektion') for (const p of this.players.values()) p.team = 1;
     for (const p of [...this.players.values()]) if (p.mob) this.players.delete(p.id);
-    this.horde = this.mode === 'zombies' ? new Horde(this, this.nav, this.rnd, this.opt.botSkill) : null;
+    this.horde = isHorde(this.mode) ? new Horde(this, this.nav, this.rnd, this.opt.botSkill) : null;
     this.party = null; this.lobby.reset(); if (this.was && this.was !== this.mode) this.regroup(); this.was = this.mode; if (this.humans) this.fillBots();
     if (this.horde) for (const p of this.players.values()) this.horde.enter(p); else for (const p of this.players.values()) { p.form = 0; this.rules(p, NO_PERKS); }
     this.party = rulesFor(this, this.nav, this.rnd);
@@ -120,7 +120,7 @@ export class Room {
 
   /** Nach einem Moduswechsel: nichts aus dem alten Modus mitnehmen und die Seiten neu aufteilen */
   private regroup() {
-    const l = [...this.players.values()].sort((a, b) => Number(!!a.bot) - Number(!!b.bot) || this.rnd() - 0.5), all = this.mode === 'zombies' || this.mode === 'infektion';
+    const l = [...this.players.values()].sort((a, b) => Number(!!a.bot) - Number(!!b.bot) || this.rnd() - 0.5), all = isHorde(this.mode) || this.mode === 'infektion';
     l.forEach((p, i) => {
       p.team = all ? 1 : i % 2; if (this.mode === 'krone' && p.color === MUSTARD) p.color = COLORS.find((c) => c !== MUSTARD && !l.some((q) => q.color === c)) ?? COLORS[0];
       p.run = null; p.perks = NO_PERKS; p.maxHp = MAX_HP; p.side = -1; if (!this.horde) this.plain(p);
@@ -191,7 +191,7 @@ export class Room {
   heft(p: Player) { const s = scaleOf(this.shape(p)); return s > 1.6 ? 0 : 1 / (s * s * s); }
 
   private newTeam() {
-    if (this.mode === 'zombies') return 1;
+    if (isHorde(this.mode)) return 1;
     // Wer bei Infektion spät dazukommt, ist schon infiziert
     if (this.mode === 'infektion') return this.time < MODES.infektion.time - 30 ? 0 : 1;
     let a = 0, b = 0;
@@ -200,7 +200,7 @@ export class Room {
   }
 
   private fillBots() {
-    if (this.mode === 'zombies') { for (const p of [...this.players.values()]) if (p.bot) this.players.delete(p.id); return; }
+    if (isHorde(this.mode)) { for (const p of [...this.players.values()]) if (p.bot) this.players.delete(p.id); return; }
     while (this.players.size < this.opt.fill) {
       const used = new Set([...this.players.values()].map((p) => p.name));
       const free = BOT_NAMES.filter((n) => !used.has(n));
@@ -262,6 +262,7 @@ export class Room {
     try { m = JSON.parse(data); } catch { return; }
     if (m?.t === 'ping' && typeof m.at === 'number') this.msg(p, { t: 'pong', at: m.at });
     else if (m?.t === 'pick') this.horde?.pick(p, m.i);
+    else if (m?.t === 'use') this.horde?.story?.use(p, m.i);
     else if (m?.t === 'loadout') { if (PRIMARIES.includes(m.primary)) p.primary = m.primary; if (m.kits) p.kits = cleanKits(m.kits); const look = cleanLook(m.look ?? p.look); if (look !== p.look) { p.look = look; this.dirty = true; } }
     else if (m && typeof m === 'object') this.lobby.receive(p, m);
   }
@@ -514,7 +515,7 @@ export class Room {
     this.fallApart(o); this.party?.died?.(o, by);
     if (this.horde) {
       if (!o.mob) return;
-      this.horde.died(o, by); if (!by || by.mob) return;
+      this.horde.died(o, by, head); if (!by || by.mob) return;
       // Bei so vielen Gegnern gibt jeder einzelne weniger zurück
       by.kills++; by.streak++; by.score = by.kills; by.move.spring = Math.min(1, by.move.spring + 0.07); if (by.alive && w >= 0) rewind(by.gun, w, 0.08, by.perks);
       return;
@@ -693,7 +694,7 @@ export class Room {
     let state: string | null = null;
     if (this.dirty || this.tick % SERVER_HZ === 0) {
       const players: PlayerInfo[] = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: teams ? p.team : -1, bot: !!p.bot, idle: p.idle || undefined, kills: p.kills, deaths: p.deaths, score: Math.floor(p.score), drone: p.run?.lv[U.DRONE] || undefined, color: teams && !this.horde ? sides[p.team].color : p.id === this.gold ? (this.mode === 'bombe' ? BOMB_RED : GOLD) : p.color, carry: p.carry, look: this.shape(p) }));
-      state = JSON.stringify({ t: 'state', players, time: Math.max(0, this.time), teams: [Math.floor(this.teams[0]), Math.floor(this.teams[1])], zone: this.zone, holder: this.holder, over: this.over, tick: this.tick, next: this.next, items: this.items.map(({ id, kind, x, y, z }) => ({ id, kind, x, y, z })), loot: this.loot?.bits ?? 0, gold: this.gold, wave: this.horde ? { n: this.horde.wave, left: this.horde.left, pause: this.horde.pause > 0 } : undefined, party: this.party?.state?.() } satisfies ServerMsg);
+      state = JSON.stringify({ t: 'state', players, time: Math.max(0, this.time), teams: [Math.floor(this.teams[0]), Math.floor(this.teams[1])], zone: this.zone, holder: this.holder, over: this.over, tick: this.tick, next: this.next, items: this.items.map(({ id, kind, x, y, z }) => ({ id, kind, x, y, z })), loot: this.loot?.bits ?? 0, gold: this.gold, wave: this.horde ? { n: this.horde.wave, left: this.horde.left, pause: this.horde.pause > 0 } : undefined, party: this.party?.state?.(), story: this.horde?.story?.st } satisfies ServerMsg);
       this.dirty = false;
     }
     const lobby = this.lobby.dirty ? JSON.stringify({ t: 'room', ...this.lobby.info() } satisfies ServerMsg) : null; this.lobby.dirty = false;

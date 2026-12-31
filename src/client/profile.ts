@@ -15,7 +15,7 @@ const JOBS: Job[] = [
 ];
 export const JOB_XP = 150, DUCK_XP = 60, NEST_XP = 200, PLACE_XP = 80;
 const bits = (n: number) => { let k = 0; for (; n; n &= n - 1) k++; return k; };
-interface Data { xp: number; look: number; rounds: number; wins: number; kills: number; deaths: number; heads: number; streak: number; shots: number; hits: number; jobs: [number, number][]; next: number; /** weiteste Zombie-Welle */ wave: number; taught: boolean; tricks: boolean; /** Abzeichen und wie oft */ badges: Record<string, number>; /** gefundene Enten pro Map, ein Bit je Ente */ ducks: Record<string, number>; /** entdeckte geheime Orte pro Map, ein Bit je Ort */ places: Record<string, number>; /** Abschüsse und Kopftreffer pro Waffe */ guns: Record<string, [number, number]>; /** gewählte Aufsätze und Skins pro Waffe, siehe kits.ts */ kits: Record<string, number> }
+interface Data { xp: number; look: number; rounds: number; wins: number; kills: number; deaths: number; heads: number; streak: number; shots: number; hits: number; jobs: [number, number][]; next: number; /** weiteste Zombie-Welle */ wave: number; /** so oft die Zombie-Story geschafft */ story: number; taught: boolean; tricks: boolean; /** Abzeichen und wie oft */ badges: Record<string, number>; /** gefundene Enten pro Map, ein Bit je Ente */ ducks: Record<string, number>; /** entdeckte geheime Orte pro Map, ein Bit je Ort */ places: Record<string, number>; /** Abschüsse und Kopftreffer pro Waffe */ guns: Record<string, [number, number]>; /** gewählte Aufsätze und Skins pro Waffe, siehe kits.ts */ kits: Record<string, number> }
 
 const KEY = 'cranker.profil';
 /** Die Säure des Zombies gehört keinem Spieler */
@@ -28,7 +28,7 @@ export const levelOf = (xp: number) => { let l = 1; while (xp >= xpFor(l + 1)) l
 
 /** Fortschritt des Spielers. Bleibt im Browser, kostet also weder Server noch Datenbank. */
 export class Profile {
-  d: Data = { xp: 0, look: 0, rounds: 0, wins: 0, kills: 0, deaths: 0, heads: 0, streak: 0, shots: 0, hits: 0, jobs: [[0, 0], [1, 0], [2, 0]], next: 3, wave: 0, taught: false, tricks: false, badges: {}, ducks: {}, places: {}, guns: {}, kits: {} };
+  d: Data = { xp: 0, look: 0, rounds: 0, wins: 0, kills: 0, deaths: 0, heads: 0, streak: 0, shots: 0, hits: 0, jobs: [[0, 0], [1, 0], [2, 0]], next: 3, wave: 0, story: 0, taught: false, tricks: false, badges: {}, ducks: {}, places: {}, guns: {}, kits: {} };
   onJob: (text: string) => void = () => {}; onLevel: (level: number, fresh: string[]) => void = () => {}; onGun: (w: number, fresh: string[]) => void = () => {};
   constructor() {
     try {

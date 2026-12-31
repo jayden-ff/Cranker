@@ -1,8 +1,9 @@
-import { MAP_IDS, isMap, type MapId } from './maps';
+import { MAP_IDS, isMap, mapFor, type MapId } from './maps';
 import { clamp } from './math';
-import { isMode, MODES, MODE_IDS, type ModeId } from './modes';
+import { isHorde, isMode, MODES, MODE_IDS, type ModeId } from './modes';
 import type { ClientMsg, RoomInfo } from './protocol';
 import type { Player, Room } from './room';
+import type { StoryState } from './story';
 import type { Run } from './zombies';
 
 export interface Choice { mode: ModeId; map: MapId }
@@ -10,7 +11,7 @@ export interface Choice { mode: ModeId; map: MapId }
 /** Was von einem Spieler bleibt, wenn seine Verbindung abreißt. Reines JSON, damit es auch einen Neustart des Servers übersteht. */
 export interface Seat { key: string; token: string | null; team: number; kills: number; deaths: number; score: number; streak: number; stage: number; carry: number; run: Run | null; side: number; alive: boolean; wave: number }
 /** Ein gespeicherter Raum */
-export interface Saved { mode: ModeId; map: MapId; fill: number; skill: number; owner: string; /** läuft gerade eine Runde, die man fortsetzen kann? */ live: boolean; now: ModeId; time: number; teams: [number, number]; wave: number; seats: Seat[] }
+export interface Saved { mode: ModeId; map: MapId; fill: number; skill: number; owner: string; /** läuft gerade eine Runde, die man fortsetzen kann? */ live: boolean; now: ModeId; time: number; teams: [number, number]; wave: number; /** Stand der Zombie-Story */ story?: StoryState; seats: Seat[] }
 
 export const MAX_FILL = 10;
 
@@ -44,9 +45,9 @@ export class Lobby {
   /** Die erste Wahl gilt, wenn niemand abstimmt: derselbe Modus geht weiter */
   open() {
     const { opt, map } = this.room, mode = opt.mode, i = MAP_IDS.indexOf(map.id as MapId), mix = <T>(l: readonly T[]) => { const a = [...l]; for (let k = a.length - 1; k > 0; k--) { const j = Math.floor(this.room.random() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; } return a; };
-    const same: Choice = { mode, map: opt.rotate && mode !== 'zombies' ? MAP_IDS[(i + 1) % MAP_IDS.length] : (map.id as MapId) }, maps = mix(MAP_IDS.filter((m) => m !== same.map));
+    const same: Choice = { mode, map: opt.rotate && !isHorde(mode) ? MAP_IDS[(i + 1) % MAP_IDS.length] : (map.id as MapId) }, maps = mix(MAP_IDS.filter((m) => m !== same.map));
     // Wer öffentlich spielt, hat sich seinen Modus ausgesucht: dort geht es nur um die Map
-    this.votes = [same, ...(opt.open ? maps.slice(0, 3).map((m) => ({ mode, map: m })) : mix(MODE_IDS.filter((m) => m !== mode)).slice(0, 3).map((m, k) => ({ mode: m, map: maps[k] })))];
+    this.votes = [same, ...(opt.open ? (mode === 'story' ? [] : maps.slice(0, 3)).map((m) => ({ mode, map: m })) : mix(MODE_IDS.filter((m) => m !== mode)).slice(0, 3).map((m, k) => ({ mode: m, map: mapFor(m, maps[k]) })))];
     this.ballots.clear(); this.dirty = true;
   }
   private vote(p: Player, i: number) {
@@ -93,12 +94,12 @@ export class Lobby {
 
   save(): Saved {
     const r = this.room, o = r.opt, seats = [...this.seats.values(), ...this.people().filter((p) => p.seat).map((p) => this.seat(p))].slice(-24);
-    return { mode: o.mode, map: r.map.id as MapId, fill: o.fill, skill: o.botSkill, owner: this.owner, live: !r.over, now: r.mode, time: r.time, teams: r.teams, wave: r.horde ? (r.horde.pause > 0 ? r.horde.wave : r.horde.wave - 1) : 0, seats: r.over ? [] : seats };
+    return { mode: o.mode, map: r.map.id as MapId, fill: o.fill, skill: o.botSkill, owner: this.owner, live: !r.over, now: r.mode, time: r.time, teams: r.teams, wave: r.horde ? (r.horde.pause > 0 ? r.horde.wave : r.horde.wave - 1) : 0, story: r.over ? undefined : r.horde?.story?.st, seats: r.over ? [] : seats };
   }
   /** Setzt eine gespeicherte Runde fort. Die Zombie-Welle, die gerade lief, fängt dabei neu an. */
   load(s: Saved, round: boolean) {
     this.owner = s.owner; if (!round || !s.live || s.now !== this.room.mode) return;
-    const r = this.room; r.time = s.time; r.teams = s.teams; r.horde?.jump(s.wave);
+    const r = this.room; r.time = s.time; r.teams = s.teams; r.horde?.jump(s.wave); if (s.story) r.horde?.story?.load(s.story);
     for (const q of s.seats) this.seats.set(q.key, { ...q, alive: true });
   }
 }

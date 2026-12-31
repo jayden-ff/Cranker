@@ -183,5 +183,9 @@ export class Sound {
     else if (c === 'look') this.hiss(0.2, 0.07, 600, 1200, 0.9, 0);
   }
   empty() { if (this.ctx) this.tone('square', 0.03, 0.08, 1500, 1100, 0); }
+  /** Schweres Tor rollt */
+  gate() { if (!this.ctx) return; this.hiss(1.2, 0.4, 260, 120, 0.8, 0, 'lowpass'); for (let i = 0; i < 7; i++) this.tone('square', 0.05, 0.06, 150 + (i % 2) * 40, 90, 0, i * 0.16); this.tone('sine', 0.3, 0.4, 70, 40, 0, 1.15); }
+  /** Strom springt an */
+  power() { if (!this.ctx) return; this.tone('sawtooth', 1.6, 0.13, 40, 120, 0); this.tone('sine', 1.6, 0.25, 50, 100, 0); this.hiss(0.25, 0.3, 5000, 2400, 3, 0); }
   bell() { if (!this.ctx) return; for (const f of [523, 1307, 2090]) this.tone('sine', 1.4, 0.16, f, f * 0.998, 0); }
 }

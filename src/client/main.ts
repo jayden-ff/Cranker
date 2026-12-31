@@ -3,8 +3,8 @@ import '@fontsource/barlow/latin-500.css';
 import '@fontsource/barlow/latin-700.css';
 import './style.css';
 import { World } from '../shared/collision';
-import { getMap, isMap, MAP_IDS, type MapId } from '../shared/maps';
-import { GROUPS, isMode, MODES, MODE_IDS, type ModeGroup, type ModeId } from '../shared/modes';
+import { getMap, isMap, mapFor, MAP_IDS, type MapId } from '../shared/maps';
+import { GROUPS, isHorde, isMode, MODES, MODE_IDS, type ModeGroup, type ModeId } from '../shared/modes';
 import { isMob } from '../shared/zombies';
 import { DUCKS } from '../shared/secrets';
 import { WEAPONS } from '../shared/weapons';
@@ -36,8 +36,10 @@ let view = newView(), game: Game | null = null, shown: MapId | null = null, orbi
 sound.volume(S.volume); sound.musicVolume(S.music, false);
 
 function newView() { const c = document.createElement('canvas'); $('stage').replaceChildren(c); const v = new View(c, gfxOf(S)); v.look(S.pic, S.flash); v.goal = S.cap || 60; v.onReady = () => ($('loading').hidden = true); return v; }
-let stand = getMap(pick.map).spawns[0];
-function backdrop(id: MapId = pick.map) { const m = getMap(id), w = new World(m.solids, ...m.area); view.load(m, w, gfxOf(S));
+/** Die Zombie-Story hat ihre eigene Map */
+const stage = () => mapFor(pick.mode, pick.map);
+let stand = getMap(stage()).spawns[0];
+function backdrop(id: MapId = stage()) { const m = getMap(id), w = new World(m.solids, ...m.area); view.load(m, w, gfxOf(S));
   // Für die Profil: der Startpunkt mit dem weitesten freien Blick
   let far = 0; for (const s of m.spawns) { const d = w.ray(s.x, s.y + 1.4, s.z, -Math.sin(s.yaw), 0, -Math.cos(s.yaw), 40).t; if (d > far) { far = d; stand = s; } }
   view.gun.root.visible = false; $('loading').hidden = view.ready; shown = id; document.body.style.setProperty('--akzent', m.accent); }
@@ -80,7 +82,7 @@ levelName();
 let turn = 0;
 function pose(dt: number) {
   turn += dt * 0.7; const s = stand, c = view.cam, fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), x = s.x + fx * 1.6, z = s.z + fz * 1.6, w = $('sheet').offsetWidth;
-  view.show({ look: cleanLook(me.d.look), color: parseInt(getMap(pick.map).accent.slice(1), 16), x, y: s.y, z, yaw: s.yaw + turn });
+  view.show({ look: cleanLook(me.d.look), color: parseInt(getMap(stage()).accent.slice(1), 16), x, y: s.y, z, yaw: s.yaw + turn });
   c.fov = 40; c.updateProjectionMatrix(); const tall = w >= innerWidth * 0.9, far = 4.2; if (tall) { c.fov = 68; c.updateProjectionMatrix(); } c.position.set(x + fx * far, s.y + 1.75, z + fz * far); c.lookAt(x, s.y + 1.05, z);
   if (tall) c.rotateX(0.37); else c.rotateY(Math.atan((w / innerWidth) * Math.tan(c.fov * Math.PI / 360) * c.aspect));
 }
@@ -120,25 +122,27 @@ function lookUp(now = false) {
   peekT = window.setTimeout(async () => { const p = await peekRoom(c); if (c !== code()) return; peek = p; if (p?.map && isMap(p.map) && !game) backdrop(p.map); where(); }, now ? 0 : 350);
 }
 codeBox.oninput = () => lookUp(); codeBox.onkeydown = (e) => { if (e.key === 'Enter') void start(); };
-$('newroom').onclick = () => { codeBox.value = ''; history.replaceState(null, '', location.pathname); lookUp(); if (shown !== pick.map) backdrop(); };
+$('newroom').onclick = () => { codeBox.value = ''; history.replaceState(null, '', location.pathname); lookUp(); if (shown !== stage()) backdrop(); };
 function where() {
-  const z = pick.mode === 'zombies', w = pick.where, c = w === 'friends' ? code() : '', known = !!c && !!peek?.mode;
-  $('botfield').hidden = z; $('where').querySelector('[data-v=local]')!.textContent = z ? 'Allein' : 'Mit Bots';
+  const z = isHorde(pick.mode), w = pick.where, c = w === 'friends' ? code() : '', known = !!c && !!peek?.mode;
+  document.body.classList.toggle('story', pick.mode === 'story'); $('botfield').hidden = z; $('where').querySelector('[data-v=local]')!.textContent = z ? 'Allein' : 'Mit Bots';
   $('localopt').hidden = w === 'public' || !!c; $('friendopt').hidden = w !== 'friends'; $('newroom').hidden = !c; document.body.classList.toggle('join', known && !game);
   $('roominfo').textContent = !c ? 'Du machst einen Raum auf und bekommst einen Link für deine Freunde.' : c.length < 4 ? 'Der Code hat mindestens 4 Zeichen.' : !peek ? 'Raum wird gesucht'
     : peek.full ? `Raum ${c} ist gerade voll.` : !peek.mode ? `Raum ${c} gibt es noch nicht. Du machst ihn neu auf.` : `${MODES[peek.mode]?.name ?? ''} auf ${isMap(peek.map) ? getMap(peek.map).name : 'einer Map'}. ${peek.names.length ? `Dabei: ${peek.names.join(', ')}` : 'Gerade ist niemand drin.'}`;
   $('maps').dataset.note = w === 'public' ? 'Öffentlich legt der Raum die Map fest' : `${getMap(pick.map).blurb}. Enten: ${me.ducks(pick.map)} von ${DUCKS[pick.map].length}${getMap(pick.map).places ? `, geheime Orte: ${me.places(pick.map)} von ${getMap(pick.map).places!.length}` : ''}`; goLabel(); paintWhere();
 }
 function goLabel() { $('golabel').textContent = game ? 'Weiter' : pick.where !== 'friends' ? 'Spielen' : code() && (!peek || peek.mode) ? 'Beitreten' : 'Raum öffnen'; }
+/** Hintergrund nachziehen, wenn der gewählte Modus eine andere Map braucht */
+function behind() { if (!game && shown !== stage()) backdrop(); }
 /** Immer nur eine Gruppe von Modi zeigen, sonst passt die Liste nicht auf den Bildschirm */
 let group: ModeGroup = MODES[pick.mode].group;
 function modeList() {
   const l = MODE_IDS.filter((m) => MODES[m].group === group); $('modes').style.setProperty('--n', String(Math.max(6, l.length)));
-  radios($('modes'), l.map((m) => [m, MODES[m].name, MODES[m].blurb]), () => pick.mode, (v) => { pick.mode = v as ModeId; where(); });
+  radios($('modes'), l.map((m) => [m, MODES[m].name, MODES[m].blurb]), () => pick.mode, (v) => { pick.mode = v as ModeId; where(); behind(); });
 }
 modeList();
-const paintGroup = radios($('groups'), (Object.keys(GROUPS) as ModeGroup[]).map((g) => [g, GROUPS[g]]), () => group, (v) => { group = v as ModeGroup; if (MODES[pick.mode].group !== group) pick.mode = MODE_IDS.find((m) => MODES[m].group === group)!; modeList(); where(); crowdMarks(); });
-radios($('maps'), MAP_IDS.map((m) => [m, getMap(m).name]), () => pick.map, (v) => { pick.map = v as MapId; where(); if (!game && shown !== pick.map) backdrop(); });
+const paintGroup = radios($('groups'), (Object.keys(GROUPS) as ModeGroup[]).map((g) => [g, GROUPS[g]]), () => group, (v) => { group = v as ModeGroup; if (MODES[pick.mode].group !== group) pick.mode = MODE_IDS.find((m) => MODES[m].group === group)!; modeList(); where(); behind(); crowdMarks(); });
+radios($('maps'), MAP_IDS.map((m) => [m, getMap(m).name]), () => pick.map, (v) => { pick.map = v as MapId; where(); if (!game && shown !== stage()) backdrop(); });
 // ---- Arsenal ----
 const arsenal = new Arsenal(me, () => S.primary, (w) => { S.primary = w; save(); armName(); sendKit(); }, () => sendKit(), (w) => play(w), () => sound.reload(true));
 function sendKit() { game?.loadout(S.primary, me.d.look, me.kits); }
@@ -256,7 +260,7 @@ async function start() {
     b.disabled = true;
     try {
       if (pick.where !== 'local' && (await outdated())) { reload(friends ? code() : ''); return; }
-      const conn = pick.where !== 'local' ? await onlineConn({ name: S.name, token: S.token, primary: S.primary, look: me.d.look, kits: me.kits, room: friends ? code() : null, mode: pick.mode, map: friends ? pick.map : null, fill: Math.min(10, pick.bots + 1), skill: pick.skill }) : localConn(S.name || 'Du', S.primary, pick.map, pick.mode, pick.skill, pick.bots, me.d.look, me.kits);
+      const conn = pick.where !== 'local' ? await onlineConn({ name: S.name, token: S.token, primary: S.primary, look: me.d.look, kits: me.kits, room: friends ? code() : null, mode: pick.mode, map: friends ? stage() : null, fill: Math.min(10, pick.bots + 1), skill: pick.skill }) : localConn(S.name || 'Du', S.primary, stage(), pick.mode, pick.skill, pick.bots, me.d.look, me.kits);
       game = new Game(conn, view, input, hud, sound, S, new Feats(me, sound, S, input.touch)); game.onEnd = (w) => leave(w); game.onRoom = () => { if (!$('menu').hidden) roomPanel(); };
       const g = game; g.onUpdate = () => reload(g.room);
       if (friends) { history.replaceState(null, '', `?raum=${code()}`); if (fresh) hud.note(copied ? 'Raum offen. Der Link für deine Freunde ist kopiert' : `Raum ${code()} ist offen. ${input.touch ? 'Im Menü' : 'Mit Esc'} kannst du den Link kopieren`, 7); }

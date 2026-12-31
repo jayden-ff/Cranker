@@ -4,6 +4,7 @@ import type { GunState, Perks } from './weapons';
 import type { MoveState } from './movement';
 import type { MapId } from './maps';
 import type { ModeId } from './modes';
+import type { StoryState } from './story';
 
 /** Text-Nachrichten Client -> Server */
 export type ClientMsg =
@@ -12,6 +13,8 @@ export type ClientMsg =
   | { t: 'loadout'; primary: number; look?: number; kits?: number[] }
   /** Upgrade-Karte nehmen */
   | { t: 'pick'; i: number }
+  /** Zombie-Story: Tür, Hebel oder Automat benutzen, Nummer wie in story.ts */
+  | { t: 'use'; i: number }
   /** Menü offen: der Server lässt die Figur stehen, es müssen keine Eingaben mehr kommen */
   | { t: 'pause'; on: boolean }
   /** Stimme für die nächste Runde */
@@ -47,9 +50,9 @@ export type GameEvent =
   | { e: 'heal'; p: number[] }
   | { e: 'mode'; k: ModeNews; id: number; n: number };
 
-export type Aura = 'scream' | 'frost' | 'blink' | 'brood' | 'break';
+export type Aura = 'scream' | 'frost' | 'blink' | 'brood' | 'break' | 'mark' | 'shield';
 /** Marke genommen, eigene gerettet, abgegeben; Krone genommen; infiziert, letzter Gesunder; Welle, Welle mit nur einer Sorte (id = Sorte), Bosswelle (id = Boss), Pause, zweite Chance; Extra eingesammelt (n = welches) */
-export type ModeNews = 'key' | 'back' | 'bank' | 'gold' | 'infected' | 'last' | 'wave' | 'only' | 'boss' | 'rest' | 'second' | 'loot' | PartyNews;
+export type ModeNews = 'key' | 'back' | 'bank' | 'gold' | 'infected' | 'last' | 'wave' | 'only' | 'boss' | 'rest' | 'second' | 'loot' | /** Zombie-Story, n = Tale */ 'story' | PartyNews;
 /** Bombe bekommen (n = von wem), Bombe geplatzt, neue Regel (n = welche); Lava kommt gleich, geht zurück; neuer Riese; eingefroren (n = von wem), aufgetaut (n = von wem), ganzes Team eingefroren (n = wer den Punkt bekommt) */
 export type PartyNews = 'bomb' | 'bang' | 'rule' | 'rise' | 'sink' | 'giant' | 'frozen' | 'thaw' | 'allice'
   /** Letzter übrig (id = Sieger); Sucher ausgelost, Suche beginnt, Pfiff, gefunden; Flagge genommen, verloren, zurück, abgegeben (n = Team) */
@@ -65,7 +68,7 @@ export interface Item { id: number; kind: number; x: number; y: number; z: numbe
 export type ServerMsg =
   | { t: 'welcome'; id: number; map: MapId; mode: ModeId; tick: number; room: string }
   | { t: 'round'; map: MapId; mode: ModeId }
-  | { t: 'state'; players: PlayerInfo[]; time: number; teams: [number, number]; zone: number; holder: number; over: string | null; tick: number; next: number; items: Item[]; /** Extras der Map, die gerade daliegen, ein Bit pro Stück */ loot: number; /** Träger der Krone, 0 = keiner */ gold: number; /** Zombie-Wellen: Nummer, übrige Zombies, gerade Pause */ wave?: { n: number; left: number; pause: boolean }; party?: PartyState }
+  | { t: 'state'; players: PlayerInfo[]; time: number; teams: [number, number]; zone: number; holder: number; over: string | null; tick: number; next: number; items: Item[]; /** Extras der Map, die gerade daliegen, ein Bit pro Stück */ loot: number; /** Träger der Krone, 0 = keiner */ gold: number; /** Zombie-Wellen: Nummer, übrige Zombies, gerade Pause */ wave?: { n: number; left: number; pause: boolean }; party?: PartyState; story?: StoryState }
   /** Upgrades: Werte für die Vorhersage, Stufen, Karten zur Wahl und wie viele Runden danach noch kommen */
   | { t: 'perks'; k: Perks; maxHp: number; lv: number[]; offer: number[] | null; more: number }
   | { t: 'ev'; l: GameEvent[] }

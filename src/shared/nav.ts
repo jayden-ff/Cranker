@@ -1,5 +1,5 @@
 import { HEIGHT } from './constants';
-import type { World } from './collision';
+import type { Solid, World } from './collision';
 
 /** Wegenetz für Bots. Wird beim Laden aus der Map-Geometrie berechnet, nichts von Hand gesetzt. */
 export interface NavNode { x: number; y: number; z: number; links: { to: number; cost: number; jump: boolean }[] }
@@ -10,6 +10,8 @@ export class Nav {
   nodes: NavNode[] = [];
   /** Knoten, die untereinander alle erreichbar sind */
   main: number[] = [];
+  /** Knoten, auf denen gerade eine geschlossene Tür steht */
+  shut: Uint8Array;
   private cols = new Map<number, number[]>();
   private g: Float32Array; private from: Int32Array; private seen: Int32Array; private run = 0;
 
@@ -38,9 +40,12 @@ export class Nav {
       }
     }
     const n = this.nodes.length;
-    this.g = new Float32Array(n); this.from = new Int32Array(n); this.seen = new Int32Array(n);
+    this.g = new Float32Array(n); this.from = new Int32Array(n); this.seen = new Int32Array(n); this.shut = new Uint8Array(n);
     this.main = this.biggestComponent();
   }
+
+  /** Geschlossene Türen sperren die Knoten, auf denen sie stehen. Türen liegen auf dem Raster, vorbei kommt man also nicht */
+  close(l: Solid[]) { this.nodes.forEach((n, i) => { this.shut[i] = l.some((s) => this.w.hits(s, n.x, n.y + 0.01, n.z, HEIGHT)) ? 1 : 0; }); }
 
   private key(i: number, j: number) { return (i + 500) * 1000 + j + 500; }
 
@@ -89,7 +94,7 @@ export class Nav {
     const i = Math.round(x / GRID), j = Math.round(z / GRID);
     for (let r = 0; r <= 3 && best < 0; r++) for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) {
       for (const n of this.cols.get(this.key(i + di, j + dj)) ?? []) {
-        const q = this.nodes[n], dy = q.y - y;
+        if (this.shut[n]) continue; const q = this.nodes[n], dy = q.y - y;
         const d = Math.hypot(q.x - x, q.z - z) + (dy > 0.6 ? dy * 4 : -dy * 1.5);
         if (d < bd) { bd = d; best = n; }
       }
@@ -109,7 +114,7 @@ export class Nav {
       const nc = this.nodes[c];
       if (f - Math.hypot(nc.x - goal.x, nc.y - goal.y, nc.z - goal.z) > this.g[c] + 1e-3) continue;
       for (const l of nc.links) {
-        const g = this.g[c] + l.cost;
+        if (this.shut[l.to]) continue; const g = this.g[c] + l.cost;
         if (this.seen[l.to] === run && g >= this.g[l.to]) continue;
         this.seen[l.to] = run; this.g[l.to] = g; this.from[l.to] = c;
         const q = this.nodes[l.to];

@@ -56,7 +56,7 @@ export const ACTIONS = {
   vor: ['KeyW', 'Vorwärts'], zurueck: ['KeyS', 'Rückwärts'], links: ['KeyA', 'Links'], rechts: ['KeyD', 'Rechts'],
   sprung: ['Space', 'Springen'], rutschen: ['ControlLeft', 'Rutschen / Ducken'], stoss: ['ShiftLeft', 'Dash'],
   lehnenL: ['KeyQ', 'Nach links lehnen'], lehnenR: ['KeyE', 'Nach rechts lehnen'],
-  laden: ['KeyR', 'Nachladen'], waffe1: ['Digit1', 'Hauptwaffe'], waffe2: ['Digit2', 'Zweitwaffe'], ansehen: ['KeyF', 'Waffe ansehen'], tafel: ['Tab', 'Punktetafel'],
+  laden: ['KeyR', 'Nachladen'], waffe1: ['Digit1', 'Hauptwaffe'], waffe2: ['Digit2', 'Zweitwaffe'], ansehen: ['KeyF', 'Benutzen, Waffe ansehen'], tafel: ['Tab', 'Punktetafel'],
 } as const;
 export type Action = keyof typeof ACTIONS;
 
