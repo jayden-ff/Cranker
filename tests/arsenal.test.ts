@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { Btn, type Cmd } from '../src/shared/constants';
-import { cleanKit, fit, PARTS, partOf, SKINS, skinOf, Slot, SLOTS, withPart, withSkin } from '../src/shared/kits';
+import { CHARMS, cleanKit, COLORS, Deco, decoOf, DECOS, fit, KIT_LIMIT, looksOf, modsOf, PARTS, partOf, SKINS, skinOf, Slot, SLOTS, TRACERS, withDeco, withPart, withSkin } from '../src/shared/kits';
 import { decodeSnap, encodeCmds } from '../src/shared/protocol';
 import { Room } from '../src/shared/room';
 import { cleanKits, held, LADDER, newGun, PRIMARIES, WEAPONS } from '../src/shared/weapons';
@@ -21,10 +21,21 @@ test('jeder Aufsatz ist auf jeder passenden Waffe ein Tausch: etwas besser, etwa
 
 test('Server nimmt nur an, was es gibt und was passt', () => {
   const ok = withPart(kitOf(Slot.OPTIC, 1, 3), Slot.MAG, 2); expect(cleanKit(WEAPONS[0], ok)).toBe(ok);
-  for (const v of [-1, 1.5, NaN, '5', null, 1 << 18, 2 ** 40]) expect(cleanKit(WEAPONS[0], v)).toBe(0);
+  for (const v of [-1, 1.5, NaN, '5', null, KIT_LIMIT, 2 ** 52, -(2 ** 30)]) expect(cleanKit(WEAPONS[0], v)).toBe(0);
   expect(skinOf(cleanKit(WEAPONS[0], 63))).toBe(0); expect(partOf(cleanKit(WEAPONS[0], kitOf(Slot.OPTIC, 7)), Slot.OPTIC)).toBe(0);
   expect(cleanKit(WEAPONS[19], withPart(ok, Slot.GRIP, 3))).toBe(3); expect(cleanKit(WEAPONS[4], kitOf(Slot.MUZZLE, 2))).toBe(0);
   expect(cleanKits('x')).toEqual([]); expect(cleanKits([ok]).slice(0, 2)).toEqual([ok, 0]);
+});
+
+test('Aussehen steckt neben den Aufsätzen in derselben Zahl und kommt heil über die Leitung', () => {
+  for (const d of DECOS) expect(d.list.length).toBeLessThanOrEqual(2 ** d.field[1]); expect(SKINS.length).toBeLessThan(63);
+  const parts = kitOf(Slot.OPTIC, 2), full = DECOS.reduce((k, d) => withDeco(k, d.field, d.list.length - 1), withSkin(parts, SKINS.length - 1));
+  expect(cleanKit(WEAPONS[0], full)).toBe(full); expect(full).toBeLessThan(KIT_LIMIT); expect(partOf(full, Slot.OPTIC)).toBe(2); expect(modsOf(full)).toBe(modsOf(parts)); expect(modsOf(looksOf(full))).toBe(0); expect(decoOf(looksOf(full), Deco.CHARM)).toBe(CHARMS.length - 1);
+  expect(withDeco(withDeco(full, Deco.MAIN, 0), Deco.MAIN, COLORS.length - 1)).toBe(full); expect(fit(WEAPONS[0], full)).toBe(fit(WEAPONS[0], parts));
+  expect(cleanKit(WEAPONS[0], withDeco(0, Deco.MAIN, 31))).toBe(0); expect(decoOf(cleanKit(WEAPONS[20], withDeco(0, Deco.TRACER, TRACERS.length - 1)), Deco.TRACER)).toBe(0);
+  const seen: ArrayBuffer[] = [], room = new Room({ id: 'T', map: 'hafen', mode: 'ffa', fill: 1, botSkill: 0, rotate: false, seed: 3 }), me = room.join('A', 0, null, () => {}, null, 0, '', [full]); room.join('B', 1, null, (d) => { if (typeof d !== 'string') seen.push(d); });
+  room.step(); expect(decodeSnap(seen.at(-1)!).players.find((p) => p.id === me.id)!.kit).toBe(full);
+  expect(JSON.stringify({ t: 'join', name: 'x'.repeat(16), token: 'x'.repeat(60), seat: 'x'.repeat(60), kits: Array(50).fill(full) }).length).toBeLessThan(2048);
 });
 
 const cmd = (seq: number, buttons = 0): Cmd => ({ seq, buttons, yaw: 0, pitch: 0, slot: 0, viewTick: 0 });

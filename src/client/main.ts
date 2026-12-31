@@ -339,4 +339,4 @@ void document.fonts.load('20px "Bowlby One"').finally(() => {
   // Erst das Menü zeigen, dann die Map bauen: so ist auch auf Ultra sofort etwas da
   showMenu(true); $('loading').hidden = false; requestAnimationFrame(() => setTimeout(() => { backdrop(); requestAnimationFrame(frame); }));
 });
-if (import.meta.env.DEV || q.has('test')) Object.assign(window, { cranker: { input, S, get game() { return game; }, get view() { return view; }, start } });
+if (import.meta.env.DEV || q.has('test')) Object.assign(window, { cranker: { input, S, me, arsenal, get game() { return game; }, get view() { return view; }, start } });

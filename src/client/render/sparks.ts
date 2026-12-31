@@ -101,7 +101,7 @@ export class Sparks {
 }
 
 /** Wie die Energiewaffen aussehen: Haupt- und Zweitfarbe */
-export const ENERGY: Record<number, [number, number]> = { 16: [0x46d9ff, 0xffffff], 18: [0x9a6bff, 0xff7bf0], 20: [0x5aa8ff, 0xd9f0ff], 21: [0xff2a4d, 0xffa23a], 22: [0x7fe9ff, 0xffffff], 23: [0xffb02e, 0xff4a7a], 24: [0x8a3dff, 0xff8a3c], 25: [0x38ffb0, 0xfff36b], 26: [0x9dff2e, 0xe6ff7a] };
+export const ENERGY: Record<number, [number, number]> = { 16: [0x46d9ff, 0xffffff], 18: [0x9a6bff, 0xff7bf0], 20: [0x5aa8ff, 0xd9f0ff], 21: [0xff2a4d, 0xffa23a], 22: [0x7fe9ff, 0xffffff], 23: [0xffb02e, 0xff4a7a], 24: [0x8a3dff, 0xff8a3c], 25: [0x38ffb0, 0xfff36b], 26: [0x9dff2e, 0xe6ff7a], 38: [0xff5ad0, 0xffe0ff] };
 
 /** Alles, was die Energiewaffen auslösen. Die Zahlen hier dürfen groß sein, ein Partikel kostet nach dem Start nichts mehr. */
 export class EnergyFx {
@@ -112,11 +112,12 @@ export class EnergyFx {
     if (w === 20) { s.ray(ax, ay, az, bx, by, bz, c, 0.05, 0.13, 0.22); s.ray(ax, ay, az, bx, by, bz, d, 0.022, 0.09, 0.4); s.along(ax, ay, az, bx, by, bz, 10, c, 1.2, 0.35, 0.035); s.spray(bx, by, bz, 12, d, 5, 0.4, 0.035, nx, ny, nz, 12); }
     else if (w === 21) { s.ray(ax, ay, az, bx, by, bz, c, 0.055, 0.075); s.spray(bx, by, bz, 5, d, 6, 0.4, 0.03, nx, ny, nz, 14); s.spray(bx, by, bz, 1, c, 0.6, 0.22, 0.16, nx, ny, nz, 0); if (Math.random() < 0.4) s.along(ax, ay, az, bx, by, bz, 4, c, 0.5, 0.3, 0.025, 20); }
     else if (w === 22) { s.ray(ax, ay, az, bx, by, bz, c, 0.02, 0.1, 0.03); s.along(ax, ay, az, bx, by, bz, 6, d, 0.5, 0.6, 0.03, 26); s.spray(bx, by, bz, 7, c, 2.6, 0.7, 0.045, nx, ny, nz, 5, 3, 0.3); }
+    else if (w === 38) { s.ray(ax, ay, az, bx, by, bz, c, 0.03, 0.1); s.ray(ax, ay, az, bx, by, bz, d, 0.012, 0.13); s.spray(bx, by, bz, 7, c, 4, 0.35, 0.035, nx, ny, nz, 8); }
     else if (w === 25) { s.ray(ax, ay, az, bx, by, bz, c, 0.17, 0.34); const l = Math.hypot(bx - ax, by - ay, bz - az); s.ray(ax, ay, az, bx, by, bz, d, 0.045, 0.5, 0, 0.3, Math.min(9, l / 2.4)); s.ray(ax, ay, az, bx, by, bz, 0xff5ad0, 0.045, 0.5, 0, -0.3, Math.min(9, l / 2.4)); s.along(ax, ay, az, bx, by, bz, 70, c, 1.5, 0.9, 0.05, 50); s.along(ax, ay, az, bx, by, bz, 40, d, 0.7, 1.1, 0.035, 50); s.spray(bx, by, bz, 40, c, 9, 0.7, 0.05, nx, ny, nz); s.nova(bx, by, bz, 40, d, 1.2, 0.4, 0.045); }
     else if (w === 16) { s.ray(ax, ay, az, bx, by, bz, c, 0.07, 0.24); s.ray(ax, ay, az, bx, by, bz, c, 0.025, 0.45, 0, 0.14, Math.min(9, Math.hypot(bx - ax, by - ay, bz - az) / 1.6)); s.along(ax, ay, az, bx, by, bz, 30, c, 0.5, 0.8, 0.03, 50); s.spray(bx, by, bz, 22, d, 7, 0.5, 0.04, nx, ny, nz); }
     if (first) this.muzzle(w, ax, ay, az, (bx - ax), (by - ay), (bz - az));
   }
-  muzzle(w: number, x: number, y: number, z: number, dx: number, dy: number, dz: number) { const l = Math.hypot(dx, dy, dz) || 1; this.s.glow(x + dx / l * 0.3, y + dy / l * 0.3, z + dz / l * 0.3, ENERGY[w][0], 2.4, 7, 0.09); const big = w >= 23 || w === 18 ? 14 : w === 21 ? 1 : 4; this.s.spray(x, y, z, big, ENERGY[w][Math.random() < 0.5 ? 0 : 1], 4, 0.22, 0.03, dx / l * 1.4, dy / l * 1.4, dz / l * 1.4, 0, 5); }
+  muzzle(w: number, x: number, y: number, z: number, dx: number, dy: number, dz: number) { const l = Math.hypot(dx, dy, dz) || 1; this.s.glow(x + dx / l * 0.3, y + dy / l * 0.3, z + dz / l * 0.3, ENERGY[w][0], 2.4, 7, 0.09); const big = (w >= 23 && w < 38) || w === 18 ? 14 : w === 21 ? 1 : 4; this.s.spray(x, y, z, big, ENERGY[w][Math.random() < 0.5 ? 0 : 1], 4, 0.22, 0.03, dx / l * 1.4, dy / l * 1.4, dz / l * 1.4, 0, 5); }
   /** Spur eines fliegenden Geschosses, einmal pro Bild. dt macht sie unabhängig von der Bildrate */
   trail(w: number, x: number, y: number, z: number, dt: number) {
     const s = this.s, [c, d] = ENERGY[w], n = dt * 60; s.glow(x, y, z, c, 1.7, 7, Math.max(dt, 0.02));

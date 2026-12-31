@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import { Deco, decoOf, TRACERS } from '../../shared/kits';
 import { looseHelmet } from './fighter';
 import { ENERGY, EnergyFx, Sparks } from './sparks';
 
 
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 0, 1), c = new THREE.Color(), eul = new THREE.Euler();
 /** Geschosse: welches Material und wie groß */
+/** eigene Form und ihre Größe */
+const FORMED = new Map([[30, 1.5], [36, 2.6], [37, 2.6]]);
 const BALLS: Record<number, [number, number]> = { 11: [1, 0.6], 12: [2, 1.5], 18: [3, 1.3], 23: [4, 0.55], 24: [3, 1.6], 26: [6, 1.2] };
 const RINGS = 24;
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -41,10 +44,14 @@ class Smoke {
 }
 
 /** Alle Partikel liegen in zwei Instanz-Meshes: zwei Draw-Calls, egal wie viel los ist. */
+const HUE = new THREE.Color();
+/** Farbe der Leuchtspur aus der Ausrüstung. Bunt heißt: jeder Schuss eine andere Farbe */
+export function tracerColor(kit: number): number { const t = TRACERS[decoOf(kit, Deco.TRACER)] ?? TRACERS[0]; return t.hex ? HUE.set(t.hex).getHex() : HUE.setHSL(performance.now() / 700 % 1, 1, 0.55).getHex(); }
+
 export class Effects {
   group = new THREE.Group();
   private bits: THREE.InstancedMesh; private data: Bit[]; private head = 0; private active = 0;
-  private trace: THREE.InstancedMesh; private tr: { a: THREE.Vector3; b: THREE.Vector3; t: number; w: number }[] = []; private th = 0;
+  private shine = 1; private ink = new THREE.Color(); private trace: THREE.InstancedMesh; private tr: { a: THREE.Vector3; b: THREE.Vector3; t: number; w: number }[] = []; private th = 0;
   private booms: { mesh: THREE.Mesh; t: number; r: number }[] = []; private balls: THREE.Mesh[] = [];
   private ballGeo = new THREE.SphereGeometry(0.14, 8, 6); private ballMats: THREE.MeshBasicMaterial[];
 
@@ -67,9 +74,9 @@ export class Effects {
     this.data = Array.from({ length: n }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, w: 0, life: 0, max: 1, size: 0, g: 0 }));
     this.bits = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), n);
     const add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
-    this.trace = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd27a).multiplyScalar(glow ? 2.2 : 1), ...add }), 64);
+    this.trace = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, ...add }), 64); this.shine = glow ? 2.2 : 1;
     for (let i = 0; i < n; i++) { this.bits.setMatrixAt(i, ZERO); this.bits.setColorAt(i, c.set(0xffffff)); }
-    for (let i = 0; i < 64; i++) { this.trace.setMatrixAt(i, ZERO); this.tr.push({ a: new THREE.Vector3(), b: new THREE.Vector3(), t: 0, w: 0 }); }
+    for (let i = 0; i < 64; i++) { this.trace.setMatrixAt(i, ZERO); this.trace.setColorAt(i, c.set(0xffd27a)); this.tr.push({ a: new THREE.Vector3(), b: new THREE.Vector3(), t: 0, w: 0 }); }
     this.bits.frustumCulled = this.trace.frustumCulled = false;
     for (let i = 0; i < 6; i++) { const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb35a).multiplyScalar(glow ? 2 : 1), ...add })); mesh.visible = false; this.booms.push({ mesh, t: 0, r: 3 }); this.group.add(mesh); }
     this.ballMats = [0xffa040, 0x59d0d6, 0x4d5a38, 0x8f7bff, 0xffc860, 0x05010a, 0x9dff3a].map((k, i) => new THREE.MeshBasicMaterial({ color: new THREE.Color(k).multiplyScalar(glow && i % 3 === 0 ? 2.4 : 1) }));
@@ -107,7 +114,7 @@ export class Effects {
   dust(x: number, y: number, z: number, nx: number, ny: number, nz: number, color: number) { const l = c.set(color); this.smoke?.puff(x, y, z, nx * 1.4, ny * 1.4 + 0.2, nz * 1.4, 0.7, 0.28, 0.4, 0.25 + (l.r + l.g + l.b) / 3 * 0.8); }
   /** Feuerstoß des Flammenwerfers in Richtung (dx, dy, dz) */
   flame(x: number, y: number, z: number, dx: number, dy: number, dz: number) { this.sparks.glow(x + dx, y + dy, z + dz, 0xff8a2a, 3, 9, 0.12); this.burst(x, y, z, 2, 0xff8a2a, 7, 0.17, 0.3, dx * 2.4, dy * 2.8, dz * 2.4, -3); this.burst(x, y, z, 1, 0xffdc6a, 8, 0.1, 0.22, dx * 2.4, dy * 2.8, dz * 2.4, -3); }
-  tracer(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w = 0.02) { const far = Math.hypot(bx - ax, by - ay, bz - az) || 1, k = Math.min(0.3, far) / far; this.sparks.glow(ax + (bx - ax) * k, ay + (by - ay) * k, az + (bz - az) * k, 0xffb35a, w > 0.03 ? 3 : 1.6, 8, 0.06); const t = this.tr[this.th]; this.th = (this.th + 1) % 64; t.a.set(ax, ay, az); t.b.set(bx, by, bz); t.t = 0.09; t.w = w; }
+  tracer(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w = 0.02, color = 0xffd27a) { const far = Math.hypot(bx - ax, by - ay, bz - az) || 1, k = Math.min(0.3, far) / far; this.sparks.glow(ax + (bx - ax) * k, ay + (by - ay) * k, az + (bz - az) * k, color === 0xffd27a ? 0xffb35a : color, w > 0.03 ? 3 : 1.6, 8, 0.06); const t = this.tr[this.th]; this.trace.setColorAt(this.th, this.ink.set(color).multiplyScalar(this.shine)); this.trace.instanceColor!.needsUpdate = true; this.th = (this.th + 1) % 64; t.a.set(ax, ay, az); t.b.set(bx, by, bz); t.t = 0.09; t.w = w; }
   /** Druckwelle: flache Ringe quer zu (nx, ny, nz) */
   wave(x: number, y: number, z: number, nx: number, ny: number, nz: number, r: number, reach = 0.15, life = 0.32, turns = 2) {
     for (let i = 0; i < turns; i++) { const o = this.ring[this.rh]; this.rh = (this.rh + 1) % RINGS; o.p.set(x, y, z); o.n.set(nx, ny, nz).normalize(); o.max = o.t = life * (1 + i * 0.12); o.r0 = r * 0.5; o.r1 = r * (1 - i * 0.35); o.go = reach * i; }
@@ -119,10 +126,15 @@ export class Effects {
     if (this.smoke) for (let i = 0; i < 12; i++) this.smoke.puff(x, y, z, (Math.random() - 0.5) * r * 2.4, Math.random() * r * 1.3, (Math.random() - 0.5) * r * 2.4, 1 + Math.random() * 0.8, r * 0.42, 0.5, 0.22 + Math.random() * 0.25);
     this.burst(x, y, z, 26, 0xf2b04a, 6, 0.12, 0.7); if (!this.smoke) this.burst(x, y, z, 18, 0x4a4540, 3.5, 0.26, 1.1, 0, 1, 0, 2);
   }
+  /** Geschosse mit eigener Form: Bolzen, Sägeblatt, Haftbombe. Der View setzt, woher Form und Material kommen */
+  shape: ((w: number) => THREE.BufferGeometry | undefined) | null = null; shapeMat: THREE.Material | null = null;
   hole(x: number, y: number, z: number, r: number, t: number) { this.holes.push({ x, y, z, r, t }); }
-  projectiles(l: { w: number; x: number; y: number; z: number }[], dt: number) {
+  projectiles(l: { id: number; w: number; x: number; y: number; z: number }[], dt: number) {
     while (this.balls.length < l.length) { const b = new THREE.Mesh(this.ballGeo, this.ballMats[0]); this.balls.push(b); this.group.add(b); }
-    this.balls.forEach((b, i) => { b.visible = i < l.length; if (b.visible) { const p = l[i], h = p.w === 24 ? this.holes.find((q) => Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 0.6) : null, [k, big] = h ? [5, 3.2 + Math.sin(h.t * 25) * 0.4] : BALLS[p.w] ?? [0, 1]; b.material = this.ballMats[k]; b.scale.setScalar(big); b.position.set(p.x, p.y, p.z);
+    this.balls.forEach((b, i) => { b.visible = i < l.length; if (b.visible) { const p = l[i], h = p.w === 24 ? this.holes.find((q) => Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 0.6) : null, [k, big] = h ? [5, 3.2 + Math.sin(h.t * 25) * 0.4] : BALLS[p.w] ?? [0, 1]; const own = FORMED.has(p.w) ? this.shape?.(p.w) : undefined, was = b.userData.id === p.id; b.geometry = own ?? this.ballGeo; b.material = own ? this.shapeMat! : this.ballMats[k]; b.scale.setScalar(own ? FORMED.get(p.w)! : big);
+      if (own) { const dx = p.x - b.position.x, dy = p.y - b.position.y, dz = p.z - b.position.z; if (was && dx * dx + dy * dy + dz * dz > 1e-5) { if (p.w === 36) b.rotation.set(0, b.rotation.y + dt * 34, 0); else b.lookAt(b.position.x - dx, b.position.y - dy, b.position.z - dz); } b.visible = was; }
+      b.userData.id = p.id; b.position.set(p.x, p.y, p.z);
+      if (own) { if (p.w === 30) { if (Math.random() < 0.7) this.burst(p.x, p.y, p.z, 1, 0xffffff, 0.1, 0.018, 0.22, 0, 0, 0, 0); } else if (p.w === 36 && Math.random() < 0.35) this.sparks.spray(p.x, p.y, p.z, 1, 0xffc46a, 1.2, 0.25, 0.025, 0, 0, 0, 5); return; }
       if (ENERGY[p.w]) { if (!h) this.energy.trail(p.w, p.x, p.y, p.z, dt); } else if (k !== 1 && Math.random() < 0.6) this.burst(l[i].x, l[i].y, l[i].z, 1, 0xd8cdb8, 0.4, 0.09, 0.4, 0, 0, 0, 0); } });
   }
   update(dt: number) {
@@ -170,5 +182,5 @@ export class Effects {
     }
     for (const b of this.booms) if (b.t > 0) { b.t -= dt; const f = 1 - b.t / 0.28; b.mesh.visible = b.t > 0; b.mesh.scale.setScalar(0.4 + b.r * 0.9 * Math.sqrt(Math.min(1, f))); (b.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - f) * 0.7; }
   }
-  dispose() { this.group.traverse((o) => { const k = o as THREE.Mesh; if (k.isMesh) { k.geometry.dispose(); (k.material as THREE.Material).dispose(); } }); this.ballGeo.dispose(); this.ballMats.forEach((q) => q.dispose()); }
+  dispose() { this.group.traverse((o) => { const k = o as THREE.Mesh; if (k.isMesh) { k.geometry.dispose(); (k.material as THREE.Material).dispose(); } }); this.balls.forEach((b) => (b.geometry = this.ballGeo)); this.ballGeo.dispose(); this.ballMats.forEach((q) => q.dispose()); }
 }

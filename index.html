@@ -8,7 +8,7 @@
 // Während eines Updates kann die alte Seite auf eine Datei zeigen, die es nicht mehr gibt: dann einmal frisch laden
 addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; try { if (Date.now() - (sessionStorage.frisch || 0) < 20000) return; sessionStorage.frisch = Date.now(); } catch { return; } setTimeout(() => location.reload(), 3000); }, true);
 </script>
-<meta name="claude:search" content="Cranker, ein schneller 3D-Arena-Shooter im Browser. Viele verschiedene Maps, viele Modi mit Party-Modi, Gun Game über 26 Waffen, Zombie-Wellen mit Upgrades, Bots, Grafik von Potato bis Extrem, Maus und Tastatur oder Touch. Ego-Shooter, Multiplayer-FPS.">
+<meta name="claude:search" content="Cranker, ein schneller 3D-Arena-Shooter im Browser. Viele verschiedene Maps, viele Modi mit Party-Modi, Gun Game über 38 Waffen, Zombie-Wellen mit Upgrades, Bots, Grafik von Potato bis Extrem, Maus und Tastatur oder Touch. Ego-Shooter, Multiplayer-FPS.">
 <meta name="description" content="Schneller Arena-Shooter im Browser. Seite öffnen, Namen eingeben, losspielen.">
 <meta name="theme-color" content="#1b2224"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -61,13 +61,21 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
   <div id="sheet" hidden>
     <header><h2 id="sheettitle"></h2><button data-tab="play">Zurück</button></header>
     <section data-panel="arms" id="bench" hidden>
-      <h3>Hauptwaffe</h3><div id="guns" class="rack" role="radiogroup" aria-label="Hauptwaffe"></div>
-      <h3>Pistole und Waffen aus den Modi</h3><div id="sideguns" class="rack" role="radiogroup" aria-label="Weitere Waffen"></div>
+      <div id="gunbar"><button id="gunprev" aria-label="Vorige Waffe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2L6 12l11 10z"/></svg></button><button id="gunswap" aria-controls="gunlist" aria-expanded="false">Andere Waffe</button><button id="gunnext" aria-label="Nächste Waffe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2l11 10L7 22z"/></svg></button></div>
+      <div id="gunlist" hidden><h3>Hauptwaffe</h3><div id="guns" class="rack" role="radiogroup" aria-label="Hauptwaffe"></div>
+      <h3>Pistole und Waffen aus den Modi</h3><div id="sideguns" class="rack" role="radiogroup" aria-label="Weitere Waffen"></div></div>
       <div id="gunhead"><h2 id="gunname"></h2><p id="gunhint" class="note"></p><div id="guntape" class="tape" title="Eine Sekunde Dauerfeuer: ein Strich pro Schuss, je höher, desto mehr Schaden"></div></div>
       <div id="gunxp" class="xpbar"><i></i><span></span><b></b></div><p id="guncount" class="note"></p>
       <div id="benchtabs" class="seg" role="radiogroup" aria-label="Was du ändern willst"></div>
-      <div id="slots"></div><div id="skins" role="radiogroup" aria-label="Skin"></div><div id="values" class="opts"></div>
-      <p class="note">Jeder Aufsatz macht etwas besser und etwas schlechter. Aufsätze gelten ab dem nächsten Leben und nur für Waffen, die du dir selbst aussuchst. Skins siehst du in jedem Modus, deine Mitspieler auch. Zombies zählen für den Fortschritt als Viertel.</p>
+      <div id="slots"></div><div id="skins" role="radiogroup" aria-label="Skin"></div>
+      <div id="colors" hidden><div id="mainbox"><h4>Grundfarbe</h4><div id="main" class="dots" role="radiogroup" aria-label="Grundfarbe"></div></div><p id="mainnote" class="note" hidden></p>
+        <h4>Zweitfarbe</h4><div id="second" class="dots" role="radiogroup" aria-label="Zweitfarbe"></div>
+        <h4>Oberfläche</h4><div id="finish" class="picks" role="radiogroup" aria-label="Oberfläche"></div>
+        <div id="tracerbox"><h4>Leuchtspur</h4><div id="tracer" class="dots" role="radiogroup" aria-label="Leuchtspur"></div></div></div>
+      <div id="charms" hidden><div id="charm" class="picks" role="radiogroup" aria-label="Anhänger"></div></div>
+      <div id="looks"><button id="roll">Zufälliges Aussehen</button><button id="spread">Für alle Waffen übernehmen</button></div>
+      <div id="values" class="opts"></div>
+      <p class="note">Jeder Aufsatz macht etwas besser und etwas schlechter. Aufsätze gelten ab dem nächsten Leben und nur für Waffen, die du dir selbst aussuchst. Skins, Farben, Anhänger und Leuchtspur siehst du in jedem Modus, deine Mitspieler auch. Zombies zählen für den Fortschritt als Viertel.</p>
       <p id="trial" role="status" hidden></p></section>
     <section data-panel="shop" hidden><div id="xp" class="xpbar"><i></i><span></span></div>
       <h3>Aufträge</h3><div id="jobs"></div>

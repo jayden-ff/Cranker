@@ -8,7 +8,7 @@ import { eyeOf, Fx, newMove, stepMove, Trick, TRICK_NAMES, type MoveState } from
 import { encodeCmds, type ClientMsg, type GameEvent, type PlayerInfo, type RemoteState, type ServerMsg, type Snapshot } from '../shared/protocol';
 import { Loot, LOOT_NAMES, POWER_TIME } from '../shared/loot';
 import { DUCKS } from '../shared/secrets';
-import { fit, partOf, Slot } from '../shared/kits';
+import { Deco, decoOf, fit, hasScope, partOf, Slot } from '../shared/kits';
 import { hitFigure, shotDirs } from '../shared/room';
 import { held as inHand, LADDER, magOf, newGun, NO_PERKS, recoilPush, stepGun, WEAPONS, type GunState, type Perks } from '../shared/weapons';
 import { isBoss, isMob, KINDS, scaleOf } from '../shared/zombies';
@@ -23,6 +23,7 @@ import type { Input } from './input';
 import type { Conn } from './net';
 import type { Shown } from './render/items';
 import { kitShapes } from './render/attachments';
+import { tracerColor } from './render/effects';
 import { ENERGY } from './render/sparks';
 import type { View } from './render/view';
 import { gfxOf, type Settings } from './settings';
@@ -64,7 +65,7 @@ export class Game {
   setView(v: View) { this.view = v; this.cues(); }
   /** Geräusche und Hülsen kommen genau dann, wenn die Hand es im Bild tut */
   private cues() {
-    this.view.gun.onCue = (c) => { this.sound.gear(c); if (c === 'open' && this.gun.weapons[this.gun.slot] === 8) for (const k of [-1, 1]) this.shell(k * 0.6, 0.02, 0xc8371f); else if (c === 'pump') this.shell(2.4, 0.02, 0xc8371f); else if (c === 'bolt' && this.gun.weapons[this.gun.slot] === 2) this.shell(2.2, 0.02); };
+    this.view.gun.onCue = (c) => { this.sound.gear(c); if (c === 'open' && this.gun.weapons[this.gun.slot] === 8) for (const k of [-1, 1]) this.shell(k * 0.6, 0.02, 0xc8371f); else if (c === 'pump' && this.gun.weapons[this.gun.slot] === 3) this.shell(2.4, 0.02, 0xc8371f); else if (c === 'lever') this.shell(1.8, 0.018); else if (c === 'open' && this.gun.weapons[this.gun.slot] === 27) for (let i = 0; i < 6; i++) this.shell(-0.6 + Math.random() * 0.8, 0.013); else if (c === 'bolt' && this.gun.weapons[this.gun.slot] === 2) this.shell(2.2, 0.02); };
   }
   /** Eine Hülse fliegt aus dem Auswurffenster */
   private shell(out: number, size: number, color = 0xd9a441) { const m = this.move, [ex, , ez] = dirFrom(this.input.yaw - Math.PI / 2, 0), p = this.view.gun.spot(this.spot, this.view.cam, true, 0.5); this.view.fx.eject(p.x, p.y, p.z, m.vx + ex * (out + Math.random() * 0.8), 2.2 + Math.random(), m.vz + ez * (out + Math.random() * 0.8), color, size); }
@@ -111,7 +112,7 @@ export class Game {
       const [n, pan] = this.hear(p.x, p.z); this.sound.shot(e.w, fit(WEAPONS[e.w], p.kit).quiet ? n * 0.3 : n, pan); this.view.shot(e.id);
       const s = Math.sin(p.yaw), c = Math.cos(p.yaw), mx = p.x - s * 0.9 + c * 0.2, my = p.y + 1.15, mz = p.z - c * 0.9 - s * 0.2;
       if (ENERGY[e.w]) { if (e.p.length) for (let i = 0; i < e.p.length; i += 3) this.view.fx.energy.shot(e.w, mx, my, mz, e.p[i], e.p[i + 1], e.p[i + 2], i === 0); else this.view.fx.energy.muzzle(e.w, mx, my, mz, -s, 0, -c); }
-      else if (e.w === FLAME) { const p0 = e.p.length >= 3 ? Math.hypot(e.p[0] - mx, e.p[1] - my, e.p[2] - mz) || 1 : 0; if (p0) this.view.fx.flame(mx, my, mz, (e.p[0] - mx) / p0, (e.p[1] - my) / p0, (e.p[2] - mz) / p0); } else if (!WEAPONS[e.w].melee) for (let i = 0; i < e.p.length; i += 3) { this.view.fx.tracer(mx, my, mz, e.p[i], e.p[i + 1], e.p[i + 2], e.w === 2 || e.w === 16 ? 0.055 : 0.022); if (i < 9) this.view.fx.burst(e.p[i], e.p[i + 1], e.p[i + 2], 2, 0xcbb894, 1.6, 0.05, 0.3); }
+      else if (e.w === FLAME) { const p0 = e.p.length >= 3 ? Math.hypot(e.p[0] - mx, e.p[1] - my, e.p[2] - mz) || 1 : 0; if (p0) this.view.fx.flame(mx, my, mz, (e.p[0] - mx) / p0, (e.p[1] - my) / p0, (e.p[2] - mz) / p0); } else if (!WEAPONS[e.w].melee) for (let i = 0; i < e.p.length; i += 3) { this.view.fx.tracer(mx, my, mz, e.p[i], e.p[i + 1], e.p[i + 2], e.w === 2 || e.w === 16 ? 0.055 : 0.022, tracerColor(p.kit)); if (i < 9) this.view.fx.burst(e.p[i], e.p[i + 1], e.p[i + 2], 2, 0xcbb894, 1.6, 0.05, 0.3); }
     } else if (e.e === 'boom') {
       if (ENERGY[e.w]) this.view.fx.energy.boom(e.w, e.x, e.y, e.z, e.r); else this.view.fx.boom(e.x, e.y, e.z, e.r); const [n, pan] = this.hear(e.x, e.z); if (e.r === 0) { this.sound.clink(n, pan); return; } this.sound.boom(n, pan);
       const d = Math.hypot(e.x - this.move.x, e.y - this.move.y, e.z - this.move.z); this.shake = Math.max(this.shake, clamp(1 - d / 14, 0, 1) * Math.min(0.7, e.r * 0.2));
@@ -261,8 +262,9 @@ export class Game {
 
   private get viewTick() { return performance.now() / 1000 * SERVER_HZ + this.seenClock - (this.conn.local ? 1.6 : 3.2); }
 
+  private trig = 0;
   private tick() {
-    const m = this.move, keys = this.input.take(), buttons = this.perks.still ? 0 : keys;
+    const m = this.move, keys = this.input.take(), buttons = this.perks.still ? 0 : keys; this.trig = buttons;
     const c: Cmd = { seq: ++this.seq, buttons, yaw: this.input.yaw, pitch: clamp(this.input.pitch + this.recoil, -1.55, 1.55), slot: this.input.slot, viewTick: this.viewTick };
     if (this.idle === this.input.locked) { this.idle = !this.input.locked; this.out = []; this.say({ t: 'pause', on: this.idle }); }
     // Wer raus ist, Pause macht oder die Tafel ansieht, schickt nichts. Das schont das Kontingent
@@ -286,9 +288,9 @@ export class Game {
 
   private shoot(c: Cmd) {
     const m = this.move, w = inHand(this.gun), [ax, ey, az] = eyeOf(m, c.yaw), aim = (c.buttons & Btn.AIM) !== 0;
-    this.feats.shot(); this.sound.shot(w.id, w.quiet ? 0.45 : 1, 0, w.melee || w.mag < 4 ? 1 : this.gun.ammo[this.gun.slot] / magOf(w, this.perks)); this.sound.thump(w.kick); this.view.gun.shot(w.kick, w.melee, w.quiet ? 0 : this.s.flash, this.feats.heat, ENERGY[w.id]?.[0]); this.recoil += w.kick * (aim ? 0.7 : 1);
+    this.feats.shot(); this.sound.shot(w.id, w.quiet ? 0.45 : 1, 0, w.melee || w.mag < 4 ? 1 : this.gun.ammo[this.gun.slot] / magOf(w, this.perks)); this.sound.thump(w.kick); this.view.gun.shot(w.kick, w.melee, w.quiet || w.proj?.slice ? 0 : this.s.flash, this.feats.heat, ENERGY[w.id]?.[0]); this.recoil += w.kick * (aim ? 0.7 : 1);
     this.punch = Math.min(0.06, this.punch + w.kick * 0.55); this.twist += (Math.random() < 0.5 ? -1 : 1) * w.kick * 0.3;
-    if (!w.melee && !w.proj && !ENERGY[w.id] && ![2, 3, 8, 10, 13, 15].includes(w.id)) this.shell(2, 0.012 + w.kick * 0.2);
+    if (!w.melee && !w.proj && !ENERGY[w.id] && ![2, 3, 8, 10, 13, 15, 27, 28].includes(w.id)) this.shell(2, 0.012 + w.kick * 0.2, w.id === 29 ? 0xc8371f : undefined);
     // Leuchtspuren starten genau an der Mündung, die man sieht
     const [fx, fy, fz] = dirFrom(c.yaw, c.pitch), { x: mx, y: my, z: mz } = this.view.gun.spot(this.spot, this.view.cam);
     if (w.proj) { if (ENERGY[w.id]) this.view.fx.energy.muzzle(w.id, mx, my, mz, fx, fy, fz); return; }
@@ -299,7 +301,7 @@ export class Game {
       for (const p of this.views) { if (!p.alive || p.shield || (team >= 0 && this.info.get(p.id)?.team === team)) continue; const look = this.info.get(p.id)?.look, k = scaleOf(look), head = skullOf(look), q = hitFigure(ax, ey, az, dx, dy, dz, { ...p, scale: k, skull: head, prop: propOf(look) }, w.wide ?? 0, 0.3 + (w.wide ?? 0)).t; if (q < t) { foe = true; if (w.pierce) { if (i < 4) this.view.fx.burst(ax + dx * q, ey + dy * q, az + dz * q, 4, 0xfff0c4, 4, 0.03, 0.18, 0, 0.3, 0, 6); } else t = q; } }
       const x = ax + dx * t, y = ey + dy * t, z = az + dz * t;
       if (ENERGY[w.id]) this.view.fx.energy.shot(w.id, mx, my, mz, x, y, z, i === 0, h.nx, h.ny, h.nz);
-      else if (w.id === FLAME) { if (i === 0) this.view.fx.flame(mx, my, mz, dx, dy, dz); } else if (!w.melee) this.view.fx.tracer(mx, my, mz, x, y, z, w.id === 2 || w.pierce ? 0.05 : 0.018);
+      else if (w.id === FLAME) { if (i === 0) this.view.fx.flame(mx, my, mz, dx, dy, dz); } else if (!w.melee) this.view.fx.tracer(mx, my, mz, x, y, z, w.id === 2 || w.pierce ? 0.05 : 0.018, tracerColor(this.gun.kits[this.gun.slot]));
       if (foe && !w.pierce) { if (i < 4) this.view.fx.burst(x, y, z, 4, 0xfff0c4, 4, 0.03, 0.18, -dx, 0.3, -dz, 6); return; }
       if (h.solid && i < 3) this.view.fx.dust(x + h.nx * 0.08, y + h.ny * 0.08, z + h.nz * 0.08, h.nx, h.ny, h.nz, h.solid.color);
       if (h.solid && i < 5) this.view.fx.burst(x + h.nx * 0.04, y + h.ny * 0.04, z + h.nz * 0.04, 4, h.solid.color, 1.8, 0.055, 0.45, h.nx, h.ny + 0.3, h.nz);
@@ -335,7 +337,7 @@ export class Game {
     v.players(list, this.info, team, Math.max(dt, 0.001)); v.fx.projectiles(proj, dt); const loot = this.loot(list); this.ducks(dt, loot); v.items.update(dt, loot);
     const decay = Math.exp(-dt * 12); this.err.x *= decay; this.err.y *= decay; this.err.z *= decay; this.stepY *= Math.exp(-dt * 14); this.recoil *= Math.exp(-dt * 9); this.shake *= Math.exp(-dt * 8); this.punch *= Math.exp(-dt * 15); this.twist *= Math.exp(-dt * 13); this.wideTo *= Math.exp(-dt * 7); this.tipTo *= Math.exp(-dt * 7); const quick = 1 - Math.exp(-dt * 26); this.wide += (this.wideTo - this.wide) * quick; this.tip += (this.tipTo - this.tip) * quick;
     for (let t = Math.min(dt, 0.1); t > 0; t -= 0.004) { const h = Math.min(t, 0.004); this.dipV += (-this.dip * 210 - this.dipV * 21) * h; this.dip += this.dipV * h; }
-    const aim = this.alive && this.input.aiming && !this.perks.calm && this.gun.reload === 0, zoomed = v.gun.aim, scoped = aim && (w.id === 2 || partOf(this.gun.kits[this.gun.slot], Slot.OPTIC) === 3) && zoomed > 0.9, speed = Math.hypot(m.vx, m.vz);
+    const aim = this.alive && this.input.aiming && !this.perks.calm && this.gun.reload === 0, zoomed = v.gun.aim, scoped = aim && (w.id === 2 || hasScope(this.gun.kits[this.gun.slot])) && zoomed > 0.9, speed = Math.hypot(m.vx, m.vz);
     this.eye += ((m.crouched ? EYE_CROUCH : EYE) - this.eye) * (1 - Math.exp(-dt * 15));
     // seitliches Sichtfeld auf Monitorformat umrechnen, Tempo weitet den Blick
     const base = this.s.fov + clamp((speed - 9) * 1.1, 0, 10), mag = 1 + (w.zoom - 1) * (this.alive ? zoomed : 0); this.fov += (base - this.fov) * (1 - Math.exp(-dt * 9)); this.input.zoom = mag;
@@ -357,7 +359,7 @@ export class Game {
     }
     this.gun.weapons.forEach((id, i) => { if (id >= 0) v.gun.kit(id, kitShapes(id, this.gun.kits[i]) ?? null); });
     v.gun.sleeve = this.info.get(this.id)?.color ?? 0x3aa6a6; const sin = Math.sin(this.input.yaw), cos = Math.cos(this.input.yaw), left = this.gun.reload - (this.gun.reload > 0 ? this.acc : 0);
-    v.gun.update(dt, { weapon: w.id, aim, speed, ahead: -(m.vx * sin + m.vz * cos), side: m.vx * cos - m.vz * sin, grounded: m.grounded, sliding: m.sliding, crouched: m.crouched, lean: this.lean, reload: this.gun.reload > 0 ? Math.max(0.0001, left / w.reload * this.perks.reload) : 0, ammo: this.gun.ammo[this.gun.slot], dx: this.input.dx, dy: this.input.dy, vy: m.vy, walk: this.walk - this.stride * (1 - k), fov: cam.fov, visible: this.alive && !thing }); this.input.dx = this.input.dy = 0;
+    v.gun.update(dt, { weapon: w.id, aim, speed, ahead: -(m.vx * sin + m.vz * cos), side: m.vx * cos - m.vz * sin, grounded: m.grounded, sliding: m.sliding, crouched: m.crouched, lean: this.lean, reload: this.gun.reload > 0 ? Math.max(0.0001, left / w.reload * this.perks.reload) : 0, ammo: this.gun.ammo[this.gun.slot], dx: this.input.dx, dy: this.input.dy, vy: m.vy, walk: this.walk - this.stride * (1 - k), fov: cam.fov, visible: this.alive && !thing, trigger: this.alive && !this.idle && (this.trig & Btn.FIRE) !== 0 }); this.input.dx = this.input.dy = 0;
     const st = this.state, boss = st?.wave ? list.find((p) => p.alive && isBoss(this.info.get(p.id)?.look)) : undefined;
     const big = this.mode === 'riese' && st?.gold !== this.id ? list.find((p) => p.alive && p.id === st?.gold) : undefined;
     this.hud.update(dt, {
