@@ -3,6 +3,7 @@ import { World } from './collision';
 import { Btn, DT, EYE, HALF_W, HEAD_H, LEAN_OUT, MAX_HP, REGEN_DELAY, REGEN_RATE, RESPAWN_TIME, SERVER_HZ, type Cmd } from './constants';
 import { getMap, MAP_IDS, type MapDef, type MapId, type Zone } from './maps';
 import { anyLook, cleanLook, propOf, PROPS, skullOf } from './looks';
+import { SKINS } from './kits';
 import { Lobby, type Saved } from './lobby';
 import { LootBox } from './loot';
 import { clamp, dirFrom, lerp, rng } from './math';
@@ -12,7 +13,7 @@ import { Nav } from './nav';
 import { BOMB_RED, rulesFor, type Rules } from './party';
 import { decodeCmds, encodeSnap, type ClientMsg, type GameEvent, type Item, type ModeNews, type PlayerInfo, type RemoteState, type ServerMsg } from './protocol';
 import { Horde, isMob, MOB, scaleOf, U, type Mob, type Run } from './zombies';
-import { LADDER, newGun, NO_PERKS, PRIMARIES, recoilPush, rewind, stepGun, WEAPONS, type GunState, type Perks } from './weapons';
+import { cleanKits, held, LADDER, newGun, NO_PERKS, PRIMARIES, recoilPush, rewind, SIDEARM, stepGun, wear, WEAPONS, type GunState, type Kits, type Perks } from './weapons';
 
 const HISTORY = 16;
 /** Tricks, die auch die anderen sehen und hören */
@@ -30,7 +31,7 @@ export interface Player {
   send: ((d: string | ArrayBuffer) => void) | null;
   move: MoveState; gun: GunState; yaw: number; pitch: number; buttons: number;
   hp: number; alive: boolean; respawn: number; hurtAgo: number; shield: number;
-  primary: number; kills: number; deaths: number; score: number; streak: number; stage: number; carry: number;
+  primary: number; /** eigene Aufsätze und Skins */ kits: Kits; kills: number; deaths: number; score: number; streak: number; stage: number; carry: number;
   /** Laser: wen er gerade trifft, wie oft am Stück und wann zuletzt */
   heat: { id: number; n: number; tick: number };
   /** Zombie-Wellen: ist selbst ein Zombie / gesammelte Upgrades, ihre Wirkung und die Zweitwaffe (-1 = Pistole) */
@@ -129,7 +130,7 @@ export class Room {
 
   // ---- Spieler ----
 
-  join(name: string, primary: number, token: string | null, send: ((d: string | ArrayBuffer) => void) | null, bot: Bot | null = null, look = 0, seat = ''): Player {
+  join(name: string, primary: number, token: string | null, send: ((d: string | ArrayBuffer) => void) | null, bot: Bot | null = null, look = 0, seat = '', kits: unknown = null): Player {
     let id = this.nextId;
     while (this.players.has(id)) id = (id % 250) + 1;
     this.nextId = (id % 250) + 1;
@@ -137,7 +138,7 @@ export class Room {
     const p: Player = {
       id, name, bot, token, send, look: cleanLook(look), team: this.newTeam(), color: COLORS.find((c) => !used.has(c) && !(this.mode === 'krone' && c === MUSTARD)) ?? COLORS[id % COLORS.length],
       move: newMove(), gun: newGun(0), yaw: 0, pitch: 0, buttons: 0, hp: MAX_HP, alive: true, respawn: 0, hurtAgo: 99, shield: 0,
-      primary: PRIMARIES.includes(primary) ? primary : 0, kills: 0, deaths: 0, score: 0, streak: 0, stage: 0, carry: 0,
+      primary: PRIMARIES.includes(primary) ? primary : 0, kits: cleanKits(kits), kills: 0, deaths: 0, score: 0, streak: 0, stage: 0, carry: 0,
       heat: { id: 0, n: 0, tick: 0 }, mob: null, run: null, form: 0, perks: NO_PERKS, maxHp: MAX_HP, side: -1, queue: [], budget: 6, ack: 0, hist: [], events: [], seat,
     };
     this.players.set(id, p); const old = bot ? undefined : this.lobby.find(seat, token);
@@ -166,7 +167,7 @@ export class Room {
     let id = this.nextId; while (this.players.has(id)) id = (id % 250) + 1; this.nextId = (id % 250) + 1;
     const p: Player = {
       id, name, bot: null, token: null, send: null, look: MOB + mob.kind, team: 0, color, move: newMove(x, y, z), gun: newGun(KNIFE, -1), yaw: this.rnd() * 6.28, pitch: 0, buttons: 0, hp: mob.max, alive: true, respawn: 0, hurtAgo: 99, shield: 0,
-      primary: 0, kills: 0, deaths: 0, score: 0, streak: 0, stage: 0, carry: 0, heat: { id: 0, n: 0, tick: 0 }, mob, run: null, form: 0, perks: NO_PERKS, maxHp: mob.max, side: -1, queue: [], budget: 0, ack: 0, hist: [], events: [],
+      primary: 0, kits: [], kills: 0, deaths: 0, score: 0, streak: 0, stage: 0, carry: 0, heat: { id: 0, n: 0, tick: 0 }, mob, run: null, form: 0, perks: NO_PERKS, maxHp: mob.max, side: -1, queue: [], budget: 0, ack: 0, hist: [], events: [],
     };
     p.move.grounded = true; this.players.set(id, p); this.events.push({ e: 'rise', x: r2(x), y: r2(y), z: r2(z), r: scaleOf(p.look) }); this.dirty = true; return p;
   }
@@ -204,7 +205,7 @@ export class Room {
       const used = new Set([...this.players.values()].map((p) => p.name));
       const free = BOT_NAMES.filter((n) => !used.has(n));
       const bot = new Bot(clamp(this.opt.botSkill + (this.rnd() - 0.5) * Math.min(0.3, this.opt.botSkill), 0, 1), rng(Math.floor(this.rnd() * 1e9)));
-      this.join(free[Math.floor(this.rnd() * free.length)] ?? 'Spieler', Math.floor(this.rnd() * PRIMARIES.length), null, null, bot, anyLook(() => this.rnd()));
+      this.join(free[Math.floor(this.rnd() * free.length)] ?? 'Spieler', Math.floor(this.rnd() * PRIMARIES.length), null, null, bot, anyLook(() => this.rnd()), '', WEAPONS.map(() => (this.rnd() < 0.5 ? 0 : 1 + Math.floor(this.rnd() * (SKINS.length - 1)))));
     }
     while (this.players.size > this.opt.fill) {
       const count = [0, 0]; for (const p of this.players.values()) count[p.team]++;
@@ -239,7 +240,7 @@ export class Room {
     p.move = newMove(best.x, best.y, best.z);
     p.move.grounded = true;
     p.yaw = best.yaw; p.pitch = 0; p.bot?.reset(best.yaw);
-    p.gun = this.party?.arm?.(p) ?? (this.mode === 'gungame' ? newGun(LADDER[Math.min(LADDER.length - 1, p.stage)], -1) : this.infected(p) ? newGun(KNIFE, -1) : this.horde ? this.horde.arm(p) : newGun(p.primary));
+    p.gun = this.party?.arm?.(p) ?? (this.mode === 'gungame' ? newGun(LADDER[Math.min(LADDER.length - 1, p.stage)], -1) : this.infected(p) ? newGun(KNIFE, -1) : this.horde ? this.horde.arm(p) : newGun(p.primary, SIDEARM, p.kits));
     p.hp = this.infected(p) ? INFECT_HP : p.maxHp; p.alive = true; p.hurtAgo = 99; p.shield = 1.5; p.hist = [];
     this.events.push({ e: 'spawn', id: p.id, yaw: best.yaw });
   }
@@ -261,7 +262,7 @@ export class Room {
     try { m = JSON.parse(data); } catch { return; }
     if (m?.t === 'ping' && typeof m.at === 'number') this.msg(p, { t: 'pong', at: m.at });
     else if (m?.t === 'pick') this.horde?.pick(p, m.i);
-    else if (m?.t === 'loadout') { if (PRIMARIES.includes(m.primary)) p.primary = m.primary; const look = cleanLook(m.look ?? p.look); if (look !== p.look) { p.look = look; this.dirty = true; } }
+    else if (m?.t === 'loadout') { if (PRIMARIES.includes(m.primary)) p.primary = m.primary; if (m.kits) p.kits = cleanKits(m.kits); const look = cleanLook(m.look ?? p.look); if (look !== p.look) { p.look = look; this.dirty = true; } }
     else if (m && typeof m === 'object') this.lobby.receive(p, m);
   }
 
@@ -273,6 +274,7 @@ export class Room {
     const dt = 1 / SERVER_HZ;
     this.tick++;
     for (const p of this.players.values()) {
+      if (!p.mob) wear(p.gun, p.kits);
       if (p.mob) { if (p.alive && !this.over) { const c = this.horde!.think(p); this.run(p, c); this.run(p, c); } }
       else if (p.bot) { for (let i = 0; i < 2; i++) if (p.alive) this.run(p, p.bot.cmd(p, this, this.nav)); }
       else {
@@ -315,7 +317,7 @@ export class Room {
     this.party?.input?.(p, c.buttons, p.move.prev);
     p.yaw = c.yaw; p.pitch = c.pitch; p.buttons = c.buttons;
     if (p.mob) { stepMove(p.move, c, this.world, p.mob.speed * p.mob.pace); return; }
-    stepMove(p.move, c, this.world, WEAPONS[p.gun.weapons[p.gun.slot]].speed * p.perks.speed, p.perks.grav);
+    stepMove(p.move, c, this.world, held(p.gun).speed * p.perks.speed, p.perks.grav);
     const m = p.move, k = m.fx & SEEN; this.horde?.moved(p);
     if (k) this.events.push({ e: 'move', id: p.id, k, x: r2(m.x), y: r2(m.y), z: r2(m.z), n: m.wallX ? m.wallX : m.wallZ * 2 });
     if (stepGun(p.gun, (c.buttons & Btn.FIRE) !== 0, (c.buttons & Btn.RELOAD) !== 0, c.slot, DT, p.perks)) this.shoot(p, c);
@@ -328,7 +330,7 @@ export class Room {
 
   private shoot(p: Player, c: Cmd) {
     p.shield = 0;
-    const w = WEAPONS[p.gun.weapons[p.gun.slot]], m = p.move;
+    const w = held(p.gun), m = p.move;
     // erst nach dem Schuss wirken lassen, damit die Schusslinie stimmt
     const back = () => recoilPush(m, c.yaw, c.pitch, w);
     const [ox, oy, oz] = eyeOf(m, c.yaw);
@@ -676,7 +678,7 @@ export class Room {
     for (const p of this.players.values()) remotes.push({
       id: p.id, x: p.move.x, y: p.move.y, z: p.move.z, yaw: Math.atan2(Math.sin(p.yaw), Math.cos(p.yaw)), pitch: p.pitch,
       grounded: p.move.grounded, crouched: p.move.crouched, sliding: p.move.sliding, alive: p.alive, aim: (p.buttons & Btn.AIM) !== 0, shield: p.shield > 0, hot: p.mob ? !!p.mob.burn : p.move.hot > 0, cold: p.move.slow > 0,
-      weapon: p.gun.weapons[p.gun.slot], hp: p.mob ? p.hp / p.mob.max * 100 : p.hp, lean: p.move.lean,
+      weapon: p.gun.weapons[p.gun.slot], kit: p.gun.kits[p.gun.slot], hp: p.mob ? p.hp / p.mob.max * 100 : p.hp, lean: p.move.lean,
     });
     let state: string | null = null;
     if (this.dirty || this.tick % SERVER_HZ === 0) {

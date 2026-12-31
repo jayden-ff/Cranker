@@ -5,7 +5,7 @@ import { Fx, heightOf } from './movement';
 import type { Nav } from './nav';
 import type { Player, Room } from './room';
 import type { Aura } from './protocol';
-import { magOf, newGun, NO_PERKS, WEAPONS, type Perks } from './weapons';
+import { held, magOf, newGun, NO_PERKS, topUp, WEAPONS, type Perks } from './weapons';
 
 // ---- Gegner ----
 
@@ -166,11 +166,11 @@ export class Horde {
   pick(p: Player, i: number) {
     const r = p.run, c = r?.offer?.[i]; if (!r || c === undefined) return;
     r.offer = null;
-    if (c >= GUN_CARD) { p.side = c - GUN_CARD; p.gun.weapons[1] = p.side; p.gun.ammo[1] = magOf(WEAPONS[p.side], p.perks); if (p.gun.slot === 1) { p.gun.reload = 0; p.gun.burst = 0; p.gun.cooldown = 0.3; } }
+    if (c >= GUN_CARD) { p.side = c - GUN_CARD; p.gun.weapons[1] = p.side; p.gun.kits[1] = p.kits[p.side] ?? 0; p.gun.ammo[1] = magOf(held(p.gun, 1), p.perks); if (p.gun.slot === 1) { p.gun.reload = 0; p.gun.burst = 0; p.gun.cooldown = 0.3; } }
     else {
       r.lv[c]++; p.perks = perksOf(r.lv);
       if (c === U.HP) { p.maxHp = 100 + r.lv[U.HP] * 25; if (p.alive) p.hp += 25; }
-      if (c === U.MAG) p.gun.weapons.forEach((w, k) => { if (w >= 0) p.gun.ammo[k] = magOf(WEAPONS[w], p.perks); });
+      if (c === U.MAG) topUp(p.gun, p.perks);
     }
     this.deal(p);
   }
@@ -221,7 +221,7 @@ export class Horde {
     for (const p of folk) {
       p.run!.second = false; p.run!.due++;
       if (!p.alive) this.room.spawn(p); p.hp = p.maxHp;
-      p.gun.weapons.forEach((w, k) => { if (w >= 0) p.gun.ammo[k] = magOf(WEAPONS[w], p.perks); });
+      topUp(p.gun, p.perks);
       this.deal(p);
     }
   }
@@ -460,6 +460,6 @@ export class Horde {
   }
 
   /** Startwaffe mit allem, was man schon hat */
-  arm(p: Player) { const g = newGun(p.primary, p.side >= 0 ? p.side : undefined); g.weapons.forEach((w, k) => { g.ammo[k] = magOf(WEAPONS[w], p.perks); }); return g; }
+  arm(p: Player) { const g = newGun(p.primary, p.side >= 0 ? p.side : undefined, p.kits); topUp(g, p.perks); return g; }
   moved(p: Player) { if (p.move.fx & Fx.DASH) this.dashed(p); }
 }

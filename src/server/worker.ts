@@ -111,7 +111,7 @@ export class RoomObject implements DurableObject {
       if (now - since > 1000) { since = now; count = 0; }
       if (++count > 80) { ws.close(1008, 'flood'); link.bye(); return; }
       const data = e.data as string | ArrayBuffer;
-      if ((typeof data === 'string' ? data.length : data.byteLength) > 512) return;
+      if ((typeof data === 'string' ? data.length : data.byteLength) > 1024) return;
       if (link.pid) { this.room?.receive(link.pid, data); return; }
       if (typeof data !== 'string') return;
       let m: ClientMsg; try { m = JSON.parse(data); } catch { return; }
@@ -122,7 +122,7 @@ export class RoomObject implements DurableObject {
       const room = this.open(url);
       if (room.humans >= MAX_PLAYERS) { ws.close(GONE.full, 'full'); link.bye(); return; }
       clearTimeout(hello); this.links.add(link);
-      link.pid = room.join(this.unique(cleanName(m.name)), Number(m.primary), token, (d) => { try { ws.send(d); } catch { link.bye(); } }, null, m.look, link.seat).id;
+      link.pid = room.join(this.unique(cleanName(m.name)), Number(m.primary), token, (d) => { try { ws.send(d); } catch { link.bye(); } }, null, m.look, link.seat, m.kits).id;
       this.afterChange(id);
     });
     ws.addEventListener('close', link.bye); ws.addEventListener('error', link.bye);

@@ -110,7 +110,7 @@ export class ViewModel {
   spot(out: THREE.Vector3, cam: THREE.Camera, port = false, far = 0.9) { if (port) out.set(0.03, 0.075, -0.06); else out.copy(this.flash.position); this.gun.localToWorld(out); cam.worldToLocal(out); const z = Math.max(0.03, -out.z); return cam.localToWorld(out.multiplyScalar(far / z)); }
 
   update(dt: number, o: Motion) {
-    dt = Math.min(dt, 0.1); this.t += dt; const g = this.gun, s0 = this.root; s0.visible = o.visible && !(o.weapon === 2 && this.aimT > 0.93);
+    dt = Math.min(dt, 0.1); this.t += dt; const g = this.gun, s0 = this.root; s0.visible = o.visible && !((o.weapon === 2 || this.set?.optic?.scope) && this.id === o.weapon && this.aimT > 0.93);
     // Waffe wechseln: kurz runter, dann die neue hoch
     if (o.weapon !== this.id && o.weapon !== this.next) { this.next = o.weapon; this.look = 0; if (this.id < 0 || !o.visible) this.lower = 1; }
     if (this.next >= 0) { this.lower += dt / 0.075; if (this.lower >= 1) { const first = !o.visible; this.wear(this.next); this.next = -1; this.lower = 0; this.draw = first ? 1 : 0; this.aimT *= 0.3; this.action = 0; this.since = 9; if (!first) this.onCue('raise'); } } else if (o.weapon === this.id) this.lower = Math.max(0, this.lower - dt / 0.075);

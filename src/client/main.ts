@@ -7,7 +7,8 @@ import { getMap, isMap, MAP_IDS, type MapId } from '../shared/maps';
 import { GROUPS, isMode, MODES, MODE_IDS, type ModeGroup, type ModeId } from '../shared/modes';
 import { isMob } from '../shared/zombies';
 import { DUCKS } from '../shared/secrets';
-import { PRIMARIES, WEAPONS, type Weapon } from '../shared/weapons';
+import { WEAPONS } from '../shared/weapons';
+import { Arsenal, beats } from './arsenal';
 import { Sound } from './audio';
 import { badgeArt, BADGES } from './badges';
 import { backOf, BACKS, cleanLook, HEADS, headOf, OUTFITS, outfitOf, packLook } from '../shared/looks';
@@ -50,10 +51,10 @@ function radios(box: HTMLElement, items: [string, string, string?][], get: () =>
   paint(); return paint;
 }
 /** Eine Schublade links; derselbe Knopf schließt sie wieder. */
-const TITLES: Record<string, string> = { shop: 'Profil', arms: 'Waffe', top: 'Rangliste', gfx: 'Grafik', ctl: 'Steuerung' };
+const TITLES: Record<string, string> = { shop: 'Profil', arms: 'Arsenal', top: 'Rangliste', gfx: 'Grafik', ctl: 'Steuerung' };
 let tab = 'play';
 function openTab(t: string) {
-  tab = t === tab ? 'play' : t; const open = tab !== 'play'; $('sheet').hidden = !open; document.body.classList.toggle('open', open); document.body.classList.toggle('shop', tab === 'shop' && !game); if (tab === 'shop') shop(); else view.show(null); $('sheettitle').textContent = TITLES[tab] ?? '';
+  tab = t === tab ? 'play' : t; const open = tab !== 'play'; $('sheet').hidden = !open; document.body.classList.toggle('open', open); document.body.classList.toggle('shop', (tab === 'shop' || tab === 'arms') && !game); if (tab === 'shop') shop(); else view.show(null); if (tab === 'arms') arsenal.open(); else view.showGun(null); $('sheettitle').textContent = TITLES[tab] ?? '';
   document.querySelectorAll('[data-tab][aria-expanded]').forEach((o) => o.setAttribute('aria-expanded', String((o as HTMLElement).dataset.tab === tab)));
   document.querySelectorAll<HTMLElement>('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== tab));
   if (tab === 'top') void ranking();
@@ -62,7 +63,7 @@ document.querySelectorAll<HTMLElement>('[data-tab]').forEach((t) => (t.onclick =
 
 // ---- Profil ----
 function looks(id: string, list: typeof HEADS, at: () => number, set: (i: number) => void) {
-  const box = $(id); box.replaceChildren(...list.map((l, i) => { const b = el('button', '', l.name) as HTMLButtonElement, open = me.has(l); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(at() === i)); b.disabled = !open; if (!open) b.append(el('span', '', l.ducks ? `${l.ducks} Enten` : `Level ${l.level}`)); b.onclick = () => { set(i); me.save(); game?.loadout(S.primary, me.d.look); sound.reload(true); shop(); $(id).querySelectorAll('button')[i].focus(); }; return b; }));
+  const box = $(id); box.replaceChildren(...list.map((l, i) => { const b = el('button', '', l.name) as HTMLButtonElement, open = me.has(l); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(at() === i)); b.disabled = !open; if (!open) b.append(el('span', '', l.ducks ? `${l.ducks} Enten` : `Level ${l.level}`)); b.onclick = () => { set(i); me.save(); sendKit(); sound.reload(true); shop(); $(id).querySelectorAll('button')[i].focus(); }; return b; }));
 }
 function levelName() { $('levelname').textContent = `Level ${me.level}`; }
 function shop() {
@@ -83,6 +84,20 @@ function pose(dt: number) {
   c.fov = 40; c.updateProjectionMatrix(); const tall = w >= innerWidth * 0.9, far = 4.2; if (tall) { c.fov = 68; c.updateProjectionMatrix(); } c.position.set(x + fx * far, s.y + 1.75, z + fz * far); c.lookAt(x, s.y + 1.05, z);
   if (tall) c.rotateX(0.37); else c.rotateY(Math.atan((w / innerWidth) * Math.tan(c.fov * Math.PI / 360) * c.aspect));
 }
+
+/** Die Waffe schwebt neben der Schublade. Von selbst schwenkt sie nur leicht, mit der Maus dreht man sie ganz herum. */
+let swing = 0, yaw = 0, tip = 0.12, spinning = false, long = 1;
+function bench(dt: number) {
+  swing += dt; const s = stand, c = view.cam, w = $('sheet').offsetWidth, tall = w >= innerWidth * 0.9, part = tall ? 1 : 1 - w / innerWidth; if (!spinning) { yaw += (Math.sin(swing * 0.6) * 0.35 - yaw) * Math.min(1, dt * 2); tip += (0.12 - tip) * Math.min(1, dt * 2); }
+  const y = s.y + 1.5, fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), x = s.x + fx * 2.4, z = s.z + fz * 2.4;
+  // Abstand nach der Länge der Waffe. Ist der Platz davor zu kurz, wird das Blickfeld weiter
+  const need = (long + 0.06) * 0.64 / (c.aspect * part), far = Math.min(tall ? 4 : 2.2, Math.max(0.5, need / Math.tan(Math.PI / 10))), t = Math.max(Math.tan(Math.PI / 10), need / far); c.fov = Math.atan(t) * 360 / Math.PI; c.updateProjectionMatrix();
+  c.position.set(x + fx * far, y, z + fz * far); c.lookAt(x, y, z); if (tall) c.rotateX(Math.atan(t * 0.62)); else c.rotateY(Math.atan((w / innerWidth) * t * c.aspect));
+  long = view.showGun({ weapon: arsenal.weapon, kit: arsenal.kit, x, y, z, yaw: s.yaw - Math.PI / 2 + yaw, tip });
+}
+$('stage').addEventListener('pointerdown', (e) => { if (tab !== 'arms' || game) return; spinning = true; $('stage').setPointerCapture(e.pointerId); });
+$('stage').addEventListener('pointermove', (e) => { if (!spinning) return; yaw += e.movementX * 0.011; tip = Math.max(-0.9, Math.min(0.9, tip + e.movementY * 0.008)); });
+for (const t of ['pointerup', 'pointercancel']) $('stage').addEventListener(t, () => { spinning = false; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)); });
 
 async function ranking() {
   const note = $('topnote'); note.textContent = 'Rangliste wird geladen'; $('toplist').hidden = true;
@@ -124,16 +139,11 @@ function modeList() {
 modeList();
 const paintGroup = radios($('groups'), (Object.keys(GROUPS) as ModeGroup[]).map((g) => [g, GROUPS[g]]), () => group, (v) => { group = v as ModeGroup; if (MODES[pick.mode].group !== group) pick.mode = MODE_IDS.find((m) => MODES[m].group === group)!; modeList(); where(); crowdMarks(); });
 radios($('maps'), MAP_IDS.map((m) => [m, getMap(m).name]), () => pick.map, (v) => { pick.map = v as MapId; where(); if (!game && shown !== pick.map) backdrop(); });
-radios($('guns'), PRIMARIES.map((i) => [String(i), WEAPONS[i].name, WEAPONS[i].hint]), () => String(S.primary), (v) => { S.primary = Number(v); game?.loadout(S.primary, me.d.look); armName(); play(S.primary); });
+// ---- Arsenal ----
+const arsenal = new Arsenal(me, () => S.primary, (w) => { S.primary = w; save(); armName(); sendKit(); }, () => sendKit(), (w) => play(w), () => sound.reload(true));
+function sendKit() { game?.loadout(S.primary, me.d.look, me.kits); }
 function armName() { $('armname').textContent = WEAPONS[S.primary].name; }
 armName();
-/** Schusszeiten in der ersten Sekunde Dauerfeuer, genau wie stepGun sie taktet. */
-function beats(w: Weapon) { const l: number[] = []; for (let t = 0, n = 0; t < 1 && n < w.mag; n++) { l.push(t); t += w.burst && (n + 1) % w.burst.n ? w.burst.gap : w.rate; } return l; }
-$('guns').querySelectorAll('button').forEach((b) => {
-  const w = WEAPONS[Number(b.dataset.v)], t = el('i', 'tape');
-  for (const s of beats(w)) { const h = el('i'); h.style.left = (s * 96 + 1).toFixed(1) + '%'; h.style.height = Math.round(5 + Math.min(1, w.damage * w.pellets / 105) * 23) + 'px'; t.append(h); }
-  b.append(t);
-});
 let tune: number[] = [];
 /** Beim Auswählen hört man die Waffe einmal. */
 function play(i: number) { tune.forEach(clearTimeout); sound.start(); tune = beats(WEAPONS[i]).map((t) => window.setTimeout(() => sound.shot(i, 0.7), t * 1000)); }
@@ -222,7 +232,7 @@ async function start() {
     b.disabled = true;
     try {
       if (pick.where !== 'local' && (await outdated())) { reload(friends ? code() : ''); return; }
-      const conn = pick.where !== 'local' ? await onlineConn({ name: S.name, token: S.token, primary: S.primary, look: me.d.look, room: friends ? code() : null, mode: pick.mode, map: friends ? pick.map : null, fill: Math.min(10, pick.bots + 1), skill: pick.skill }) : localConn(S.name || 'Du', S.primary, pick.map, pick.mode, pick.skill, pick.bots, me.d.look);
+      const conn = pick.where !== 'local' ? await onlineConn({ name: S.name, token: S.token, primary: S.primary, look: me.d.look, kits: me.kits, room: friends ? code() : null, mode: pick.mode, map: friends ? pick.map : null, fill: Math.min(10, pick.bots + 1), skill: pick.skill }) : localConn(S.name || 'Du', S.primary, pick.map, pick.mode, pick.skill, pick.bots, me.d.look, me.kits);
       game = new Game(conn, view, input, hud, sound, S, new Feats(me, sound, S, input.touch)); game.onEnd = (w) => leave(w); game.onRoom = () => { if (!$('menu').hidden) roomPanel(); };
       const g = game; g.onUpdate = () => reload(g.room);
       if (friends) { history.replaceState(null, '', `?raum=${code()}`); if (fresh) hud.note(copied ? 'Raum offen. Der Link für deine Freunde ist kopiert' : `Raum ${code()} ist offen. ${input.touch ? 'Im Menü' : 'Mit Esc'} kannst du den Link kopieren`, 7); }
@@ -293,7 +303,7 @@ function frame(now: number) {
   if (!game && shown) {
     orbit += dt * 0.045; const c = view.cam; c.fov = 58; c.updateProjectionMatrix(); c.position.set(Math.sin(orbit) * 27, 12.5, Math.cos(orbit) * 19); c.lookAt(0, 1.5, 0);
     if (innerWidth > 820) c.rotateY(0.24);
-    if (tab === 'shop') pose(dt);
+    if (tab === 'shop') pose(dt); else if (tab === 'arms') bench(dt);
     view.render(dt);
   }
   frames++; fpsT += dt; if (fpsT > 0.5) { $('fps').hidden = !S.fps; if (S.fps) $('fps').textContent = `${Math.round(frames / fpsT)} FPS, ${view.calls} Aufrufe, ${Math.round(view.tris / 1000)}k Dreiecke`; frames = 0; fpsT = 0; }

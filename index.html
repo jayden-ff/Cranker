@@ -56,18 +56,26 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
       <div id="roomvote" hidden></div><div id="hostopts" class="opts"></div><button id="restart" hidden>Neue Runde starten</button><p id="roomnote" class="note"></p></div>
   </div>
   <p id="loading" role="status" hidden>Map wird aufgebaut</p>
-  <nav aria-label="Menü"><button data-tab="shop" aria-expanded="false">Profil<b id="levelname"></b></button><button data-tab="arms" aria-expanded="false">Waffe<b id="armname"></b></button><button data-tab="top" aria-expanded="false">Rangliste</button><button data-tab="gfx" aria-expanded="false">Grafik</button><button data-tab="ctl" aria-expanded="false">Steuerung</button></nav>
+  <nav aria-label="Menü"><button data-tab="shop" aria-expanded="false">Profil<b id="levelname"></b></button><button data-tab="arms" aria-expanded="false">Arsenal<b id="armname"></b></button><button data-tab="top" aria-expanded="false">Rangliste</button><button data-tab="gfx" aria-expanded="false">Grafik</button><button data-tab="ctl" aria-expanded="false">Steuerung</button></nav>
   <div id="maps" role="radiogroup" aria-label="Map"></div>
   <div id="sheet" hidden>
     <header><h2 id="sheettitle"></h2><button data-tab="play">Zurück</button></header>
-    <section data-panel="arms" hidden><p class="note">So schießt die Waffe in einer Sekunde. Jeder Strich ist ein Schuss, je höher, desto mehr Schaden.</p><div id="guns" role="radiogroup" aria-label="Hauptwaffe"></div><p class="note">Dazu trägst du immer die Pistole als Zweitwaffe. Ein Wechsel gilt ab dem nächsten Leben. Im Gun Game bestimmt die Reihenfolge deine Waffe, und wer infiziert ist, hat nur das Messer.</p></section>
+    <section data-panel="arms" id="bench" hidden>
+      <h3>Hauptwaffe</h3><div id="guns" class="rack" role="radiogroup" aria-label="Hauptwaffe"></div>
+      <h3>Pistole und Waffen aus den Modi</h3><div id="sideguns" class="rack" role="radiogroup" aria-label="Weitere Waffen"></div>
+      <div id="gunhead"><h2 id="gunname"></h2><p id="gunhint" class="note"></p><div id="guntape" class="tape" title="Eine Sekunde Dauerfeuer: ein Strich pro Schuss, je höher, desto mehr Schaden"></div></div>
+      <div id="gunxp" class="xpbar"><i></i><span></span><b></b></div><p id="guncount" class="note"></p>
+      <div id="benchtabs" class="seg" role="radiogroup" aria-label="Was du ändern willst"></div>
+      <div id="slots"></div><div id="skins" role="radiogroup" aria-label="Skin"></div><div id="values" class="opts"></div>
+      <p class="note">Jeder Aufsatz macht etwas besser und etwas schlechter. Aufsätze gelten ab dem nächsten Leben und nur für Waffen, die du dir selbst aussuchst. Skins siehst du in jedem Modus, deine Mitspieler auch. Zombies zählen für den Fortschritt als Viertel.</p>
+      <p id="trial" role="status" hidden></p></section>
     <section data-panel="shop" hidden><div id="xp" class="xpbar"><i></i><span></span></div>
       <h3>Aufträge</h3><div id="jobs"></div>
       <h3>Kopf</h3><div id="heads" class="looks" role="radiogroup" aria-label="Kopf"></div>
       <h3>Outfit</h3><div id="outfits" class="looks" role="radiogroup" aria-label="Outfit"></div>
       <h3>Rücken</h3><div id="backs" class="looks" role="radiogroup" aria-label="Rücken"></div>
       <h3>Abzeichen</h3><div id="badgewall"></div>
-      <h3>Deine Zahlen</h3><div id="stats" class="opts"></div><p class="note">Nur fürs Aussehen, kein Vorteil im Spiel. Dein Fortschritt liegt in diesem Browser.</p></section>
+      <h3>Deine Zahlen</h3><div id="stats" class="opts"></div><p class="note">Das Aussehen bringt keinen Vorteil im Spiel. Dein Fortschritt liegt in diesem Browser.</p></section>
     <section data-panel="top" hidden><p id="topnote" class="note"></p><table id="toplist" hidden><thead><tr><th>Spieler</th><th>Abschüsse</th><th>Tode</th><th>Siege</th></tr></thead><tbody id="toprows"></tbody></table></section>
     <section data-panel="gfx" hidden><div id="presets" class="seg" role="radiogroup" aria-label="Grafikstufe"></div><div id="gfxopts" class="opts"></div></section>
     <section data-panel="ctl" hidden><h3>Tricks</h3><div id="tricks"></div><h3>Einstellungen</h3><div id="ctlopts" class="opts"></div><div id="keys" class="opts"></div></section>

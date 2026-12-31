@@ -8,8 +8,9 @@ import { eyeOf, Fx, newMove, stepMove, Trick, TRICK_NAMES, type MoveState } from
 import { encodeCmds, type ClientMsg, type GameEvent, type PlayerInfo, type RemoteState, type ServerMsg, type Snapshot } from '../shared/protocol';
 import { Loot, LOOT_NAMES, POWER_TIME } from '../shared/loot';
 import { DUCKS } from '../shared/secrets';
+import { fit, partOf, Slot } from '../shared/kits';
 import { hitFigure, shotDirs } from '../shared/room';
-import { LADDER, magOf, newGun, NO_PERKS, recoilPush, stepGun, WEAPONS, type GunState, type Perks } from '../shared/weapons';
+import { held as inHand, LADDER, magOf, newGun, NO_PERKS, recoilPush, stepGun, WEAPONS, type GunState, type Perks } from '../shared/weapons';
 import { isBoss, isMob, KINDS, scaleOf } from '../shared/zombies';
 import { skullOf } from '../shared/looks';
 import { propOf } from '../shared/looks';
@@ -21,6 +22,7 @@ import type { Hud } from './hud';
 import type { Input } from './input';
 import type { Conn } from './net';
 import type { Shown } from './render/items';
+import { kitShapes } from './render/attachments';
 import { ENERGY } from './render/sparks';
 import type { View } from './render/view';
 import type { Settings } from './settings';
@@ -67,7 +69,7 @@ export class Game {
   /** Eine Hülse fliegt aus dem Auswurffenster */
   private shell(out: number, size: number, color = 0xd9a441) { const m = this.move, [ex, , ez] = dirFrom(this.input.yaw - Math.PI / 2, 0), p = this.view.gun.spot(this.spot, this.view.cam, true, 0.5); this.view.fx.eject(p.x, p.y, p.z, m.vx + ex * (out + Math.random() * 0.8), 2.2 + Math.random(), m.vz + ez * (out + Math.random() * 0.8), color, size); }
   close() { this.closed = true; removeEventListener('keydown', this.onKey, true); this.hud.cards(null, [], 0, false, this.pick); this.hud.link(null); this.feats.close(); this.conn.close(); }
-  loadout(p: number, look: number) { this.conn.send(JSON.stringify({ t: 'loadout', primary: p, look })); }
+  loadout(p: number, look: number, kits: number[]) { this.say({ t: 'loadout', primary: p, look, kits }); }
 
   private load(map: MapId, mode: ModeId) {
     this.map = getMap(map); this.world = new World(this.map.solids, ...this.map.area); this.mode = mode; this.snaps = []; this.pending = []; this.out = []; this.views = []; this.hasClock = false; this.idle = false; this.folk = null; this.dealt.clear();
@@ -106,7 +108,7 @@ export class Game {
     if (e.e === 'shot') {
       if (e.id === this.id) return;
       const p = this.views.find((v) => v.id === e.id); if (!p) return;
-      const [n, pan] = this.hear(p.x, p.z); this.sound.shot(e.w, n, pan); this.view.shot(e.id);
+      const [n, pan] = this.hear(p.x, p.z); this.sound.shot(e.w, fit(WEAPONS[e.w], p.kit).quiet ? n * 0.3 : n, pan); this.view.shot(e.id);
       const s = Math.sin(p.yaw), c = Math.cos(p.yaw), mx = p.x - s * 0.9 + c * 0.2, my = p.y + 1.15, mz = p.z - c * 0.9 - s * 0.2;
       if (ENERGY[e.w]) { if (e.p.length) for (let i = 0; i < e.p.length; i += 3) this.view.fx.energy.shot(e.w, mx, my, mz, e.p[i], e.p[i + 1], e.p[i + 2], i === 0); else this.view.fx.energy.muzzle(e.w, mx, my, mz, -s, 0, -c); }
       else if (e.w === FLAME) { const p0 = e.p.length >= 3 ? Math.hypot(e.p[0] - mx, e.p[1] - my, e.p[2] - mz) || 1 : 0; if (p0) this.view.fx.flame(mx, my, mz, (e.p[0] - mx) / p0, (e.p[1] - my) / p0, (e.p[2] - mz) / p0); } else if (!WEAPONS[e.w].melee) for (let i = 0; i < e.p.length; i += 3) { this.view.fx.tracer(mx, my, mz, e.p[i], e.p[i + 1], e.p[i + 2], e.w === 2 || e.w === 16 ? 0.055 : 0.022); if (i < 9) this.view.fx.burst(e.p[i], e.p[i + 1], e.p[i + 2], 2, 0xcbb894, 1.6, 0.05, 0.3); }
@@ -133,7 +135,7 @@ export class Game {
       // Zombies: nur das Nötigste, sonst deckt eine Welle den Bildschirm zu
       const look = this.info.get(e.id)!.look!, k = scaleOf(look), mine = e.by === this.id, from = mine ? this.move : this.views.find((p) => p.id === e.by), [n, pan] = this.hear(e.x, e.z), c = col(e.id); this.sound.splat(n, pan, k);
       this.view.fx.burst(e.x, e.y + 0.9 * k, e.z, 14 * k, c, 5, 0.15 * k, 1.1, from ? (e.x - from.x) * 0.05 : 0, 0.6, from ? (e.z - from.z) * 0.05 : 0); this.view.fx.burst(e.x, e.y + k, e.z, 7, 0x8c2f2a, 4.5, 0.1 * k, 1, 0, 0.5, 0); this.view.fx.energy.dissolve(ENERGY[e.w] ? e.w : 26, e.x, e.y + 0.9 * k, e.z);
-      if (mine) { const boss = isBoss(look); this.sound.kill(this.feats.mob(boss), e.head); this.hud.killed(name(e.id), e.head, c, this.s.flash, !boss); this.punch -= 0.02; this.buzz(20); }
+      if (mine) { const boss = isBoss(look); this.sound.kill(this.feats.mob(boss, e.w, e.head), e.head); this.hud.killed(name(e.id), e.head, c, this.s.flash, !boss); this.punch -= 0.02; this.buzz(20); }
     } else if (e.e === 'kill') {
       const w = WEAPONS[e.w], slot = this.gun.weapons.indexOf(e.w), chain = this.feats.kill(e, this.id, { dist: Math.hypot(e.x - this.move.x, e.y - this.move.y, e.z - this.move.z), air: !this.move.grounded, slide: this.move.sliding,
         hp: this.alive ? this.hp : 0, life: (performance.now() - this.bornAt) / 1000, dry: !!w && !w.melee && !w.proj && w.mag > 2 && slot >= 0 && this.gun.ammo[slot] === 0, pair: gone.indexOf(e.id) === 1 });
@@ -250,7 +252,7 @@ export class Game {
     this.move = q.move; this.gun = q.gun;
     if (!this.alive) { this.pending = []; return; }
     if (this.mode === 'gungame' && was && this.gun.weapons[0] !== gunBefore) { const up = LADDER.indexOf(this.gun.weapons[0]); this.hud.stage(up + 1, LADDER.length, WEAPONS[this.gun.weapons[0]].name); this.sound.stage(); }
-    for (const c of this.pending) { stepMove(this.move, c, this.world, WEAPONS[this.gun.weapons[this.gun.slot]].speed * this.perks.speed, this.perks.grav); if (stepGun(this.gun, (c.buttons & Btn.FIRE) !== 0, (c.buttons & Btn.RELOAD) !== 0, c.slot, DT, this.perks)) recoilPush(this.move, c.yaw, c.pitch, WEAPONS[this.gun.weapons[this.gun.slot]]); }
+    for (const c of this.pending) { stepMove(this.move, c, this.world, inHand(this.gun).speed * this.perks.speed, this.perks.grav); if (stepGun(this.gun, (c.buttons & Btn.FIRE) !== 0, (c.buttons & Btn.RELOAD) !== 0, c.slot, DT, this.perks)) recoilPush(this.move, c.yaw, c.pitch, inHand(this.gun)); }
     this.move.fx = 0;
     const dx = px - this.move.x, dy = py - this.move.y, dz = pz - this.move.z, d = Math.hypot(dx, dy, dz);
     if (!was || d > 5) { this.prev = { x: this.move.x, y: this.move.y, z: this.move.z }; this.err = { x: 0, y: 0, z: 0 }; }
@@ -269,7 +271,7 @@ export class Game {
     this.out.push(c); if (this.out.length >= (this.local ? 2 : (this.folk?.size ?? 0) > 6 ? CMDS_PER_PACKET + 1 : CMDS_PER_PACKET)) { this.conn.send(encodeCmds(this.out)); this.out = []; }
     this.pending.push(c); if (this.pending.length > 90) this.pending.shift();
     this.prev.x = m.x; this.prev.y = m.y; this.prev.z = m.z;
-    const y = m.y, press = m.press, vy = m.vy, g = this.gun, w0 = WEAPONS[g.weapons[g.slot]];
+    const y = m.y, press = m.press, vy = m.vy, g = this.gun, w0 = inHand(g);
     stepMove(m, c, this.world, w0.speed * this.perks.speed, this.perks.grav);
     this.tricks(m, press);
     // Stufen weich nehmen
@@ -279,12 +281,12 @@ export class Game {
     if (this.feats.teaching) { if (Math.hypot(m.vx, m.vz) > 4) this.feats.learn('MOVE'); if (m.fx & Fx.JUMP) this.feats.learn('JUMP'); if (m.sliding) this.feats.learn('SLIDE'); if (Math.abs(m.lean) > 0.5) this.feats.learn('LEAN'); }
     if (m.sliding && Math.random() < 0.4) this.view.fx.burst(m.x, m.y + 0.06, m.z, 1, 0xcbb894, 1.3, 0.09, 0.45);
     this.stride = 0; if (m.grounded && !m.sliding) { const b = Math.floor(this.walk); this.walk += this.stride = Math.hypot(m.vx, m.vz) * DT / 2.4; if (Math.floor(this.walk) !== b) this.sound.step(b); }
-    if (stepGun(g, (buttons & Btn.FIRE) !== 0, (buttons & Btn.RELOAD) !== 0, c.slot, DT, this.perks)) { this.shoot(c); recoilPush(m, c.yaw, c.pitch, WEAPONS[g.weapons[g.slot]]); }
+    if (stepGun(g, (buttons & Btn.FIRE) !== 0, (buttons & Btn.RELOAD) !== 0, c.slot, DT, this.perks)) { this.shoot(c); recoilPush(m, c.yaw, c.pitch, inHand(g)); }
   }
 
   private shoot(c: Cmd) {
-    const m = this.move, w = WEAPONS[this.gun.weapons[this.gun.slot]], [ax, ey, az] = eyeOf(m, c.yaw), aim = (c.buttons & Btn.AIM) !== 0;
-    this.feats.shot(); this.sound.shot(w.id, 1, 0, w.melee || w.mag < 4 ? 1 : this.gun.ammo[this.gun.slot] / magOf(w, this.perks)); this.sound.thump(w.kick); this.view.gun.shot(w.kick, w.melee, this.s.flash, this.feats.heat, ENERGY[w.id]?.[0]); this.recoil += w.kick * (aim ? 0.7 : 1);
+    const m = this.move, w = inHand(this.gun), [ax, ey, az] = eyeOf(m, c.yaw), aim = (c.buttons & Btn.AIM) !== 0;
+    this.feats.shot(); this.sound.shot(w.id, w.quiet ? 0.45 : 1, 0, w.melee || w.mag < 4 ? 1 : this.gun.ammo[this.gun.slot] / magOf(w, this.perks)); this.sound.thump(w.kick); this.view.gun.shot(w.kick, w.melee, w.quiet ? 0 : this.s.flash, this.feats.heat, ENERGY[w.id]?.[0]); this.recoil += w.kick * (aim ? 0.7 : 1);
     this.punch = Math.min(0.06, this.punch + w.kick * 0.55); this.twist += (Math.random() < 0.5 ? -1 : 1) * w.kick * 0.3;
     if (!w.melee && !w.proj && !ENERGY[w.id] && ![2, 3, 8, 10, 13, 15].includes(w.id)) this.shell(2, 0.012 + w.kick * 0.2);
     // Leuchtspuren starten genau an der Mündung, die man sieht
@@ -320,7 +322,7 @@ export class Game {
     if (!held) this.acc = Math.min(this.acc + dt, 0.15); while (this.acc >= DT) { this.acc -= DT; this.tick(); }
     this.time += dt; const slip = this.clock - this.seenClock; this.seenClock += Math.abs(slip) > 5 ? slip : slip * (1 - Math.exp(-dt * 3));
     const { list, proj } = this.interpolate(); this.views = list;
-    const me = this.info.get(this.id), team = me?.team ?? -1, v = this.view, cam = v.cam, m = this.move, k = this.acc / DT, w = WEAPONS[this.gun.weapons[this.gun.slot]];
+    const me = this.info.get(this.id), team = me?.team ?? -1, v = this.view, cam = v.cam, m = this.move, k = this.acc / DT, w = inHand(this.gun);
     if (this.state?.wave) this.moan(dt, list);
     if (this.mode === 'bombe' && this.state?.gold && !this.state.over) { const h = this.state.gold === this.id ? m : list.find((p) => p.id === this.state!.gold); if (h) { const [n, pan] = h === m ? [1, 0] : this.hear(h.x, h.z); this.ticker.update(dt, (this.state.party?.fuse ?? 0) - (performance.now() - this.stateAt) / 1000, n, pan, this.sound); } }
     for (const p of list) if (p.hot && p.alive && this.state?.wave) { if (Math.random() < dt * 30) v.fx.sparks.spray(p.x, p.y + 0.4 + Math.random() * 1.2, p.z, 3, Math.random() < 0.5 ? 0xff8a2a : 0xffdc6a, 1.2, 0.6, 0.07, 0, 0.9, 0, -4); } else if (p.hot && p.alive && Math.random() < dt * 14) v.fx.burst(p.x, p.y + 1.1, p.z, 1, 0xffcf33, 1.6, 0.05, 0.4);
@@ -329,11 +331,11 @@ export class Game {
     const pt = this.state?.party, late = this.state?.over ? 0 : (performance.now() - this.stateAt) / 1000; v.setRing(pt?.ring ?? null, pt?.ring ? ringR(pt.ring, late) : 1); v.decoys.set(pt?.decoys);
     // Als Gegenstand sieht man sich selbst von außen
     const thing = this.alive && propOf(me?.look) >= 0; v.self = this.id;
-    if (thing) v.players([...list, { id: this.id, x: lerp(this.prev.x, m.x, k) + this.err.x, y: lerp(this.prev.y, m.y, k) + this.err.y, z: lerp(this.prev.z, m.z, k) + this.err.z, yaw: this.input.yaw, pitch: 0, grounded: m.grounded, crouched: false, sliding: false, alive: true, aim: false, shield: false, hot: false, cold: false, weapon: w.id, hp: this.hp, lean: 0 }], this.info, team, Math.max(dt, 0.001)); else
+    if (thing) v.players([...list, { id: this.id, x: lerp(this.prev.x, m.x, k) + this.err.x, y: lerp(this.prev.y, m.y, k) + this.err.y, z: lerp(this.prev.z, m.z, k) + this.err.z, yaw: this.input.yaw, pitch: 0, grounded: m.grounded, crouched: false, sliding: false, alive: true, aim: false, shield: false, hot: false, cold: false, weapon: w.id, kit: 0, hp: this.hp, lean: 0 }], this.info, team, Math.max(dt, 0.001)); else
     v.players(list, this.info, team, Math.max(dt, 0.001)); v.fx.projectiles(proj, dt); const loot = this.loot(list); this.ducks(dt, loot); v.items.update(dt, loot);
     const decay = Math.exp(-dt * 12); this.err.x *= decay; this.err.y *= decay; this.err.z *= decay; this.stepY *= Math.exp(-dt * 14); this.recoil *= Math.exp(-dt * 9); this.shake *= Math.exp(-dt * 8); this.punch *= Math.exp(-dt * 15); this.twist *= Math.exp(-dt * 13); this.wideTo *= Math.exp(-dt * 7); this.tipTo *= Math.exp(-dt * 7); const quick = 1 - Math.exp(-dt * 26); this.wide += (this.wideTo - this.wide) * quick; this.tip += (this.tipTo - this.tip) * quick;
     for (let t = Math.min(dt, 0.1); t > 0; t -= 0.004) { const h = Math.min(t, 0.004); this.dipV += (-this.dip * 210 - this.dipV * 21) * h; this.dip += this.dipV * h; }
-    const aim = this.alive && this.input.aiming && !this.perks.calm && this.gun.reload === 0, zoomed = v.gun.aim, scoped = aim && w.id === 2 && zoomed > 0.9, speed = Math.hypot(m.vx, m.vz);
+    const aim = this.alive && this.input.aiming && !this.perks.calm && this.gun.reload === 0, zoomed = v.gun.aim, scoped = aim && (w.id === 2 || partOf(this.gun.kits[this.gun.slot], Slot.OPTIC) === 3) && zoomed > 0.9, speed = Math.hypot(m.vx, m.vz);
     this.eye += ((m.crouched ? EYE_CROUCH : EYE) - this.eye) * (1 - Math.exp(-dt * 15));
     // seitliches Sichtfeld auf Monitorformat umrechnen, Tempo weitet den Blick
     const base = this.s.fov + clamp((speed - 9) * 1.1, 0, 10), mag = 1 + (w.zoom - 1) * (this.alive ? zoomed : 0); this.fov += (base - this.fov) * (1 - Math.exp(-dt * 9)); this.input.zoom = mag;
@@ -353,6 +355,7 @@ export class Game {
       const q = list.find((p) => p.id === this.killer && p.alive), d = this.deathCam, h = this.world.ray(d.x, d.y + 1, d.z, 0, 1, 0, 2.6).t; cam.position.set(d.x, Math.max(d.y, this.map.killY + 4) + 0.6 + h * 0.8, d.z);
       if (q) { const dx = q.x - d.x, dz = q.z - d.z, y = Math.atan2(-dx, -dz), p = Math.atan2(q.y + 1 - cam.position.y, Math.hypot(dx, dz)); this.input.yaw += wrapAngle(y - this.input.yaw) * Math.min(1, dt * 6); this.input.pitch += (p - this.input.pitch) * Math.min(1, dt * 6); } cam.rotation.set(this.input.pitch, this.input.yaw, 0); }
     }
+    this.gun.weapons.forEach((id, i) => { if (id >= 0) v.gun.kit(id, kitShapes(id, this.gun.kits[i]) ?? null); });
     v.gun.sleeve = this.info.get(this.id)?.color ?? 0x3aa6a6; const sin = Math.sin(this.input.yaw), cos = Math.cos(this.input.yaw), left = this.gun.reload - (this.gun.reload > 0 ? this.acc : 0);
     v.gun.update(dt, { weapon: w.id, aim, speed, ahead: -(m.vx * sin + m.vz * cos), side: m.vx * cos - m.vz * sin, grounded: m.grounded, sliding: m.sliding, crouched: m.crouched, lean: this.lean, reload: this.gun.reload > 0 ? Math.max(0.0001, left / w.reload * this.perks.reload) : 0, ammo: this.gun.ammo[this.gun.slot], dx: this.input.dx, dy: this.input.dy, vy: m.vy, walk: this.walk - this.stride * (1 - k), fov: cam.fov, visible: this.alive && !thing }); this.input.dx = this.input.dy = 0;
     const st = this.state, boss = st?.wave ? list.find((p) => p.alive && isBoss(this.info.get(p.id)?.look)) : undefined;
@@ -360,7 +363,7 @@ export class Game {
     this.hud.update(dt, {
       maxHp: this.maxHp, boss: boss ? boss.hp : big ? Math.min(100, big.hp / GIANT_HP * 100) : -1, bossName: big ? `Riese: ${this.info.get(big.id)?.name ?? ''}` : boss ? this.info.get(boss.id)!.name : '', lv: this.lv,
       hp: this.hp, alive: this.alive, respawn: this.respawn, killer: this.killer && this.killer !== this.id ? this.info.get(this.killer)?.name ?? '' : '', ammo: this.gun.ammo[this.gun.slot], mag: magOf(w, this.perks), weapon: w, other: this.nextName(), reload: this.gun.reload > 0 ? 1 - this.gun.reload / w.reload * this.perks.reload : 0,
-      spring: m.spring, speed, scoped, aim: aim && zoomed > 0.45, spread: (w.spread + w.moveSpread * Math.min(1.6, speed / 8.6)) / (cam.fov * Math.PI / 180) * innerHeight, mode: MODES[this.mode], state: st, time: st ? Math.max(0, st.time - (st.over ? 0 : (performance.now() - this.stateAt) / 1000)) : 0, next: st?.over ? Math.max(0, st.next - (performance.now() - this.stateAt) / 1000) : 0,
+      spring: m.spring, speed, scoped, aim: aim && zoomed > 0.45, optic: partOf(this.gun.kits[this.gun.slot], Slot.OPTIC) > 0, spread: (w.spread + w.moveSpread * Math.min(1.6, speed / 8.6)) / (cam.fov * Math.PI / 180) * innerHeight, mode: MODES[this.mode], state: st, time: st ? Math.max(0, st.time - (st.over ? 0 : (performance.now() - this.stateAt) / 1000)) : 0, next: st?.over ? Math.max(0, st.next - (performance.now() - this.stateAt) / 1000) : 0,
       id: this.id, team, color: me?.color ?? 0xefe3c8, board: this.input.board || !!st?.over, cam, zone: this.marker(list, team), running: speed > GOLD_SPEED, chain: m.chain, hot: m.hot, ping: this.conn.ping, room: this.room, target: this.lookedAt(list), line: st ? partyLine(st, this.id, this.mode, (performance.now() - this.stateAt) / 1000) : null, calm: !!this.perks.calm, blind: this.mode === 'verstecken' && !!this.perks.still && (st?.party?.hide ?? 0) > 0 && !st?.over,
     });
     // Namen über Mitspielern, auch durch Wände: so findet man sich wieder

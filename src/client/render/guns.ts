@@ -12,7 +12,7 @@ import { isFine, Parts } from './geo';
 type Mat = [color: number, metal: number, rough: number, zone: number];
 const K: Mat = [0x1f2327, 0, 0.55, 0], RUB: Mat = [0x14171a, 0, 0.8, 0], S: Mat = [0x3b4248, 0.9, 0.36, 0], DK: Mat = [0x1a1d20, 0.75, 0.42, 0], L: Mat = [0x949da4, 1, 0.26, 0], BR: Mat = [0xc9962f, 1, 0.3, 0], CU: Mat = [0xb8683a, 1, 0.32, 0], WD: Mat = [0x9a6638, 0, 0.7, 1], WD2: Mat = [0x8a5830, 0, 0.7, 2], LENS: Mat = [0x2a4b54, 0.35, 0.06, 0], HOLE: Mat = [0x060708, 0, 0.9, 0], RED: Mat = [0xc8371f, 0, 0.4, 0], YEL: Mat = [0xdd9d26, 0, 0.42, 0], WHT: Mat = [0xe8ecee, 0, 0.45, 0];
 const main = (c: number, rough = 0.46, metal = 0): Mat => [c, metal, rough, 1], acc = (c: number, rough = 0.5, metal = 0): Mat => [c, metal, rough, 2], glow = (c: number): Mat => [c, -1, 0.5, 0];
-const TAN = main(0xa48c66), OLIVE = main(0x57623f), WHITE = main(0xd9dee0, 0.36), GUN = main(0x4a5259, 0.38, 0.55), STEEL = main(0x7b868c, 0.3, 0.9), YELLOW = main(0xdd9d26, 0.42), BLK = main(0x2a2f34, 0.5), A = acc(0x24282d), AD = acc(0x30363c, 0.42, 0.4);
+const BLADE: Mat = [L[0], L[1], L[2], 1], TAN = main(0xa48c66), OLIVE = main(0x57623f), WHITE = main(0xd9dee0, 0.36), GUN = main(0x4a5259, 0.38, 0.55), STEEL = main(0x7b868c, 0.3, 0.9), YELLOW = main(0xdd9d26, 0.42), BLK = main(0x2a2f34, 0.5), A = acc(0x24282d), AD = acc(0x30363c, 0.42, 0.4);
 
 /** Bewegliche Teile. round = einzelne Patrone oder Rakete, nur beim Laden in der Hand zu sehen */
 export type PartName = 'body' | 'mag' | 'slide' | 'aux' | 'round';
@@ -21,9 +21,9 @@ export type GunModel = Partial<Record<PartName, THREE.BufferGeometry>> & { body:
 type V3 = [number, number, number];
 
 /** Ein Aufsatz: Geometrie aus `Parts.build()`, ihr Ursprung liegt auf dem Platz aus MOUNTS */
-export interface Fit { geo: THREE.BufferGeometry; /** Ziellinie über dem Platz (optic) */ eye?: number; /** Verlängerung nach vorn (muzzle) */ len?: number }
+export interface Fit { geo: THREE.BufferGeometry; /** Ziellinie über dem Platz (optic) */ eye?: number; /** Zielfernrohr: beim Zielen ist nur das Bild durchs Glas zu sehen */ scope?: boolean; /** Verlängerung nach vorn (muzzle) */ len?: number }
 /** Ausrüstung einer Waffe. key muss für jede Zusammenstellung eindeutig sein, danach wird zwischengespeichert. */
-export interface Kit { key: string; optic?: Fit; muzzle?: Fit; under?: Fit; mag?: Fit; /** färbt die fertige Geometrie eines Teils um, siehe Attribut `zone` */ paint?: (g: THREE.BufferGeometry) => void }
+export interface Kit { key: string; /** wie key, aber ohne die Farbe */ shape?: string; optic?: Fit; muzzle?: Fit; under?: Fit; mag?: Fit; /** färbt die fertige Geometrie eines Teils um, siehe Attribut `zone` */ paint?: (g: THREE.BufferGeometry) => void }
 
 // ---- Bauteile ----
 const X = Math.PI / 2;
@@ -331,8 +331,8 @@ const makers: ((g: Gun) => Gun)[] = [
     if (g.irons) g.box(DK, 0.004, 0.034, 0.008, 0, 0.153, 0.39).both((k) => g.box(DK, 0.006, 0.02, 0.01, k * 0.009, 0.161, -0.05)); g.fine(() => { for (let i = 0; i < 4; i++) { const w = i / 4 * Math.PI * 2 + 0.78; g.box(DK, 0.006, 0.005, 0.22, Math.sin(w) * 0.039, 0.088 + Math.cos(w) * 0.039, 0.21, 0, 0, -w); } g.screw(0.07, 0.115, -0.07).screw(0.07, 0.115, 0.07).screw(0.06, 0.02, 0.07); });
     return g.cell(c, 0.13, 0.03, -0.05, 0.05, 0.036); },
   // Messer: Hohlschliff, Fingermulden, Ringknauf
-  (g) => { g.prof(A, 0.026, [[-0.075, 0.05], [0.08, 0.052], [0.085, 0.018], [0.05, 0.012], [0.03, 0.016], [0.01, 0.01], [-0.012, 0.015], [-0.034, 0.009], [-0.056, 0.014], [-0.08, 0.008]], 0.007, 0, [], 0.009).prof(S, 0.03, [[0.08, 0.07], [0.094, 0.072], [0.096, 0.0], [0.082, -0.004]], 0.005).prof(L, 0.0075, [[0.092, 0.053], [0.33, 0.055], [0.42, 0.048], [0.5, 0.026], [0.4, 0.013], [0.15, 0.01], [0.13, 0.018], [0.092, 0.018]], 0.004, 0, [[[0.14, 0.044], [0.3, 0.046], [0.31, 0.041], [0.14, 0.038]]], 0.0034).torus(S, 0.0135, 0.0045, 0, 0.028, -0.092, 0, X);
-    return g.fine(() => { for (let i = 0; i < 9; i++) g.prof(L, 0.005, [[0.12 + i * 0.013, 0.054], [0.126 + i * 0.013, 0.06], [0.131 + i * 0.013, 0.054]], 0); for (let i = 0; i < 5; i++) g.box(RUB, 0.0275, 0.0035, 0.008, 0, 0.04, -0.055 + i * 0.026).pin(BR, 0.0036, 0.0275, 0, 0.026, -0.055 + i * 0.05); g.box(HOLE, 0.0078, 0.0012, 0.26, 0, 0.0205, 0.28); }); },
+  (g) => { g.prof(A, 0.026, [[-0.075, 0.05], [0.08, 0.052], [0.085, 0.018], [0.05, 0.012], [0.03, 0.016], [0.01, 0.01], [-0.012, 0.015], [-0.034, 0.009], [-0.056, 0.014], [-0.08, 0.008]], 0.007, 0, [], 0.009).prof(S, 0.03, [[0.08, 0.07], [0.094, 0.072], [0.096, 0.0], [0.082, -0.004]], 0.005).prof(BLADE, 0.0075, [[0.092, 0.053], [0.33, 0.055], [0.42, 0.048], [0.5, 0.026], [0.4, 0.013], [0.15, 0.01], [0.13, 0.018], [0.092, 0.018]], 0.004, 0, [[[0.14, 0.044], [0.3, 0.046], [0.31, 0.041], [0.14, 0.038]]], 0.0034).torus(S, 0.0135, 0.0045, 0, 0.028, -0.092, 0, X);
+    return g.fine(() => { for (let i = 0; i < 9; i++) g.prof(BLADE, 0.005, [[0.12 + i * 0.013, 0.054], [0.126 + i * 0.013, 0.06], [0.131 + i * 0.013, 0.054]], 0); for (let i = 0; i < 5; i++) g.box(RUB, 0.0275, 0.0035, 0.008, 0, 0.04, -0.055 + i * 0.026).pin(BR, 0.0036, 0.0275, 0, 0.026, -0.055 + i * 0.05); g.box(HOLE, 0.0078, 0.0012, 0.26, 0, 0.0205, 0.28); }); },
   // Blitzgewehr: Spule zwischen zwei Elektroden
   (g) => { const c = 0x5aa8ff; g.prof(WHITE, 0.058, [[-0.09, 0.095], [0.18, 0.105], [0.22, 0.09], [0.22, 0.03], [0.18, 0.004], [-0.07, 0.002], [-0.1, 0.03]], 0.014, 0, [], 0.011).grip().stock(WHITE, 0.047, 0.21).rail(0.12, -0.06, 0.16).box(DK, 0.018, 0.014, 0.2, 0, 0.105, 0.05).sights(0.12, 0.15, 0.14, -0.035).turn(A, 0.065, [[0.22, 0.024], [0.44, 0.024], [0.45, 0.02], [0.45, 0]], 24).strip(c, 0.058, 0.066, -0.05, 0.17);
     for (let i = 0; i < 6; i++) g.torus(i % 2 ? BR : CU, 0.034, 0.0062, 0, 0.065, 0.25 + i * 0.031); g.turn(glow(c), 0.065, [[0.45, 0.012], [0.53, 0.007], [0.54, 0]], 14).both((k) => { g.prof(S, 0.009, [[0.42, 0.082], [0.62, 0.071], [0.62, 0.059], [0.42, 0.048]], 0.004, k * 0.031).ball(BR, 0.0125, k * 0.029, 0.065, 0.628); g.fine(() => g.rings(RUB, 0.065, 0.006, 0.006, 0.006, [0.48, 0.495, 0.51], k * 0.031)); });
@@ -376,6 +376,8 @@ export function gunModel(id: number, kit?: Kit): GunModel { const k = `${id}/${k
 /** Waffe als ein Netz: für andere Spieler (einfach) oder als Ausstellungsstück (hi) */
 export function gunGeometry(id: number, kit?: Kit, hi = false): THREE.BufferGeometry {
   const k = `${id}/${kit?.key ?? ''}/${hi}`; let g = flat.get(k); if (g) return g;
+  // Gleiche Form, andere Farbe: die Ecken nur einmal bauen und gemeinsam benutzen
+  if (kit?.paint) { const b = gunGeometry(id, kit.shape ? { ...kit, key: kit.shape, paint: undefined } : undefined, hi); g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(b.attributes)) g.setAttribute(n, a); kit.paint(g); flat.set(k, g); return g; }
   const m = make(id, hi, kit), all = new Parts(); for (const n of PART_NAMES) { if (n === 'round' && SPECS[id].reload !== 'rocket') continue; const q = m[n]; if (q) all.merge(q); } flat.set(k, (g = all.build())); return g;
 }
 /** Nach einem Wechsel der Formqualität neu bauen lassen */

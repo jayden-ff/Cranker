@@ -26,13 +26,17 @@ export class Feats {
   private run = 0; private pot = 0; private xp = 0; private shots = 0; private hits = 0; private best = 0; private heads = 0; private medals = new Map<string, number>(); private news: string[] = []; private hide = 0; private pointsT = 0; private step = -1; private note = 0;
   constructor(private me: Profile, private sound: Sound, private s: Settings, private touch: boolean) {
     me.onJob = (t) => { this.news.push(`Auftrag erledigt: ${t}`); this.xp += JOB_XP; this.toast(`Auftrag erledigt: ${t}`); };
-    me.onLevel = (l, fresh) => { const t = `Level ${l}${fresh.length ? `, neu im Profil: ${fresh.join(', ')}` : ''}`; this.news.push(t); this.toast(t); };
+    me.onLevel = (l, fresh) => { const t = `Level ${l}${fresh.length ? `, neu: ${fresh.join(', ')}` : ''}`; this.news.push(t); this.toast(t); };
+    me.onGun = (w, fresh) => { const t = `${WEAPONS[w].name}, neu im Arsenal: ${fresh.join(', ')}`; this.news.push(t); this.toast(t); };
     $('points').replaceChildren(); $('tip').hidden = true; $('toast').hidden = true; if (!me.d.taught) this.teach(0); else if (!me.d.tricks) this.teach(BASICS(touch));
   }
   reset() { this.runs.clear(); this.chain = this.nemesis = this.xp = this.shots = this.hits = this.best = this.heads = this.pot = this.run = 0; this.streak(0); this.first = true; this.medals.clear(); this.news = []; $('sum').hidden = true; $('points').replaceChildren(); $('badges').replaceChildren(); }
-  close() { this.me.save(); clearTimeout(this.hide); clearTimeout(this.pointsT); clearTimeout(this.note); $('tip').hidden = $('toast').hidden = $('sum').hidden = true; $('points').replaceChildren(); $('badges').replaceChildren(); this.streak(0); }
+  close() { this.line = []; this.me.save(); clearTimeout(this.hide); clearTimeout(this.pointsT); clearTimeout(this.note); $('tip').hidden = $('toast').hidden = $('sum').hidden = true; $('points').replaceChildren(); $('badges').replaceChildren(); this.streak(0); }
 
-  private toast(t: string) { this.sound.level(); $('toast').textContent = t; $('toast').hidden = false; clearTimeout(this.hide); this.hide = window.setTimeout(() => ($('toast').hidden = true), 4200); }
+  /** Freigeschaltetes kommt oft im Doppelpack: nacheinander zeigen, statt sich zu überschreiben */
+  private line: string[] = [];
+  private toast(t: string) { this.line.push(t); if (this.line.length === 1) this.say(); }
+  private say() { this.sound.level(); $('toast').textContent = this.line[0]; $('toast').hidden = false; clearTimeout(this.hide); this.hide = window.setTimeout(() => { this.line.shift(); if (this.line.length) this.say(); else $('toast').hidden = true; }, this.line.length > 1 ? 2400 : 3800); }
   /** Entdeckungen gehören zum Spieler, nicht zur Runde */
   found(map: MapId, i: number) { const r = this.me.duck(map, i); this.xp += r.xp; this.toast(r.text); }
   place(map: MapId, i: number) { if (this.me.hasPlace(map, i)) return; const r = this.me.place(map, i); this.xp += r.xp; this.toast(r.text); }
@@ -54,7 +58,7 @@ export class Feats {
     this.streak(run);
     const now = performance.now(), l: [string, number][] = [['Abschuss', 10]], add = (t: string, xp: number) => { l.push([t, xp]); this.me.badge(t); if (t !== 'Kopftreffer') this.medals.set(t, (this.medals.get(t) ?? 0) + 1); };
     this.chain = now - this.chainAt < CHAIN_MS ? this.chain + 1 : 1; this.chainAt = now; this.best = Math.max(this.best, run);
-    this.me.d.kills++; this.me.d.streak = Math.max(this.me.d.streak, run); this.me.deed('kill'); if (k.w >= 0) this.me.deed(`w${k.w}`);
+    this.me.d.kills++; this.me.d.streak = Math.max(this.me.d.streak, run); this.me.deed('kill'); if (k.w >= 0) { this.me.deed(`w${k.w}`); this.me.gunKill(k.w, k.head); }
     const melee = !!WEAPONS[k.w]?.melee;
     if (STREAK[run]) add(STREAK[run], run * 2);
     if (k.head) { add('Kopftreffer', 5); this.heads++; this.me.d.heads++; this.me.deed('head'); }
@@ -80,7 +84,7 @@ export class Feats {
   }
 
   /** Zombie erledigt: zählt für Kette und Serie, aber ohne Abzeichen und Aufträge, sonst wäre alles in einer Runde durch */
-  mob(boss: boolean): number { const now = performance.now(); this.chain = now - this.chainAt < 2500 ? this.chain + 1 : 1; this.chainAt = now; this.streak(this.run + 1); this.best = Math.max(this.best, this.run); const xp = boss ? 40 : 2; this.xp += xp; this.me.add(xp); return Math.min(5, this.chain); }
+  mob(boss: boolean, w: number, head: boolean): number { this.me.gunKill(w, head, boss ? 5 : 0.25); const now = performance.now(); this.chain = now - this.chainAt < 2500 ? this.chain + 1 : 1; this.chainAt = now; this.streak(this.run + 1); this.best = Math.max(this.best, this.run); const xp = boss ? 40 : 2; this.xp += xp; this.me.add(xp); return Math.min(5, this.chain); }
   /** Durchlauf vorbei: wie weit ging es */
   private waves(st: State, p: State['players'][number]) {
     const n = st.wave?.n ?? 0, record = n > this.me.d.wave, bonus = this.shots > 0 ? n * 15 : 0; if (this.shots > 0) { this.me.d.rounds++; this.me.deed('round'); this.me.d.wave = Math.max(n, this.me.d.wave); }

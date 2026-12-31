@@ -19,6 +19,9 @@ import { noiseMap, wearParts, type Mirror } from './realism';
 import { ShadowPatch, type Body } from './temporal';
 import { ViewModel } from './viewmodel';
 import { Snow } from './wetter';
+import { kitShapes } from './attachments';
+import { gunGeometry } from './guns';
+import { skinParts } from './skins';
 import { lavaMesh, shoreMap, skyline, skyMesh, WATER_FRAGMENT, waterMesh, waveNormals } from './sky';
 
 /** Alles, was gezeichnet wird. Wird bei neuer Map oder neuen Grafikoptionen komplett neu aufgebaut. */
@@ -72,7 +75,7 @@ export class View {
     this.map = buildMap(def, g, g.textures > 1 ? r.capabilities.getMaxAnisotropy() : 2, real ? this.noise : null, this.mirror?.u ?? null); if (this.mirror) this.mirror.hide = this.map.group.children.filter((o) => o.name === 'pflaster' || o.name === 'tiefe'); sc.add(this.map.group);
     const parts = (skin: boolean) => {
       const m = g.material === 0 ? new THREE.MeshLambertMaterial({ vertexColors: true }) : g.material === 1 ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.05 }) : new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.12 });
-      if (real) wearParts(m as THREE.MeshStandardMaterial, this.noise!, false, skin); return m;
+      if (real) wearParts(m as THREE.MeshStandardMaterial, this.noise!, false, skin); if (!skin) skinParts(m, this.clock); return m;
     };
     this.figMat = parts(false); this.bodyMat = parts(true);
     // Unsichtbare Figur, damit ihr Shader schon übersetzt ist, wenn der erste Gegner auftaucht
@@ -124,8 +127,19 @@ export class View {
   show(o: { look: number; color: number; x: number; y: number; z: number; yaw: number } | null) {
     if (this.doll && (!o || this.doll.look !== o.look || this.doll.color !== o.color || !this.doll.root.parent)) { this.doll.dispose(); this.doll = null; }
     if (!o) return; if (!this.doll) { this.doll = new Figure(this.bodyMat, this.figMat, o.color, this.gfx.shadows > 1, o.look); this.scene.add(this.doll.root); }
-    this.doll.update({ id: 0, x: o.x, y: o.y, z: o.z, yaw: o.yaw, pitch: 0, grounded: true, crouched: false, sliding: false, alive: true, aim: false, shield: false, hot: false, cold: false, weapon: 0, hp: 100, lean: 0 }, 0.016);
+    this.doll.update({ id: 0, x: o.x, y: o.y, z: o.z, yaw: o.yaw, pitch: 0, grounded: true, crouched: false, sliding: false, alive: true, aim: false, shield: false, hot: false, cold: false, weapon: 0, kit: 0, hp: 100, lean: 0 }, 0.016);
     this.bodies = [{ x: o.x, y: o.y, z: o.z, dx: 0, dy: 0, dz: 0 }]; this.movers.push({ x: o.x, y: o.y + 1, z: o.z, r: 1.9 });
+  }
+
+  private piece: THREE.Mesh | null = null;
+  /** Waffe auf der Werkbank im Arsenal. Gibt ihre Länge zurück */
+  showGun(o: { weapon: number; kit: number; x: number; y: number; z: number; yaw: number; tip: number } | null): number {
+    if (!o) { this.piece?.removeFromParent(); this.piece = null; return 0; }
+    if (this.piece?.parent !== this.scene) { this.piece = new THREE.Mesh(undefined, this.figMat); this.piece.rotation.order = 'YXZ'; this.scene.add(this.piece); }
+    const p = this.piece!; p.geometry = gunGeometry(o.weapon, kitShapes(o.weapon, o.kit), this.gfx.material > 0); if (!p.geometry.boundingBox) p.geometry.computeBoundingBox(); const b = p.geometry.boundingBox!;
+    // um die Mitte der Waffe drehen, nicht um den Griff
+    p.rotation.set(0, o.yaw, 0); p.rotation.z = o.tip;
+    p.position.set(o.x, o.y, o.z).sub(new THREE.Vector3(0, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2).applyEuler(p.rotation)); return b.max.z - b.min.z;
   }
 
   private lava!: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;

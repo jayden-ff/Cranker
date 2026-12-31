@@ -4,6 +4,7 @@ import { propOf, backOf, Form, formOf, headOf, outfitOf, skullOf } from '../../s
 import { BLINKER, BOMBER, BOSS, BROKEN, BRUTE, FROST, GUARD, HEALER, IMP, isMob, KINDS, LEAPER, QUEEN, SCREAMER, scaleOf, SPITTER, SPLITTER, SPRINTER } from '../../shared/zombies';
 import type { RemoteState } from '../../shared/protocol';
 import { WEAPONS } from '../../shared/weapons';
+import { kitShapes } from './attachments';
 import { gunGeometry, MUZZLE } from './guns';
 import { isFine, Parts, setFine } from './geo';
 import { MOVING } from './temporal';
@@ -463,7 +464,7 @@ const CUBE = new THREE.BoxGeometry(1.05, 2, 1.05), ICY = new THREE.MeshLambertMa
 export class Figure {
   root = new THREE.Group(); tag: THREE.Sprite | null = null;
   private mesh: THREE.SkinnedMesh; private bones: THREE.Bone[]; private gun: THREE.Mesh; private fire: THREE.Mesh;
-  private phase = Math.random() * 6; private weapon = -1; private px = 0; private py = 0; private pz = 0; private vx = 0; private vz = 0; private vy = 0; private t = Math.random() * 9; private seen = false;
+  private phase = Math.random() * 6; private weapon = -1; private kit = 0; private px = 0; private py = 0; private pz = 0; private vx = 0; private vz = 0; private vy = 0; private t = Math.random() * 9; private seen = false;
   private wRun = 0; private wAir = 0; private wCrouch = 0; private wSlide = 0; private hipYaw = 0; private fall = 0; private dip = 0; private was = true; private jolt = 0; private side = 1; private kick = 0; private flap = 0; private lean = 0;
   /** Getroffen: der Oberkörper zuckt kurz */
   hit(k: number) { this.jolt = Math.min(1, this.jolt * 0.5 + k); this.side = -this.side; }
@@ -566,7 +567,7 @@ export class Figure {
     gunQ.setFromEuler(e.set(r.pitch + this.kick * 0.07 - run * 0.06 * (r.aim ? 0 : 1), 0.02, roll * 0.5)); const len = MUZZLE[r.weapon], small = short(r.weapon);
     gun.set(0.13, 0.33, 0).applyQuaternion(chestQ).add(chest); D.set(small ? -0.04 : 0, (r.aim ? 0.0 : -0.09) + breath * 0.004 + Math.sin(this.phase * 2) * 0.012 * run, (small ? -0.38 : -0.31) + this.kick * 0.05).applyQuaternion(gunQ); gun.add(D);
     this.gun.position.copy(gun); this.gun.quaternion.copy(gunQ);
-    if (this.weapon !== r.weapon) { this.weapon = r.weapon; this.gun.geometry = gunGeometry(r.weapon); }
+    if (this.weapon !== r.weapon || this.kit !== r.kit) { this.weapon = r.weapon; this.kit = r.kit; this.gun.geometry = gunGeometry(r.weapon, kitShapes(r.weapon, r.kit)); }
     // Hände: rechts am Griff, links unter dem Lauf oder bei kurzen Waffen an der anderen Hand
     pole.set(0.75, -0.7, 0.35); S.set(SX, SY - 1, 0).applyQuaternion(chestQ).add(chest); T.set(0.012, -0.06, 0.075).applyQuaternion(gunQ).add(gun); this.limb(B.ARM_R, B.FORE_R, ARM, FORE);
     pole.set(-0.6, -0.85, 0.1); S.set(-SX, SY - 1, 0).applyQuaternion(chestQ).add(chest); if (small) T.set(-0.05, -0.09, 0.045); else T.set(-0.03, -0.014, -Math.min(0.36, len * 0.48)); T.applyQuaternion(gunQ).add(gun); this.limb(B.ARM_L, B.FORE_L, ARM, FORE);
