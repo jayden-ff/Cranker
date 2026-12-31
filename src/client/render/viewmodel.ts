@@ -8,7 +8,7 @@ import { FINGER_POSES, Hands, type FingerPose } from './hands';
  * Die Bewegung setzt sich aus Schichten zusammen, die sich addieren: Haltung (Hüfte, Zielen, Rennen, Rutschen), Federn (Rückstoß, Mausschwung,
  * Aufkommen), Schritte und Handlungen (Laden, Repetieren, Ziehen, Ansehen). Kein Wert springt, jede Schicht blendet weich.
  */
-const SCALE = 0.3, REF = Math.tan(27.5 * Math.PI / 180);
+const SCALE = 0.4, REF = Math.tan(27.5 * Math.PI / 180);
 /** Haltung an der Hüfte: rechts unten, dicht am Körper */
 const HIP = new THREE.Vector3(0.168, -0.188, -0.4);
 
@@ -47,7 +47,7 @@ function magHold(s: Spec): Hold {
   return hold(V(-0.01, y + 0.042, -f - 0.026), V(0.72, 0.42, -0.35), V(0.42, 0.2, 0.9), 'hold', 0.018);
 }
 const FREE = hold(V(-0.42, -0.52, 0.12), V(0.35, 0.3, -1), V(0.8, 0.2, 0), 'open');
-const boltHold = (s: Spec): Hold | null => { const b = s.bolt; if (!b) return null; if (s.hand[3] === 'pistol') return hold(V(0, b[1] + 0.022, -b[2]), V(0.96, -0.1, -0.2), V(0.12, -1, 0.05), 'pinch', 0.03); if (b[0] > 0) return hold(V(b[0] + 0.01, b[1], -b[2]), V(-0.45, 0.35, -0.8), V(-0.8, 0.1, 0.5), 'hook', 0.03); return hold(V(b[0] - 0.012, b[1] + 0.01, -b[2] - 0.012), V(0.85, 0.12, 0.12), V(0.05, -0.35, 0.9), 'hook', 0.034); };
+const boltHold = (s: Spec): Hold | null => { const b = s.bolt; if (!b) return null; if (b[0] > 0) return hold(V(b[0] + 0.01, b[1], -b[2]), V(-0.45, 0.35, -0.8), V(-0.8, 0.1, 0.5), 'hook', 0.03); return hold(V(b[0] - 0.012, b[1] + 0.01, -b[2] - 0.012), V(0.85, 0.12, 0.12), V(0.05, -0.35, 0.9), 'hook', 0.034); };
 
 /** Handgriff, zu dem ein Geräusch gehört */
 export type Cue = 'out' | 'in' | 'bolt' | 'shell' | 'pump' | 'open' | 'close' | 'cell' | 'raise' | 'look' | 'slash';
@@ -165,13 +165,14 @@ export class ViewModel {
       if ((s.reload === 'mag' || s.reload === 'drop') && this.mag) {
         const drop = s.reload === 'drop', out = s.out ?? DOWN, k1 = drop ? key(p, [[0, 0.15], [0.38, 0.15], [0.5, 0]]) : key(p, [[0.16, 0], [0.24, 0.15], [0.48, 0.15], [0.6, 0]]), k2 = drop ? key(p, [[0.16, 1], [0.4, 0]]) : key(p, [[0.19, 0], [0.33, 1], [0.38, 1], [0.52, 0]]);
         O.set(out[0] * k1 - 0.24 * k2, out[1] * k1 - (out[1] > 0.3 ? 0.42 : 0.5) * k2, -out[2] * k1 + 0.1 * k2);
-        go(1, this.mag, ramp(p, 0.01, 0.13, dry && !right ? 0.63 : 0.66, dry && !right ? 0.72 : 0.84), O); m.mag.position.copy(O); m.mag.rotation.set(k2 * 0.5, 0, -k2 * 0.5); if (drop && p < 0.16) m.mag.visible = false;
+        go(1, this.mag, ramp(p, 0.01, 0.13, dry && !right && !pistol ? 0.63 : 0.66, dry && !right && !pistol ? 0.72 : 0.84), O); m.mag.position.copy(O); m.mag.rotation.set(k2 * 0.5, 0, -k2 * 0.5); if (drop && p < 0.16) m.mag.visible = false;
         if (drop && this.oldT > 1 && p >= 0.1 && p < 0.2) { this.oldT = 0; this.old.geometry = this.model.mag ?? EMPTY; }
         // Magazin schaut zur linken Hand, beim Durchladen kippt die Waffe zurück
         const up = (s.out?.[1] ?? -1) > 0.3 ? -0.5 : 1; rz -= tilt * 0.42 * up; rx += tilt * (pistol ? 0.3 : 0.2) * up; ry += tilt * (pistol ? 0.3 : 0.16); x -= tilt * (pistol ? 0.1 : 0.075); y += tilt * (pistol ? 0.1 : 0.055); z -= tilt * 0.02;
-        if (dry && this.bolt) {
+        if (dry && pistol) back = s.bolt![3] * 0.8 * (1 - smooth((p - 0.755) / 0.03)); // der Daumen löst den Schlitten
+        else if (dry && this.bolt) {
           const b = ramp(p, 0.62, 0.74, 0.85, 0.95), pull = key(p, [[0.74, 0], [0.8, 1], [0.835, 1], [0.86, 0]]); rz += b * (right ? -0.1 : 0.3); rx += b * 0.05; ry -= b * (right ? 0 : 0.1); y += b * 0.02;
-          if (s.cycle === 'bolt') turnBolt = key(p, [[0.7, 0], [0.76, 1], [0.84, 1], [0.88, 0]]); back = Math.max(pistol && p < 0.835 ? s.bolt![3] * 0.8 : 0, pull * s.bolt![3]); lever(s, turnBolt, back); go(right ? 0 : 1, this.bolt, b, O);
+          if (s.cycle === 'bolt') turnBolt = key(p, [[0.7, 0], [0.76, 1], [0.84, 1], [0.88, 0]]); back = pull * s.bolt![3]; lever(s, turnBolt, back); go(right ? 0 : 1, this.bolt, b, O);
         }
       } else if (s.reload === 'shell' || s.reload === 'drum') {
         const drum = s.reload === 'drum', from = 0.1, step = 0.2, n = Math.floor((p - from) / step), c = clamp((p - from) / step - n), near = n < 0 || n > 2 ? 0 : key(c, [[0, 0], [0.55, 0.86], [0.72, 1], [1, 0]]); PORT.p.set(drum ? -0.044 : 0, drum ? 0.035 : 0.004, drum ? 0.03 : -0.11);
@@ -212,6 +213,8 @@ export class ViewModel {
       this.spin += (this.spinTo - this.spin) * ease(dt, 26); const cy = s.reload === 'revolver' ? 0.05 : 0.035, an = this.fold * 1.35, hy = -0.008, tot = -this.spin + an, cx = -Math.sin(an) * (cy - hy), y1 = hy + Math.cos(an) * (cy - hy); m.aux.rotation.z = tot; m.aux.position.set(cx + Math.sin(tot) * cy, y1 - Math.cos(tot) * cy, 0);
       if (this.spinTo > 40) { const k = Math.PI * 2 * Math.floor(this.spin / (Math.PI * 2)); this.spin -= k; this.spinTo -= k; } if (s.reload === 'revolver') { m.slide.position.set(0, 0, 0); m.slide.rotation.x = 0; }
     }
+    // Durch das Zielfernrohr schaut man hindurch: die Linsen verschwinden beim Zielen
+    if (this.id === 9 && this.model.aux) m.aux.visible = a < 0.45;
     // Deckel des Maschinengewehrs
     if (this.id === 7 && p > 0) { const an = key(p, [[0.02, 0], [0.13, 1], [0.62, 1], [0.7, 0]]) * 0.95, [hy, hf] = s.hinge!; m.aux.rotation.x = -an; around(m.aux.position, -an, hy, -hf); }
     if (s.reload === 'drop' && this.oldT < 1) { this.oldT += dt; const t = this.oldT; this.old.visible = t < 0.5; this.old.position.set(-0.03 * t, -0.35 * t - 3.4 * t * t, 0.05 * t); this.old.rotation.set(t * 2.2, 0, t * 1.4); } else this.old.visible = false;

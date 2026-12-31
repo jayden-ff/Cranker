@@ -167,8 +167,8 @@ export class Game {
     if (f & (Fx.BOUNCE | Fx.STAMP | Fx.RELEASE | Fx.HOT)) this.trick(f, m.x, m.y, m.z, m.wallX ? m.wallX : m.wallZ * 2, f & Fx.STAMP ? m.press : press, true);
     if (f & Fx.BOUNCE) { this.wideTo += 8 * kick; this.tipTo += (m.bounces % 2 ? 0.06 : -0.06) * kick; this.view.gun.jolt(0.8); }
     if (f & Fx.DIVE) this.sound.slide();
-    if (f & Fx.STAMP) this.dipV -= 3.4 + m.press * 5; this.view.gun.jolt(1.6);
-    if (f & Fx.RELEASE) this.wideTo += (5 + press * 7) * kick; this.view.gun.jolt(-1);
+    if (f & Fx.STAMP) { this.dipV -= 3.4 + m.press * 5; this.view.gun.jolt(1.6); }
+    if (f & Fx.RELEASE) { this.wideTo += (5 + press * 7) * kick; this.view.gun.jolt(-1); }
     if (f & Fx.CLICK) this.sound.click(m.spinQ);
     if (f & Fx.HOT) { this.sound.hot(); this.hud.dash(); this.hud.trick('Turbo'); }
     else if (f & Fx.LINK && m.hot === 0) { if (m.chain > 1) this.sound.link(m.chain); this.hud.trick(TRICK_NAMES[m.last]); }
