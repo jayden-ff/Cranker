@@ -13,6 +13,7 @@ import type { Hud } from './hud';
 import type { Input } from './input';
 import type { Conn } from './net';
 import type { Shown } from './render/items';
+import { ENERGY } from './render/sparks';
 import type { View } from './render/view';
 import type { Settings } from './settings';
 
@@ -70,10 +71,13 @@ export class Game {
       const p = this.views.find((v) => v.id === e.id); if (!p) return;
       const [n, pan] = this.hear(p.x, p.z); this.sound.shot(e.w, n, pan); this.view.shot(e.id);
       const s = Math.sin(p.yaw), c = Math.cos(p.yaw), mx = p.x - s * 0.9 + c * 0.2, my = p.y + 1.15, mz = p.z - c * 0.9 - s * 0.2;
-      if (e.w === FLAME) { const p0 = e.p.length >= 3 ? Math.hypot(e.p[0] - mx, e.p[1] - my, e.p[2] - mz) || 1 : 0; if (p0) this.view.fx.flame(mx, my, mz, (e.p[0] - mx) / p0, (e.p[1] - my) / p0, (e.p[2] - mz) / p0); } else if (!WEAPONS[e.w].melee) for (let i = 0; i < e.p.length; i += 3) { this.view.fx.tracer(mx, my, mz, e.p[i], e.p[i + 1], e.p[i + 2], e.w === 2 || e.w === 16 ? 0.055 : 0.022); if (i < 9) this.view.fx.burst(e.p[i], e.p[i + 1], e.p[i + 2], 2, 0xcbb894, 1.6, 0.05, 0.3); }
+      if (ENERGY[e.w]) { if (e.p.length) for (let i = 0; i < e.p.length; i += 3) this.view.fx.energy.shot(e.w, mx, my, mz, e.p[i], e.p[i + 1], e.p[i + 2], i === 0); else this.view.fx.energy.muzzle(e.w, mx, my, mz, -s, 0, -c); }
+      else if (e.w === FLAME) { const p0 = e.p.length >= 3 ? Math.hypot(e.p[0] - mx, e.p[1] - my, e.p[2] - mz) || 1 : 0; if (p0) this.view.fx.flame(mx, my, mz, (e.p[0] - mx) / p0, (e.p[1] - my) / p0, (e.p[2] - mz) / p0); } else if (!WEAPONS[e.w].melee) for (let i = 0; i < e.p.length; i += 3) { this.view.fx.tracer(mx, my, mz, e.p[i], e.p[i + 1], e.p[i + 2], e.w === 2 || e.w === 16 ? 0.055 : 0.022); if (i < 9) this.view.fx.burst(e.p[i], e.p[i + 1], e.p[i + 2], 2, 0xcbb894, 1.6, 0.05, 0.3); }
     } else if (e.e === 'boom') {
-      this.view.fx.boom(e.x, e.y, e.z, e.r); const [n, pan] = this.hear(e.x, e.z); if (e.r === 0) { this.sound.clink(n, pan); return; } this.sound.boom(n, pan);
-      const d = Math.hypot(e.x - this.move.x, e.y - this.move.y, e.z - this.move.z); this.shake = Math.max(this.shake, clamp(1 - d / 14, 0, 1) * 0.7);
+      if (ENERGY[e.w]) this.view.fx.energy.boom(e.w, e.x, e.y, e.z, e.r); else this.view.fx.boom(e.x, e.y, e.z, e.r); const [n, pan] = this.hear(e.x, e.z); if (e.r === 0) { this.sound.clink(n, pan); return; } this.sound.boom(n, pan);
+      const d = Math.hypot(e.x - this.move.x, e.y - this.move.y, e.z - this.move.z); this.shake = Math.max(this.shake, clamp(1 - d / 14, 0, 1) * Math.min(0.7, e.r * 0.2));
+    } else if (e.e === 'hole') { this.view.fx.hole(e.x, e.y, e.z, e.r, e.t); const [n, pan] = this.hear(e.x, e.z); this.sound.hole(n, pan);
+    } else if (e.e === 'arc') { this.view.fx.energy.arc(e.p); const [n, pan] = this.hear(e.p[0], e.p[2]); this.sound.zap(n, pan);
     } else if (e.e === 'hit') {
       this.feats.hit();
       const now = performance.now(), d = this.dealt.get(e.id), sum = (d && now - d.at < 5000 ? d.sum : 0) + e.dmg, last = gone.includes(e.id); if (last) this.dealt.delete(e.id); else this.dealt.set(e.id, { sum, at: now });
@@ -84,7 +88,7 @@ export class Game {
       const w = WEAPONS[e.w], slot = this.gun.weapons.indexOf(e.w), chain = this.feats.kill(e, this.id, { dist: Math.hypot(e.x - this.move.x, e.y - this.move.y, e.z - this.move.z), air: !this.move.grounded, slide: this.move.sliding,
         hp: this.alive ? this.hp : 0, life: (performance.now() - this.bornAt) / 1000, dry: !!w && !w.melee && !w.proj && w.mag > 2 && slot >= 0 && this.gun.ammo[slot] === 0, pair: gone.indexOf(e.id) === 1 });
       this.hud.feed(e.by ? name(e.by) : '', name(e.id), e.w, e.head, col(e.by), col(e.id), e.by === this.id || e.id === this.id);
-      const from = e.by === this.id ? this.move : this.views.find((p) => p.id === e.by); this.view.fx.wreck(e.x, e.y + 0.9, e.z, col(e.id), from ? e.x - from.x : 0, from ? e.z - from.z : 0, e.head, e.by === this.id && e.id !== this.id);
+      const from = e.by === this.id ? this.move : this.views.find((p) => p.id === e.by); this.view.fx.wreck(e.x, e.y + 0.9, e.z, col(e.id), from ? e.x - from.x : 0, from ? e.z - from.z : 0, e.head, e.by === this.id && e.id !== this.id); if (ENERGY[e.w]) this.view.fx.energy.dissolve(e.w, e.x, e.y + 0.9, e.z);
       if (e.id === this.id) { this.sound.die(); this.killer = e.by; this.deathCam = { x: e.x, y: e.y, z: e.z }; }
       else if (e.by === this.id) {
         this.sound.kill(chain, e.head); if (w && !w.melee && this.mode !== 'gungame') this.sound.rewind(); this.hud.killed(name(e.id), e.head, col(e.id), this.s.flash); this.punch -= 0.035; this.buzz(35);
@@ -199,18 +203,20 @@ export class Game {
 
   private shoot(c: Cmd) {
     const m = this.move, w = WEAPONS[this.gun.weapons[this.gun.slot]], [ax, ey, az] = eyeOf(m, c.yaw), aim = (c.buttons & Btn.AIM) !== 0;
-    this.feats.shot(); this.sound.shot(w.id, 1, 0, w.melee || w.mag < 4 ? 1 : this.gun.ammo[this.gun.slot] / w.mag); this.sound.thump(w.kick); this.view.gun.shot(w.kick, w.melee, this.s.flash, this.feats.heat); this.recoil += w.kick * (aim ? 0.7 : 1);
+    this.feats.shot(); this.sound.shot(w.id, 1, 0, w.melee || w.mag < 4 ? 1 : this.gun.ammo[this.gun.slot] / w.mag); this.sound.thump(w.kick); this.view.gun.shot(w.kick, w.melee, this.s.flash, this.feats.heat, ENERGY[w.id]?.[0]); this.recoil += w.kick * (aim ? 0.7 : 1);
     this.punch = Math.min(0.06, this.punch + w.kick * 0.55); this.twist += (Math.random() < 0.5 ? -1 : 1) * w.kick * 0.3;
-    const [ex, , ez] = dirFrom(c.yaw - Math.PI / 2, 0), [gx, , gz] = dirFrom(c.yaw, 0); if (!w.melee && !w.proj && !aim) this.view.fx.eject(ax + ex * 0.24 + gx * 0.45, ey - 0.16, az + ez * 0.24 + gz * 0.45, m.vx + ex * (2 + Math.random()), 2.4 + Math.random(), m.vz + ez * (2 + Math.random()), 0xd9a441, 0.012 + w.kick * 0.2);
-    if (w.proj) return;
+    const [ex, , ez] = dirFrom(c.yaw - Math.PI / 2, 0), [gx, , gz] = dirFrom(c.yaw, 0); if (!w.melee && !w.proj && !aim && !ENERGY[w.id]) this.view.fx.eject(ax + ex * 0.24 + gx * 0.45, ey - 0.16, az + ez * 0.24 + gz * 0.45, m.vx + ex * (2 + Math.random()), 2.4 + Math.random(), m.vz + ez * (2 + Math.random()), 0xd9a441, 0.012 + w.kick * 0.2);
     const [rx, , rz] = dirFrom(c.yaw - Math.PI / 2, 0), [fx, fy, fz] = dirFrom(c.yaw, c.pitch), k = aim ? 0 : 0.2;
+    const mx = ax + rx * k + fx * 0.9, my = ey - 0.16 + fy * 0.9, mz = az + rz * k + fz * 0.9;
+    if (w.proj) { if (ENERGY[w.id]) this.view.fx.energy.muzzle(w.id, mx, my, mz, fx, fy, fz); return; }
     const team = this.info.get(this.id)?.team ?? -1;
     shotDirs(c, w, m, this.id).forEach(([dx, dy, dz], i) => {
       const h = this.world.ray(ax, ey, az, dx, dy, dz, w.range ?? 200); let t = h.t, foe = false;
       // Funken am Gegner sofort zeigen. Ob es zählt, sagt erst der Server: Trefferzeichen, Zahl und Ton kommen nur von ihm
-      for (const p of this.views) { if (!p.alive || p.shield || (team >= 0 && this.info.get(p.id)?.team === team)) continue; const q = hitFigure(ax, ey, az, dx, dy, dz, p, 0).t; if (q < t) { foe = true; if (w.pierce) { if (i < 4) this.view.fx.burst(ax + dx * q, ey + dy * q, az + dz * q, 4, 0xfff0c4, 4, 0.03, 0.18, 0, 0.3, 0, 6); } else t = q; } }
+      for (const p of this.views) { if (!p.alive || p.shield || (team >= 0 && this.info.get(p.id)?.team === team)) continue; const q = hitFigure(ax, ey, az, dx, dy, dz, p, w.wide ?? 0, 0.3 + (w.wide ?? 0)).t; if (q < t) { foe = true; if (w.pierce) { if (i < 4) this.view.fx.burst(ax + dx * q, ey + dy * q, az + dz * q, 4, 0xfff0c4, 4, 0.03, 0.18, 0, 0.3, 0, 6); } else t = q; } }
       const x = ax + dx * t, y = ey + dy * t, z = az + dz * t;
-      if (w.id === FLAME) { if (i === 0) this.view.fx.flame(ax + rx * k + fx * 0.9, ey - 0.14 + fy * 0.9, az + rz * k + fz * 0.9, dx, dy, dz); } else if (!w.melee) this.view.fx.tracer(ax + rx * k + fx * 0.7, ey - 0.14 + fy * 0.7, az + rz * k + fz * 0.7, x, y, z, w.id === 2 || w.pierce ? 0.05 : 0.018);
+      if (ENERGY[w.id]) this.view.fx.energy.shot(w.id, mx, my, mz, x, y, z, i === 0, h.nx, h.ny, h.nz);
+      else if (w.id === FLAME) { if (i === 0) this.view.fx.flame(ax + rx * k + fx * 0.9, ey - 0.14 + fy * 0.9, az + rz * k + fz * 0.9, dx, dy, dz); } else if (!w.melee) this.view.fx.tracer(ax + rx * k + fx * 0.7, ey - 0.14 + fy * 0.7, az + rz * k + fz * 0.7, x, y, z, w.id === 2 || w.pierce ? 0.05 : 0.018);
       if (foe && !w.pierce) { if (i < 4) this.view.fx.burst(x, y, z, 4, 0xfff0c4, 4, 0.03, 0.18, -dx, 0.3, -dz, 6); return; }
       if (h.solid && i < 3) this.view.fx.dust(x + h.nx * 0.08, y + h.ny * 0.08, z + h.nz * 0.08, h.nx, h.ny, h.nz, h.solid.color);
       if (h.solid && i < 5) this.view.fx.burst(x + h.nx * 0.04, y + h.ny * 0.04, z + h.nz * 0.04, 4, h.solid.color, 1.8, 0.055, 0.45, h.nx, h.ny + 0.3, h.nz);
@@ -233,7 +239,8 @@ export class Game {
     const { list, proj } = this.interpolate(); this.views = list;
     const me = this.info.get(this.id), team = me?.team ?? -1, v = this.view, cam = v.cam, m = this.move, k = this.acc / DT, w = WEAPONS[this.gun.weapons[this.gun.slot]];
     for (const p of list) if (p.hot && p.alive && Math.random() < dt * 14) v.fx.burst(p.x, p.y + 1.1, p.z, 1, 0xffcf33, 1.6, 0.05, 0.4);
-    v.players(list, this.info, team, Math.max(dt, 0.001)); v.fx.projectiles(proj); v.items.update(dt, this.loot(list));
+    for (const p of list) if (p.cold && p.alive && Math.random() < dt * 30) v.fx.sparks.spray(p.x, p.y + 0.3 + Math.random() * 1.3, p.z, 2, 0x9fefff, 0.9, 0.7, 0.04, 0, 0, 0, 3);
+    v.players(list, this.info, team, Math.max(dt, 0.001)); v.fx.projectiles(proj, dt); v.items.update(dt, this.loot(list));
     const decay = Math.exp(-dt * 12); this.err.x *= decay; this.err.y *= decay; this.err.z *= decay; this.stepY *= Math.exp(-dt * 14); this.recoil *= Math.exp(-dt * 9); this.shake *= Math.exp(-dt * 8); this.punch *= Math.exp(-dt * 15); this.twist *= Math.exp(-dt * 13);
     const aim = this.alive && this.input.aiming && this.gun.reload === 0, scoped = aim && w.id === 2, speed = Math.hypot(m.vx, m.vz);
     this.eye += ((m.crouched ? EYE_CROUCH : EYE) - this.eye) * Math.min(1, dt * 16);

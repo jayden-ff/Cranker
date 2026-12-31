@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { looseHelmet } from './fighter';
+import { ENERGY, EnergyFx, Sparks } from './sparks';
 
 
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 0, 1), c = new THREE.Color(), eul = new THREE.Euler();
+/** Geschosse: welches Material und wie groß */
+const BALLS: Record<number, [number, number]> = { 11: [1, 0.6], 12: [2, 1.5], 18: [3, 1.3], 23: [4, 0.55], 24: [3, 1.6], 26: [6, 1.2] };
 const RINGS = 24;
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
@@ -49,6 +52,8 @@ export class Effects {
   /** Helme, die bei einem Abschuss wegfliegen */
   private helmets: THREE.InstancedMesh | null = null; private fly: { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; t: number }[] = []; private kh = 0;
 
+  /** Leuchtpartikel und Strahlen der Energiewaffen, laufen auf der Grafikkarte */
+  sparks: Sparks; energy: EnergyFx; private holes: { x: number; y: number; z: number; r: number; t: number }[] = [];
   private smoke: Smoke | null = null; private vents: [number, number, number, number][] = []; private ventT = 0;
 
   constructor(private level: 0 | 1 | 2, glow: boolean, private floor: (x: number, y: number, z: number) => number, air?: { sun: THREE.Color; fog: THREE.Fog; vents: [number, number, number, number][] }) {
@@ -57,6 +62,7 @@ export class Effects {
       this.helmets = new THREE.InstancedMesh(looseHelmet(), new THREE.MeshLambertMaterial({ vertexColors: true }), 6); this.helmets.frustumCulled = false; this.helmets.count = 0;
       for (let i = 0; i < 6; i++) { this.helmets.setMatrixAt(i, ZERO); this.helmets.setColorAt(i, c.set(0xffffff)); this.fly.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, t: 0 }); } this.group.add(this.helmets);
     }
+    this.sparks = new Sparks(level, glow); this.energy = new EnergyFx(this.sparks); this.group.add(this.sparks.group);
     const n = [90, 320, 900][level];
     this.data = Array.from({ length: n }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, w: 0, life: 0, max: 1, size: 0, g: 0 }));
     this.bits = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), n);
@@ -66,7 +72,7 @@ export class Effects {
     for (let i = 0; i < 64; i++) { this.trace.setMatrixAt(i, ZERO); this.tr.push({ a: new THREE.Vector3(), b: new THREE.Vector3(), t: 0, w: 0 }); }
     this.bits.frustumCulled = this.trace.frustumCulled = false;
     for (let i = 0; i < 6; i++) { const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb35a).multiplyScalar(glow ? 2 : 1), ...add })); mesh.visible = false; this.booms.push({ mesh, t: 0, r: 3 }); this.group.add(mesh); }
-    this.ballMats = [0xffa040, 0x59d0d6, 0x4d5a38, 0x8f7bff].map((k, i) => new THREE.MeshBasicMaterial({ color: new THREE.Color(k).multiplyScalar(glow && i % 3 === 0 ? 2.4 : 1) }));
+    this.ballMats = [0xffa040, 0x59d0d6, 0x4d5a38, 0x8f7bff, 0xffc860, 0x05010a, 0x9dff3a].map((k, i) => new THREE.MeshBasicMaterial({ color: new THREE.Color(k).multiplyScalar(glow && i % 3 === 0 ? 2.4 : 1) }));
     // Druckwellen: Ringe, die bei Tricks aufgehen. Ein Draw-Call, und nur solange welche zu sehen sind
     this.rings = new THREE.InstancedMesh(new THREE.TorusGeometry(1, 0.028, level ? 5 : 3, level ? 26 : 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb545).multiplyScalar(glow ? 1.2 : 0.9), ...add }), RINGS);
     this.rings.frustumCulled = this.rings.visible = false;
@@ -113,11 +119,15 @@ export class Effects {
     if (this.smoke) for (let i = 0; i < 12; i++) this.smoke.puff(x, y, z, (Math.random() - 0.5) * r * 2.4, Math.random() * r * 1.3, (Math.random() - 0.5) * r * 2.4, 1 + Math.random() * 0.8, r * 0.42, 0.5, 0.22 + Math.random() * 0.25);
     this.burst(x, y, z, 26, 0xf2b04a, 6, 0.12, 0.7); if (!this.smoke) this.burst(x, y, z, 18, 0x4a4540, 3.5, 0.26, 1.1, 0, 1, 0, 2);
   }
-  projectiles(l: { w: number; x: number; y: number; z: number }[]) {
+  hole(x: number, y: number, z: number, r: number, t: number) { this.holes.push({ x, y, z, r, t }); }
+  projectiles(l: { w: number; x: number; y: number; z: number }[], dt: number) {
     while (this.balls.length < l.length) { const b = new THREE.Mesh(this.ballGeo, this.ballMats[0]); this.balls.push(b); this.group.add(b); }
-    this.balls.forEach((b, i) => { b.visible = i < l.length; if (b.visible) { const k = l[i].w === 11 ? 1 : l[i].w === 12 ? 2 : l[i].w === 18 ? 3 : 0; b.material = this.ballMats[k]; b.scale.setScalar([1, 0.6, 1.5, 1.3][k]); b.position.set(l[i].x, l[i].y, l[i].z); if (k !== 1 && Math.random() < 0.6) this.burst(l[i].x, l[i].y, l[i].z, 1, 0xd8cdb8, 0.4, 0.09, 0.4, 0, 0, 0, 0); } });
+    this.balls.forEach((b, i) => { b.visible = i < l.length; if (b.visible) { const p = l[i], h = p.w === 24 ? this.holes.find((q) => Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 0.6) : null, [k, big] = h ? [5, 3.2 + Math.sin(h.t * 25) * 0.4] : BALLS[p.w] ?? [0, 1]; b.material = this.ballMats[k]; b.scale.setScalar(big); b.position.set(p.x, p.y, p.z);
+      if (ENERGY[p.w]) { if (!h) this.energy.trail(p.w, p.x, p.y, p.z, dt); } else if (k !== 1 && Math.random() < 0.6) this.burst(l[i].x, l[i].y, l[i].z, 1, 0xd8cdb8, 0.4, 0.09, 0.4, 0, 0, 0, 0); } });
   }
   update(dt: number) {
+    this.sparks.update(dt);
+    if (this.holes.length) { for (const h of this.holes) { h.t -= dt; this.energy.hole(h.x, h.y, h.z, h.r, dt); } this.holes = this.holes.filter((h) => h.t > 0); }
     if (this.smoke) {
       this.smoke.time += dt; this.ventT -= dt;
       if (this.ventT <= 0) { this.ventT = 0.45; for (const [x, y, z, k] of this.vents) this.smoke.puff(x, y, z, 0.6, 2.6, 0.3, 9, k * 2.6, 0.4, 0.62); }

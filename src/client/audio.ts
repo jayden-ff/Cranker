@@ -22,6 +22,14 @@ const SHOTS: Layer[][] = [
   [['h', 0.16, 0.6, 1000, 200, 0.7], ['square', 0.1, 0.3, 105, 48], ['triangle', 0.1, 0.12, 1250, 1180]],
   [['sine', 0.3, 0.26, 240, 480], ['sine', 0.3, 0.18, 362, 720], ['h', 0.1, 0.2, 1500, 800, 1]],
   [['h', 0.16, 0.34, 900, 3800, 1.3]],
+  // Blitz, Laser, Frost, Schwarm, Schwerkraft, Teilchenkanone, Säure
+  [['h', 0.12, 0.42, 5200, 1500, 3], ['sawtooth', 0.09, 0.16, 1700, 140], ['square', 0.05, 0.08, 95, 60, 0.02]],
+  [['sawtooth', 0.07, 0.07, 420, 400], ['sine', 0.08, 0.12, 1260, 1190]],
+  [['h', 0.1, 0.22, 7000, 3600, 2.5], ['sine', 0.12, 0.14, 2900, 1500], ['triangle', 0.05, 0.08, 4200, 3900, 0.015]],
+  [['h', 0.2, 0.32, 900, 3200, 1.1], ['triangle', 0.12, 0.18, 330, 760]],
+  [['sine', 0.5, 0.5, 320, 38], ['sawtooth', 0.35, 0.09, 90, 260], ['h', 0.24, 0.3, 700, 180, 1]],
+  [['sawtooth', 0.5, 0.24, 1900, 55], ['sine', 0.6, 0.5, 150, 34], ['h', 0.42, 0.6, 7000, 500, 0.8], ['triangle', 0.5, 0.12, 2640, 660, 0.03]],
+  [['h', 0.14, 0.3, 500, 1300, 2], ['sine', 0.14, 0.2, 240, 110]],
 ];
 
 // Eigene Menümusik: vier Akkorde, 16 Sechzehntel pro Takt. Zahlen sind Halbtöne über A2.
@@ -95,6 +103,8 @@ export class Sound {
     if (left < 0.26) this.tone('square', 0.025, 0.1, 2600 - left * 4000, 1500, 0, 0.012);
   }
   clink(near: number, pan: number) { if (!this.ctx) return; const g = near * near; this.tone('sine', 0.09, 0.22 * g, 3400, 3300, pan); this.tone('sine', 0.12, 0.12 * g, 5200, 5100, pan, 0.02); }
+  zap(near: number, pan: number) { if (!this.ctx || near < 0.03) return; const g = near * near; this.hiss(0.14, 0.3 * g, 6500, 2200, 3, pan); this.tone('sawtooth', 0.12, 0.09 * g, 2400, 300, pan, 0.01); }
+  hole(near: number, pan: number) { if (!this.ctx || near < 0.03) return; const g = near * near; this.tone('sine', 1.05, 0.55 * g, 46, 190, pan); this.tone('sawtooth', 1, 0.06 * g, 120, 900, pan); this.hiss(1, 0.35 * g, 200, 2600, 1.4, pan); }
   stage() { if (!this.ctx) return; [440, 554, 659, 880].forEach((f, i) => this.tone('square', 0.09, 0.09, f, f, 0, i * 0.055)); }
   boom(near: number, pan: number) { if (!this.ctx) return; const g = near * near; this.hiss(0.7, 1.1 * g, 900, 50, 0.4, pan, 'lowpass'); this.tone('sine', 0.5, 0.7 * g, 110, 28, pan); for (let i = 0; i < 3; i++) this.tone('triangle', 0.15, 0.07 * g, 1500 + i * 730, 1300 + i * 600, pan, 0.08 + i * 0.07); }
   /** Eigener Schuss: kurzer Druck im Bauch dazu, je nach Wucht der Waffe */

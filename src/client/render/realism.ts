@@ -121,7 +121,7 @@ export function wearParts(m: THREE.MeshStandardMaterial, noise: THREE.Texture, w
       // Falten im Stoff: das grobe Rauschen als Höhe gelesen
       .replace('#include <normal_fragment_maps>', skin ? `#include <normal_fragment_maps>
         if(vP.y>.55&&vP.x<.1){ vec2 fq=vec2(op.x+op.z*.8,op.y*1.6+op.z*.5); float fh=(texture2D(tN,fq*.6).g*.7+texture2D(tN,fq*1.1+.3).r*.4)*.03*smoothstep(.5,.85,vP.y+.12); vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition),r1=cross(py,normal),r2=cross(normal,px); float det=dot(px,r1); det=abs(det)<1e-9?1e-9:det; vec3 g=(r1*dFdx(fh)+r2*dFdy(fh))/det; normal=normalize(normal-g*min(1.,1.6/max(length(g),.01))*smoothstep(16.,7.,vViewPosition.z)); }` : '#include <normal_fragment_maps>')
-      .replace('#include <emissivemap_fragment>', skin ? 'if(vP.x<-.5) totalEmissiveRadiance+=vColor.rgb*2.1;' : '#include <emissivemap_fragment>')
+      .replace('#include <emissivemap_fragment>', !world ? 'if(vP.x<-.5) totalEmissiveRadiance+=vColor.rgb*2.1;' : '#include <emissivemap_fragment>')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(vP.y*(.75+.5*n2.g)+scr*.12*vP.x+chip*.2,.04,1.);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=max(max(vP.x,0.),chip*.8);')
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n ${coat ? 'material.clearcoat*=(1.-max(vP.x,0.))*(1.-chip)*step(vP.y,.6);' : ''}`)

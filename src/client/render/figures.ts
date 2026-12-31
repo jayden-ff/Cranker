@@ -29,11 +29,12 @@ export class ViewModel {
     this.root.traverse((o) => { o.castShadow = false; o.frustumCulled = false; });
   }
   /** Rückstoß federt über die Ruhelage hinaus zurück. glow 0..1 = Mündungsfeuer, heat 0..1 = Serie */
-  shot(k: number, melee = false, glow = 1, heat = 0) {
+  shot(k: number, melee = false, glow = 1, heat = 0, tint?: number) {
     if (melee) { this.swing = 1; return; }
     this.kv = Math.min(62, this.kv + 20 + k * 640); this.lv += (Math.random() < 0.5 ? -1 : 1) * (5 + k * 160); this.flashT = glow > 0 ? 0.045 : 0; this.heat = heat;
     // Mit der Serie wird die Flamme heller und blauer
     this.flash.userData.s = 1.5 * (0.6 + Math.min(1, k / 0.05) * 0.8) * (0.4 + 0.6 * glow); (this.flash.material as THREE.MeshBasicMaterial).color.setRGB(3 - heat * 1.6, 2 + heat * 0.2, 0.8 + heat * 2.4).multiplyScalar(0.4 + 0.6 * glow);
+    if (tint !== undefined) (this.flash.material as THREE.MeshBasicMaterial).color.set(tint).multiplyScalar(2.6 * (0.4 + 0.6 * glow));
   }
   update(dt: number, o: { weapon: number; aim: boolean; speed: number; grounded: boolean; sliding: boolean; reload: number; dx: number; dy: number; vy: number; visible: boolean; scoped: boolean }) {
     if (o.weapon !== this.weapon) { this.weapon = o.weapon; this.gun.geometry = gunGeometry(o.weapon); if (short(o.weapon) !== this.near) this.dress(this.color, !this.near); this.draw = 1; this.flash.position.set(0, 0.075, -MUZZLE[o.weapon]); }
