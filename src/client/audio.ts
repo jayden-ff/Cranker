@@ -108,6 +108,7 @@ export class Sound {
   /** Knurren: tief und rau, große klingen tiefer */
   growl(near: number, pan: number, size = 1) { if (!this.ctx || near < 0.05) return; const g = near * near, f = (78 + Math.random() * 34) / size, l = 0.45 + Math.random() * 0.4; this.tone('sawtooth', l, 0.16 * g, f * 1.25, f * 0.7, pan); this.tone('sawtooth', l, 0.12 * g, f * 1.31, f * 0.74, pan, 0.01); this.hiss(l, 0.32 * g, 520 / size, 240 / size, 3.5, pan); }
   /** Ein Zombie geht zu Boden */
+  scream(near: number, pan: number) { if (!this.ctx || near < 0.03) return; const g = near * near; this.tone('sawtooth', 0.9, 0.16 * g, 620, 980, pan); this.tone('square', 0.9, 0.07 * g, 655, 890, pan, 0.02); this.hiss(0.9, 0.4 * g, 1800, 3200, 2.5, pan); }
   splat(near: number, pan: number, size = 1) { if (!this.ctx || near < 0.03) return; const g = near * near; this.hiss(0.18, 0.5 * g, 900 / size, 160, 0.9, pan, 'lowpass'); this.tone('sine', 0.16, 0.25 * g, 170 / size, 50, pan); }
   /** Neue Welle: zwei Hörner, beim Boss eines tiefer */
   horn(boss: boolean) { if (!this.ctx) return; (boss ? [87, 65, 65] : [131, 98]).forEach((f, i) => { this.tone('sawtooth', 0.9, 0.13, f, f * 0.97, 0, i * 0.32); this.tone('square', 0.9, 0.05, f * 2.01, f * 1.95, 0, i * 0.32); }); }

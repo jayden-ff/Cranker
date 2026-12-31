@@ -4,10 +4,11 @@ import { World } from '../src/shared/collision';
 import { Btn, DT } from '../src/shared/constants';
 import { MAP_IDS } from '../src/shared/maps';
 import { rng } from '../src/shared/math';
+import { Nav } from '../src/shared/nav';
 import { decodeSnap, encodeCmds, type GameEvent, type ServerMsg } from '../src/shared/protocol';
 import { hitFigure, Room, type Player } from '../src/shared/room';
 import { magOf, newGun, NO_PERKS, stepGun, WEAPONS } from '../src/shared/weapons';
-import { BOMBER, BOSS, BRUTE, GUN_CARD, KINDS, RUNNER, SPITTER, U, UPGRADES } from '../src/shared/zombies';
+import { BLINKER, BOMBER, BOSS, BROKEN, BRUTE, FROST, GUARD, HEALER, IMP, isBoss, LEAPER, QUEEN, SCREAMER, SPLITTER, GUN_CARD, KINDS, MOB, newMob, RUNNER, SPITTER, U, UPGRADES } from '../src/shared/zombies';
 
 const HZ = 30;
 function game(map = MAP_IDS[0], skill = 0.25, seed = 4) {
@@ -20,7 +21,7 @@ function field(lv: Partial<Record<number, number>> = {}) {
   const g = game(); g.pick(); const { me, room } = g; room.world = new World([{ x0: -60, y0: -1, z0: -60, x1: 60, y1: 0, z1: 60, mat: 'beton', color: 0 }], 60, 60);
   Object.assign(me.move, { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true }); me.shield = 0; me.gun = newGun(0); for (const [k, v] of Object.entries(lv)) me.run!.lv[Number(k)] = v!;
   const horde = (room as unknown as { horde: { mobs: Player[]; pause: number } }).horde; horde.pause = 1e9; let seq = 0;
-  const add = (kind: number, x: number, z: number, hp = KINDS[kind].hp) => { const p = room.addMob(KINDS[kind].name, { kind, max: hp, speed: 0, pace: 0, target: null, sees: false, look: 9, wind: 0, cool: 9, stomp: false, stompT: 9, node: -1, from: -1, re: 9, stuck: 0, lx: 0, lz: 0, lt: 0, veer: 0, burn: null, burnT: 0 }, 0, x, 0, z); horde.mobs.push(p); return p; };
+  const add = (kind: number, x: number, z: number, hp = KINDS[kind].hp) => { const p = room.addMob(KINDS[kind].name, { ...newMob(kind, hp, 0, x, z), pace: 0, look: 9, cool: 9, stompT: 9, re: 9, trickT: 9 }, 0, x, 0, z); horde.mobs.push(p); return p; };
   const act = (n: number, b = Btn.FIRE | Btn.AIM) => { for (let i = 0; i < n; i++) { room.receive(me.id, encodeCmds([0, 1].map(() => ({ seq: ++seq, buttons: b, yaw: 0, pitch: -0.05, slot: 0, viewTick: room.tick })))); room.step(); } };
   return { ...g, horde, add, act };
 }
@@ -71,6 +72,28 @@ describe('Zombie-Wellen', () => {
   });
   it('zweite Chance rettet einmal pro Welle', () => { const f = field({ [U.SECOND]: 1 }), z = f.add(RUNNER, 5, 5); f.room.damage(f.me, z, 900, -1, false, 0, 0, 0); expect(f.me.alive).toBe(true); expect(f.me.hp).toBe(50); f.me.shield = 0; f.room.damage(f.me, z, 900, -1, false, 0, 0, 0); expect(f.me.alive).toBe(false); });
   it('Spucker trifft aus der Entfernung', () => { const f = field(), s = f.add(SPITTER, 0, -14); Object.assign(s.mob!, { cool: 0, look: 0, speed: 0.5, re: 0 }); (f.room as unknown as { horde: { dmg: number } }).horde.dmg = 1; f.act(HZ * 4, 0); expect(f.ev.some((e) => e.e === 'boom' && e.w === 26)).toBe(true); expect(f.me.hp).toBeLessThan(100); });
+  /** wach und bereit für seine Fähigkeit */
+  const wake = (p: Player, speed = 0.5) => { Object.assign(p.mob!, { look: 0, re: 0, trickT: 0, speed }); return p; };
+  it('Springer springt hin und trifft', () => { const f = field(), l = wake(f.add(LEAPER, 0, -10)); f.act(HZ * 2, 0); expect(Math.hypot(l.move.x, l.move.z)).toBeLessThan(4); expect(f.me.hp).toBeLessThan(100); });
+  it('Schild hält von vorn, nicht von hinten, nicht am Kopf, und zerbricht', () => {
+    const f = field(), g = f.add(GUARD, 0, -6, 200), hit = (yaw: number, head: boolean) => { g.yaw = yaw; const h = g.hp; f.room.damage(g, f.me, 20, 0, head, 0, 1, -6); return h - g.hp; };
+    expect(hit(Math.PI, false)).toBeCloseTo(2); expect(hit(0, false)).toBeCloseTo(20); expect(hit(Math.PI, true)).toBeCloseTo(20);
+    for (let i = 0; i < 40 && !(g.look & BROKEN); i++) hit(Math.PI, false); expect(g.alive).toBe(true); expect(g.look & BROKEN).toBe(BROKEN); expect(hit(Math.PI, false)).toBeCloseTo(20);
+  });
+  it('Heiler heilt, Schreier treibt an, Teleporter kommt näher', () => {
+    const f = field(), a = f.add(BRUTE, 2, -8); a.hp = 100; wake(f.add(HEALER, 0, -10)); f.act(3, 0); expect(a.hp).toBeGreaterThan(130); expect(f.ev.some((e) => e.e === 'heal')).toBe(true);
+    const g = field(), b = g.add(RUNNER, 2, -8); wake(g.add(SCREAMER, 0, -10)); g.act(HZ * 2, 0); expect(b.mob!.rush).toBeGreaterThan(0);
+    const h = field(); Object.assign((h.horde as unknown as { nav: unknown }), { nav: new Nav(h.room.world, -10) }); const t = wake(h.add(BLINKER, 0, -20), 0); h.act(3, 0); expect(Math.hypot(t.move.x, t.move.z)).toBeLessThan(18.1); expect(Math.hypot(t.move.x, t.move.z)).toBeGreaterThan(4);
+  });
+  it('Teiler wird zu drei Winzlingen, Eiszombie bremst', () => {
+    const f = field(), a = f.add(SPLITTER, 0, -8); f.room.kill(a, f.me, 0, false); f.act(1, 0); const kids = f.mobs().filter((m) => m.mob!.kind === IMP); expect(kids).toHaveLength(3); for (const k of kids) expect(k.alive).toBe(true);
+    const g = field(), b = g.add(FROST, 1, 1); g.room.kill(b, g.me, 0, false); expect(g.me.move.slow).toBeGreaterThan(0.5);
+  });
+  it('Königin ruft Nachwuchs und spuckt', () => { const f = field(); f.me.maxHp = f.me.hp = 9999; wake(f.add(QUEEN, 0, -12, 9999), 0); f.act(HZ * 40, 0); expect(f.mobs().some((m) => m.mob!.kind === IMP)).toBe(true); expect(f.ev.some((e) => e.e === 'boom' && e.w === 26)).toBe(true); });
+  it('alle fünf Wellen kommt ein Boss, dazwischen reine Wellen', () => {
+    const f = game(), h = (f.room as unknown as { horde: { wave: number; start: (l: Player[]) => void; todo: number[] } }).horde, todo = (n: number) => { h.wave = n - 1; h.start([f.me]); return h.todo; };
+    expect(todo(5)).toContain(BOSS); expect(todo(10)).toContain(QUEEN); expect(todo(15)).toEqual(expect.arrayContaining([BOSS, QUEEN])); expect(new Set(todo(8)).size).toBe(1); expect(new Set(todo(14)).size).toBeGreaterThan(6); expect(isBoss(MOB + QUEEN)).toBe(true);
+  });
   it('Feuerrate und Magazin rechnen für alle Waffen sauber', () => {
     for (const w of WEAPONS.slice(0, 26)) {
       const shots = (rate: number) => { const g = newGun(w.id, -1); g.ammo[0] = 9999; let n = 0; for (let i = 0; i < 60 * 20; i++) if (stepGun(g, w.auto || i % 2 === 0, false, 0, DT, { ...NO_PERKS, rate })) n++; return n; };

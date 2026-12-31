@@ -420,7 +420,7 @@ export class Room {
     // Was ein frisch Infizierter vorher noch abgefeuert hat, zählt nicht mehr
     if (this.infected(by) && !WEAPONS[w].melee) return;
     if (o.id === this.gold) d *= 0.65; // die Krone fängt etwas ab
-    if (this.horde) d = o.mob ? this.horde.boost(o, by, d, head, x, y, z) : d * this.horde.hurtBy(by);
+    if (this.horde) d = o.mob ? this.horde.boost(o, by, d, head, x, y, z, w) : d * this.horde.hurtBy(by);
     if (!o.alive) return;
     o.hp -= d; o.hurtAgo = 0;
     if (WEAPONS[w]?.slow) o.move.slow = Math.max(o.move.slow, WEAPONS[w].slow!);

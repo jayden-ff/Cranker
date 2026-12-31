@@ -30,10 +30,14 @@ export type GameEvent =
   | { e: 'move'; id: number; k: number; x: number; y: number; z: number; n: number }
   /** Zombie taucht aus dem Boden auf; Druckwelle am Boden */
   | { e: 'rise' | 'stomp'; x: number; y: number; z: number; r: number }
+  /** Fähigkeiten der Zombies: Ring um einen Punkt; Heilstrahlen als Punktpaare */
+  | { e: 'aura'; k: Aura; x: number; y: number; z: number; r: number }
+  | { e: 'heal'; p: number[] }
   | { e: 'mode'; k: ModeNews; id: number; n: number };
 
-/** Marke genommen, eigene gerettet, abgegeben; Krone genommen; infiziert, letzter Gesunder; Welle, Bosswelle, Pause, zweite Chance */
-export type ModeNews = 'key' | 'back' | 'bank' | 'gold' | 'infected' | 'last' | 'wave' | 'boss' | 'rest' | 'second';
+export type Aura = 'scream' | 'frost' | 'blink' | 'brood' | 'break';
+/** Marke genommen, eigene gerettet, abgegeben; Krone genommen; infiziert, letzter Gesunder; Welle, Welle mit nur einer Sorte (id = Sorte), Bosswelle (id = Boss), Pause, zweite Chance */
+export type ModeNews = 'key' | 'back' | 'bank' | 'gold' | 'infected' | 'last' | 'wave' | 'only' | 'boss' | 'rest' | 'second';
 /** Liegt auf der Map: Marke von Team 0 oder 1, 2 = Krone */
 export interface Item { id: number; kind: number; x: number; y: number; z: number }
 
