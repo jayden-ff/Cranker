@@ -19,7 +19,7 @@ import { canGuard, guardKeys, Input } from './input';
 import { leaderboard, localConn, onlineAvailable, onlineConn, outdated, peekRoom, playing, type RoomPeek } from './net';
 import { Profile } from './profile';
 import { View } from './render/view';
-import { ACTIONS, keyName, loadSettings, PRESETS, PRESET_NAMES, saveSettings, type Action, type Gfx, type Preset } from './settings';
+import { ACTIONS, DAYTIMES, gfxOf, keyName, loadSettings, PIC, PRESETS, PRESET_NAMES, saveSettings, STYLES, type Action, type Daytime, type Gfx, type Pic, type Preset, type Style } from './settings';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const q = new URLSearchParams(location.search);
@@ -35,9 +35,9 @@ const me = new Profile(), sound = new Sound(), input = new Input(S), hud = new H
 let view = newView(), game: Game | null = null, shown: MapId | null = null, orbit = 0.6;
 sound.volume(S.volume); sound.musicVolume(S.music, false);
 
-function newView() { const c = document.createElement('canvas'); $('stage').replaceChildren(c); const v = new View(c, S.gfx); v.onReady = () => ($('loading').hidden = true); return v; }
+function newView() { const c = document.createElement('canvas'); $('stage').replaceChildren(c); const v = new View(c, gfxOf(S)); v.look(S.pic, S.flash); v.goal = S.cap || 60; v.onReady = () => ($('loading').hidden = true); return v; }
 let stand = getMap(pick.map).spawns[0];
-function backdrop(id: MapId = pick.map) { const m = getMap(id), w = new World(m.solids, ...m.area); view.load(m, w, S.gfx);
+function backdrop(id: MapId = pick.map) { const m = getMap(id), w = new World(m.solids, ...m.area); view.load(m, w, gfxOf(S));
   // Für die Profil: der Startpunkt mit dem weitesten freien Blick
   let far = 0; for (const s of m.spawns) { const d = w.ray(s.x, s.y + 1.4, s.z, -Math.sin(s.yaw), 0, -Math.cos(s.yaw), 40).t; if (d > far) { far = d; stand = s; } }
   view.gun.root.visible = false; $('loading').hidden = view.ready; shown = id; document.body.style.setProperty('--akzent', m.accent); }
@@ -158,31 +158,55 @@ function applyGfx() {
   save(); clearTimeout(regfx);
   regfx = window.setTimeout(() => {
     if (view.needsNewCanvas(S.gfx)) { view.dispose(); view = newView(); game?.setView(view); }
-    if (game?.map) view.load(game.map, game.world, S.gfx); else backdrop();
+    if (game?.map) view.load(game.map, game.world, gfxOf(S)); else backdrop();
   }, 60);
 }
-const paintPreset = radios($('presets'), (Object.keys(PRESETS) as Preset[]).map((p) => [p, PRESET_NAMES[p]]), () => S.preset, (v) => { S.preset = v as Preset; S.gfx = { ...PRESETS[v as Preset] }; gfxOptions(); applyGfx(); });
+const paintPreset = radios($('presets'), (Object.keys(PRESETS) as Preset[]).map((p) => [p, PRESET_NAMES[p]]), () => S.preset, (v) => { S.preset = v as Preset; S.gfx = { ...PRESETS[v as Preset] }; gfxOptions(); picOptions(); applyGfx(); });
 function select(label: string, opts: [string | number, string][], val: string | number, set: (v: string) => void) { const l = el('label', '', label), s = el('select') as HTMLSelectElement; for (const [v, t] of opts) { const o = el('option', '', t) as HTMLOptionElement; o.value = String(v); s.append(o); } s.value = String(val); s.onchange = () => set(s.value); l.append(s); return l; }
 function range(label: string, a: number, b: number, st: number, val: number, f: (v: number) => string, set: (v: number) => void, live = true) { const l = el('label', '', label), w = el('div', 'rng'), i = el('input') as HTMLInputElement, o = el('output', '', f(val)); i.type = 'range'; i.min = String(a); i.max = String(b); i.step = String(st); i.value = String(val); fill(i); i.oninput = () => { fill(i); o.textContent = f(Number(i.value)); if (live) set(Number(i.value)); }; if (!live) i.onchange = () => set(Number(i.value)); w.append(i, o); l.append(w); return l; }
 function check(label: string, val: boolean, set: (v: boolean) => void) { const l = el('label', '', label), i = el('input') as HTMLInputElement; i.type = 'checkbox'; i.checked = val; i.onchange = () => set(i.checked); l.append(i); return l; }
 function gfxOptions() {
-  const g = S.gfx, own = <K extends keyof Gfx>(k: K, v: Gfx[K]) => { S.gfx[k] = v; S.preset = 'eigen'; paintPreset(); applyGfx(); };
-  const n = (k: 'shadows' | 'material' | 'textures' | 'ao' | 'water' | 'particles' | 'msaa' | 'grass', label: string, o: [number, string][]) => select(label, o, g[k], (v) => own(k, Number(v) as never));
+  const g = S.gfx, own = <K extends keyof Gfx>(k: K, v: Gfx[K]) => { const post = hasPost(); S.gfx[k] = v; S.preset = 'eigen'; paintPreset(); if (hasPost() !== post || k === 'film' || k === 'bloom' || k === 'shafts') picOptions(); applyGfx(); };
+  const n = (k: 'shadows' | 'material' | 'textures' | 'ao' | 'water' | 'particles' | 'msaa' | 'grass' | 'soft' | 'relief', label: string, o: [number, string][]) => select(label, o, g[k], (v) => own(k, Number(v) as never));
+  const on = (k: 'film' | 'bloom' | 'shafts' | 'decor' | 'gi' | 'lights' | 'clouds' | 'autoScale', label: string) => check(label, g[k], (v) => own(k, v));
   $('gfxopts').replaceChildren(
+    el('h3', '', 'Leistung'),
     range('Auflösung', 0.25, 2, 0.05, g.scale, (v) => Math.round(v * 100) + ' %', (v) => own('scale', v), false),
-    check('Auflösung bei Rucklern senken', g.autoScale, (v) => own('autoScale', v)),
-    n('shadows', 'Schatten', [[0, 'Fest eingerechnet'], [1, 'Nur Map'], [2, 'Map und Figuren'], [3, 'Ultra (4096)']]),
-    n('material', 'Oberflächen', [[0, 'Einfach'], [1, 'Realistisch'], [2, 'Realistisch mit Spiegelpfützen']]),
-    n('textures', 'Texturen', [[0, 'Aus'], [1, 'Niedrig'], [2, 'Hoch'], [3, 'Ultra']]),
-    n('msaa', 'Kantenglättung', [[0, 'Aus'], [1, 'Weich (TAA)'], [4, '4x'], [8, '8x']]),
-    n('ao', 'Umgebungsschatten', [[0, 'Fest eingerechnet'], [1, 'Hoch'], [2, 'Ultra']]),
-    n('water', 'Wasser', [[0, 'Einfach'], [1, 'Wellen'], [2, 'Echte Spiegelung']]),
-    n('particles', 'Partikel', [[0, 'Wenig'], [1, 'Normal'], [2, 'Viel']]),
-    n('grass', 'Gras', [[0, 'Aus'], [1, 'Normal'], [2, 'Dicht']]),
-    check('Filmlook', g.film, (v) => own('film', v)), check('Leuchten', g.bloom, (v) => own('bloom', v)), check('Lichtstrahlen', g.shafts, (v) => own('shafts', v)), check('Details an Gebäuden', g.decor, (v) => own('decor', v)),
+    on('autoScale', 'Auflösung bei Rucklern senken'),
+    select('Bilder pro Sekunde', [[0, 'So viele wie möglich'], [30, 'Höchstens 30'], [60, 'Höchstens 60'], [90, 'Höchstens 90'], [120, 'Höchstens 120'], [144, 'Höchstens 144'], [240, 'Höchstens 240']], S.cap, (v) => { S.cap = Number(v); view.goal = S.cap || 60; save(); }),
     check('FPS anzeigen', S.fps, (v) => { S.fps = v; save(); }),
+    n('msaa', 'Kantenglättung', [[0, 'Aus'], [1, 'Weich (TAA)'], [4, '4x'], [8, '8x']]),
+    el('h3', '', 'Licht und Schatten'),
+    n('shadows', 'Schatten', [[0, 'Fest eingerechnet'], [1, 'Nur Map'], [2, 'Map und Figuren'], [3, 'Ultra (4096)']]),
+    n('soft', 'Schattenkanten', [[0, 'Überall gleich'], [1, 'Weicher mit Abstand'], [2, 'Weicher mit Abstand, feiner']]),
+    n('ao', 'Umgebungsschatten', [[0, 'Fest eingerechnet'], [1, 'Hoch'], [2, 'Ultra']]),
+    on('gi', 'Farbe strahlt auf die Umgebung ab'), on('lights', 'Schüsse und Explosionen geben Licht'), on('clouds', 'Wolkenschatten'), on('shafts', 'Lichtstrahlen'), on('bloom', 'Leuchten'),
+    el('h3', '', 'Welt'),
+    n('material', 'Oberflächen', [[0, 'Einfach'], [1, 'Realistisch'], [2, 'Realistisch mit Spiegelpfützen']]),
+    n('relief', 'Tiefe in Steinen und Fugen', [[0, 'Aufgemalt'], [1, 'Räumlich'], [2, 'Räumlich mit Schatten']]),
+    n('textures', 'Texturen', [[0, 'Aus'], [1, 'Niedrig'], [2, 'Hoch'], [3, 'Ultra']]),
+    n('water', 'Wasser', [[0, 'Einfach'], [1, 'Wellen'], [2, 'Echte Spiegelung']]),
+    n('grass', 'Gras', [[0, 'Aus'], [1, 'Normal'], [2, 'Dicht'], [3, 'Sehr dicht']]),
+    n('particles', 'Partikel', [[0, 'Wenig'], [1, 'Normal'], [2, 'Viel']]),
+    on('decor', 'Details an Gebäuden'), on('film', 'Filmlook'),
   );
 }
+const hasPost = () => View.wantsPost(S.gfx);
+/** Farbe und Linse: gilt für jede Stufe und bleibt, wenn man die Stufe wechselt. Regler ohne Wirkung werden weggelassen. */
+function picOptions() {
+  const p = S.pic, put = () => { view.look(S.pic, S.flash); save(); }, r = (k: Exclude<keyof Pic, 'style' | 'dof'>, label: string, a = 0, b = 2, f: (v: number) => string = (v) => Math.round(v * 100) + ' %') => range(label, a, b, 0.05, p[k], f, (v) => { p[k] = v; put(); });
+  radios($('styles'), Object.entries(STYLES), () => p.style, (v) => { p.style = v as Style; put(); });
+  radios($('daytimes'), Object.entries(DAYTIMES), () => S.time, (v) => { S.time = v as Daytime; applyGfx(); });
+  const l = [r('bright', 'Helligkeit', 0.6, 1.6), r('contrast', 'Kontrast', 0.7, 1.4), r('sat', 'Farbkraft'), r('warm', 'Farbton', -1, 1, (v) => (Math.abs(v) < 0.03 ? 'neutral' : v < 0 ? 'kalt' : 'warm'))];
+  if (hasPost()) {
+    if (S.gfx.bloom) l.push(r('bloom', 'Stärke des Leuchtens')); l.push(r('haze', 'Dunst in der Ferne')); if (S.gfx.shafts) l.push(r('rays', 'Stärke der Lichtstrahlen')); l.push(r('vig', 'Dunkle Ecken'));
+    if (S.gfx.film) l.push(r('sharp', 'Nachschärfen'), r('grain', 'Filmkorn'), r('fringe', 'Farbsaum am Rand'));
+    l.push(r('blur', 'Bewegungsunschärfe', 0, 1, (v) => (v ? Math.round(v * 100) + ' %' : 'aus')), check('Hintergrund beim Zielen unscharf', p.dof, (v) => { p.dof = v; put(); }));
+  } else l.push(el('p', 'note', 'Leuchten, Dunst, Bewegungsunschärfe und mehr gibt es ab der Stufe Hoch.'));
+  $('picopts').replaceChildren(...l);
+}
+$('picreset').onclick = () => { S.pic = { ...PIC }; if (S.time !== 'map') { S.time = 'map'; applyGfx(); } picOptions(); view.look(S.pic, S.flash); save(); };
+picOptions();
 gfxOptions();
 const pc = (v: number) => Math.round(v * 100) + ' %';
 function crosshair() { const c = $('cross'); c.style.setProperty('--k', S.crossColor); c.style.setProperty('--g', String(S.crossSize)); c.dataset.form = S.cross; }
@@ -193,7 +217,7 @@ $('ctlopts').replaceChildren(
   select('Fadenkreuz', [['kreuz', 'Kreuz'], ['punkt', 'Punkt'], ['beides', 'Kreuz und Punkt']], S.cross, (v) => { S.cross = v as typeof S.cross; crosshair(); save(); }),
   select('Farbe des Fadenkreuzes', [['#ffffff', 'Weiß'], ['#ffd02e', 'Gelb'], ['#5dff6b', 'Grün'], ['#4fe9ff', 'Türkis'], ['#ff5cc8', 'Pink']], S.crossColor, (v) => { S.crossColor = v; crosshair(); save(); }),
   range('Größe des Fadenkreuzes', 0.5, 2.5, 0.1, S.crossSize, pc, (v) => { S.crossSize = v; crosshair(); save(); }),
-  range('Sichtfeld', 70, 130, 1, S.fov, (v) => v + '°', (v) => { S.fov = v; save(); }), range('Musik im Menü', 0, 1, 0.05, S.music, pc, (v) => { S.music = v; sound.start(); sound.musicVolume(v, !$('menu').hidden); save(); }), range('Lautstärke', 0, 1, 0.05, S.volume, pc, (v) => { S.volume = v; sound.volume(v); save(); }), range('Kamera-Wackeln', 0, 1, 0.05, S.shake, pc, (v) => { S.shake = v; save(); }), range('Blitze und Aufleuchten', 0, 1, 0.05, S.flash, pc, (v) => { S.flash = v; save(); }), check('Schadenszahlen', S.dmgNumbers, (v) => { S.dmgNumbers = v; save(); }),
+  range('Sichtfeld', 70, 130, 1, S.fov, (v) => v + '°', (v) => { S.fov = v; save(); }), range('Musik im Menü', 0, 1, 0.05, S.music, pc, (v) => { S.music = v; sound.start(); sound.musicVolume(v, !$('menu').hidden); save(); }), range('Lautstärke', 0, 1, 0.05, S.volume, pc, (v) => { S.volume = v; sound.volume(v); save(); }), range('Kamera-Wackeln', 0, 1, 0.05, S.shake, pc, (v) => { S.shake = v; save(); }), range('Blitze und Aufleuchten', 0, 1, 0.05, S.flash, pc, (v) => { S.flash = v; view.look(S.pic, v); save(); }), check('Schadenszahlen', S.dmgNumbers, (v) => { S.dmgNumbers = v; save(); }),
 );
 $('tricks').replaceChildren(...([
   ['Abpraller', 'Dash gegen eine Wand: du prallst ab und bekommst Energie zurück. Schau nach oben, dann geht es höher.'],
@@ -295,9 +319,11 @@ setInterval(() => { if (asked && !game && !document.hidden && performance.now() 
 where();
 
 // ---- Hauptschleife ----
-let last = performance.now(), fpsT = 0, frames = 0;
+let due = 0, last = performance.now(), fpsT = 0, frames = 0;
 function frame(now: number) {
   requestAnimationFrame(frame);
+  // Grenze für die Bildrate: zu frühe Bilder auslassen. Ein bisschen Spiel, weil der Bildschirm nie ganz genau taktet
+  if (S.cap) { const step = 1000 / S.cap; if (now < due - 1.5) return; due = Math.max(due, now - step) + step; }
   const dt = Math.min(0.25, Math.max(0.0005, (now - last) / 1000)); last = now;
   if (game) game.frame(dt);
   if (!game && shown) {

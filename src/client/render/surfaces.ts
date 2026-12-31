@@ -28,7 +28,8 @@ type Fn = (u: number, v: number) => [number, number, number];
 const makers: Record<Mat, () => Fn> = {
   putz() {
     const a = fbm(1, 5, 4), b = fbm(2, 24, 3), c = noise(3, 130), d = fbm(4, 7, 5);
-    return (u, v) => { const s = a(u, v) * 0.6 + b(u, v) * 0.4, g = c(u, v), crack = step(0.01, 0, Math.abs(d(u, v) - 0.5)) * step(0.48, 0.6, a(v, u)); return [(0.9 + (s - 0.5) * 0.3 + (g - 0.5) * 0.08) * (1 - crack * 0.4), 0.5 + (g - 0.5) * 0.3 + (b(u, v) - 0.5) * 0.7 - crack * 0.3, 0.93]; };
+    return (u, v) => { const s = a(u, v) * 0.6 + b(u, v) * 0.4, // verbogenes Raster, sonst sieht man aus der Nähe lauter Klötzchen
+      g = c(u + (b(v, u) - 0.5) * 0.02, v + (b(v + 0.37, u + 0.61) - 0.5) * 0.02), crack = step(0.01, 0, Math.abs(d(u, v) - 0.5)) * step(0.48, 0.6, a(v, u)); return [(0.9 + (s - 0.5) * 0.3 + (g - 0.5) * 0.08) * (1 - crack * 0.4), 0.5 + (g - 0.5) * 0.3 + (b(u, v) - 0.5) * 0.7 - crack * 0.3, 0.93]; };
   },
   ziegel() {
     const n = fbm(5, 40, 3), big = fbm(6, 6, 4), r = rng(9), tone = Float32Array.from({ length: 16 * 8 }, () => r());
@@ -128,6 +129,8 @@ export function pixels(mat: Mat, size: number, detail: boolean): Pixels {
     col[i * 4] = col[i * 4 + 1] = col[i * 4 + 2] = c; col[i * 4 + 3] = 255; h[i] = he;
     if (ro) { ro[i * 4] = 255; ro[i * 4 + 1] = r * 255; ro[i * 4 + 2] = 0; ro[i * 4 + 3] = 255; }
   }
+  // Höhe für das räumliche Relief: 0 ist die tiefste Fuge, 1 die Oberfläche
+  if (ro) { let lo = 9, hi = -9; for (const q of h) { if (q < lo) lo = q; if (q > hi) hi = q; } const k = 255 / Math.max(1e-3, hi - lo); for (let i = 0; i < n; i++) ro[i * 4 + 2] = (h[i] - lo) * k; }
   let nm: Uint8Array | null = null;
   if (detail) {
     nm = new Uint8Array(n * 4); const k = size / 110;

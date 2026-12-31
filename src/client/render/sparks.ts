@@ -27,7 +27,16 @@ const attrs = (g: THREE.BufferGeometry, b: THREE.InterleavedBuffer) => ['a', 'b'
 const col = new THREE.Color(), px = new THREE.Vector2();
 const R = () => Math.random() * 2 - 1;
 
+/** Kurzes Licht für die Umgebung: Mündungsfeuer, Explosion, Leuchtgeschoss */
+export interface Glow { x: number; y: number; z: number; r: number; g: number; b: number; reach: number; power: number; now: number; t: number; max: number }
+
 export class Sparks {
+  glows: Glow[] = [];
+  /** Licht an eine Stelle setzen. Mehrere Kugeln aus derselben Mündung zählen nur einmal. */
+  glow(x: number, y: number, z: number, color: number, power: number, reach: number, life: number) {
+    const o = this.glows.find((q) => q.t === q.max && Math.abs(q.x - x) + Math.abs(q.y - y) + Math.abs(q.z - z) < 0.05); if (o && o.power >= power) return; if (this.glows.length > 23) this.glows.shift();
+    col.set(color); this.glows.push({ x, y, z, r: col.r, g: col.g, b: col.b, reach, power, now: power, t: life, max: life });
+  }
   group = new THREE.Group(); time = 0;
   private dots: THREE.Points; private rays: THREE.Mesh; private p: Ring<THREE.InterleavedBuffer>; private r: Ring<THREE.InstancedInterleavedBuffer>; private u = { time: { value: 0 }, high: { value: 500 } }; private k: number;
   /** wie viele Partikel gleichzeitig leben können */
@@ -88,7 +97,7 @@ export class Sparks {
     a[o] = ax; a[o + 1] = ay; a[o + 2] = az; a[o + 3] = this.time; a[o + 4] = bx; a[o + 5] = by; a[o + 6] = bz; a[o + 7] = life; a[o + 8] = col.r; a[o + 9] = col.g; a[o + 10] = col.b; a[o + 11] = width; a[o + 12] = zig; a[o + 13] = Math.random() * 99; a[o + 14] = coil; a[o + 15] = turns;
     this.r.until = Math.max(this.r.until, this.time + life); this.rays.visible = true;
   }
-  update(dt: number) { this.u.time.value = this.time += dt; if (this.time > this.p.until) this.dots.visible = false; if (this.time > this.r.until) this.rays.visible = false; }
+  update(dt: number) { if (this.glows.length) { for (const o of this.glows) { o.now = o.power * (o.t / o.max) ** 1.5; o.t -= dt; } this.glows = this.glows.filter((o) => o.t > -dt); } this.u.time.value = this.time += dt; if (this.time > this.p.until) this.dots.visible = false; if (this.time > this.r.until) this.rays.visible = false; }
 }
 
 /** Wie die Energiewaffen aussehen: Haupt- und Zweitfarbe */
@@ -108,21 +117,21 @@ export class EnergyFx {
     else if (w === 16) { s.ray(ax, ay, az, bx, by, bz, c, 0.07, 0.24); s.ray(ax, ay, az, bx, by, bz, c, 0.025, 0.45, 0, 0.14, Math.min(9, Math.hypot(bx - ax, by - ay, bz - az) / 1.6)); s.along(ax, ay, az, bx, by, bz, 30, c, 0.5, 0.8, 0.03, 50); s.spray(bx, by, bz, 22, d, 7, 0.5, 0.04, nx, ny, nz); }
     if (first) this.muzzle(w, ax, ay, az, (bx - ax), (by - ay), (bz - az));
   }
-  muzzle(w: number, x: number, y: number, z: number, dx: number, dy: number, dz: number) { const l = Math.hypot(dx, dy, dz) || 1, big = (w >= 23 && w < 38) || w === 18 ? 14 : w === 21 ? 1 : 4; this.s.spray(x, y, z, big, ENERGY[w][Math.random() < 0.5 ? 0 : 1], 4, 0.22, 0.03, dx / l * 1.4, dy / l * 1.4, dz / l * 1.4, 0, 5); }
+  muzzle(w: number, x: number, y: number, z: number, dx: number, dy: number, dz: number) { const l = Math.hypot(dx, dy, dz) || 1; this.s.glow(x + dx / l * 0.3, y + dy / l * 0.3, z + dz / l * 0.3, ENERGY[w][0], 2.4, 7, 0.09); const big = (w >= 23 && w < 38) || w === 18 ? 14 : w === 21 ? 1 : 4; this.s.spray(x, y, z, big, ENERGY[w][Math.random() < 0.5 ? 0 : 1], 4, 0.22, 0.03, dx / l * 1.4, dy / l * 1.4, dz / l * 1.4, 0, 5); }
   /** Spur eines fliegenden Geschosses, einmal pro Bild. dt macht sie unabhängig von der Bildrate */
   trail(w: number, x: number, y: number, z: number, dt: number) {
-    const s = this.s, [c, d] = ENERGY[w], n = dt * 60;
+    const s = this.s, [c, d] = ENERGY[w], n = dt * 60; s.glow(x, y, z, c, 1.7, 7, Math.max(dt, 0.02));
     if (w === 23) { s.spray(x, y, z, 2.4 * n, c, 0.5, 0.4, 0.06, 0, 0, 0, 0, 2); s.spray(x, y, z, 1.2 * n, d, 0.9, 0.5, 0.03, 0, 0, 0, 0, 2, 0.6); }
     else if (w === 24) { s.suck(x, y, z, 5 * n, c, 0.8, 0.35, 0.05); s.spray(x, y, z, 1.4 * n, d, 0.5, 0.5, 0.035, 0, 0, 0, 0); }
     else { s.spray(x, y, z, 2.6 * n, c, 0.7, 0.45, 0.06, 0, 0, 0, 0, 2, 0.5); s.spray(x, y, z, 1 * n, d, 1.4, 0.4, 0.03, 0, 0, 0, 0); }
   }
   boom(w: number, x: number, y: number, z: number, r: number) {
-    const s = this.s, [c, d] = ENERGY[w];
+    const s = this.s, [c, d] = ENERGY[w]; s.glow(x, y + 0.3, z, c, 7, 5 + r * 2.4, 0.45);
     s.nova(x, y, z, 26 * r, c, r, 0.45, 0.07); s.spray(x, y, z, 16 * r, d, r * 4, 0.7, 0.045); s.dot(x, y, z, 0, 0, 0, 0.16, r * 0.5, d);
     if (w === 24) { s.nova(x, y, z, 160, d, r * 1.5, 0.7, 0.06, 0.12); s.spray(x, y, z, 80, c, 16, 1.1, 0.06, 0, 0.4, 0, 9); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; s.ray(x, y, z, x + Math.cos(a) * r, y + R() * r * 0.6, z + Math.sin(a) * r, c, 0.08, 0.3, 0.5); } }
   }
   /** Zombie steigt aus dem Boden */
-  rise(x: number, y: number, z: number, r: number) { const s = this.s; for (let i = 0; i < 4; i++) s.spray(x, y + 0.1 + i * 0.3 * r, z, 14 * r, i % 2 ? 0x9dff2e : 0x3fbf4a, 2.2, 0.9, 0.06 * r, 0, 0.9, 0, -1, 2, 0.8); s.nova(x, y + 0.1, z, 30 * r, 0x5fd05a, 1.1 * r, 0.6, 0.05, 0.1); }
+  rise(x: number, y: number, z: number, r: number) { const s = this.s; s.glow(x, y + 0.6, z, 0x9dff2e, 2.5, 6, 0.6); for (let i = 0; i < 4; i++) s.spray(x, y + 0.1 + i * 0.3 * r, z, 14 * r, i % 2 ? 0x9dff2e : 0x3fbf4a, 2.2, 0.9, 0.06 * r, 0, 0.9, 0, -1, 2, 0.8); s.nova(x, y + 0.1, z, 30 * r, 0x5fd05a, 1.1 * r, 0.6, 0.05, 0.1); }
   /** Fähigkeiten der Zombies */
   aura(k: Aura, x: number, y: number, z: number, r: number) {
     const s = this.s;
@@ -140,10 +149,10 @@ export class EnergyFx {
   stomp(x: number, y: number, z: number, r: number) { const s = this.s; s.nova(x, y + 0.25, z, 30 * r, 0xffb02e, r * 0.95, 0.55, 0.08, 0.04); s.nova(x, y + 0.15, z, 18 * r, 0xffffff, r * 0.8, 0.4, 0.05, 0.1); }
   /** Schwarzes Loch, einmal pro Bild, solange es offen ist */
   hole(x: number, y: number, z: number, r: number, dt: number) {
-    const s = this.s, [c, d] = ENERGY[24], n = dt * 60; s.suck(x, y, z, 14 * n, c, r, 0.75, 0.06); s.suck(x, y, z, 7 * n, d, r * 0.55, 0.5, 0.045); if (Math.random() < 0.25 * n) { const a = Math.random() * 6.283; s.ray(x, y, z, x + Math.cos(a) * r * 0.7, y + R(), z + Math.sin(a) * r * 0.7, c, 0.04, 0.14, 0.45); }
+    const s = this.s, [c, d] = ENERGY[24], n = dt * 60; s.glow(x, y, z, c, 5, 12, Math.max(dt, 0.02)); s.suck(x, y, z, 14 * n, c, r, 0.75, 0.06); s.suck(x, y, z, 7 * n, d, r * 0.55, 0.5, 0.045); if (Math.random() < 0.25 * n) { const a = Math.random() * 6.283; s.ray(x, y, z, x + Math.cos(a) * r * 0.7, y + R(), z + Math.sin(a) * r * 0.7, c, 0.04, 0.14, 0.45); }
   }
   /** Kettenblitz über mehrere Punkte */
-  arc(p: number[], w = 20) { for (let i = 3; i < p.length; i += 3) { const q = p.slice(i - 3, i + 3) as [number, number, number, number, number, number]; this.s.ray(...q, ENERGY[w][0], 0.07, 0.24, 0.35); this.s.ray(...q, ENERGY[w][1], 0.03, 0.17, 0.5); this.s.spray(q[3], q[4], q[5], 16, ENERGY[w][1], 5, 0.45, 0.04); } }
+  arc(p: number[], w = 20) { for (let i = 3; i < p.length; i += 3) { const q = p.slice(i - 3, i + 3) as [number, number, number, number, number, number]; this.s.ray(...q, ENERGY[w][0], 0.07, 0.24, 0.35); this.s.glow(q[3], q[4], q[5], ENERGY[w][0], 3, 7, 0.2); this.s.ray(...q, ENERGY[w][1], 0.03, 0.17, 0.5); this.s.spray(q[3], q[4], q[5], 16, ENERGY[w][1], 5, 0.45, 0.04); } }
   /** Mit einer Energiewaffe ausgeschaltet: die Figur löst sich in Licht auf */
   dissolve(w: number, x: number, y: number, z: number) {
     const s = this.s, [c, d] = ENERGY[w]; for (let i = 0; i < 5; i++) { const h = y - 0.8 + i * 0.36; s.spray(x, h, z, 16, i % 2 ? d : c, 2.4, 1.3, 0.055, 0, 0.5, 0, w === 22 ? 7 : -2.5, 2.2, 0.7); } s.nova(x, y, z, 40, c, 1.4, 0.4, 0.05);

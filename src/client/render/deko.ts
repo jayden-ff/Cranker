@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Decor } from '../../shared/maps';
 import { rng } from '../../shared/math';
-import type { Parts } from './geo';
+import { isFine, type Parts } from './geo';
 
 const DARK = 0x26343a, CREAM = 0xf3ead6, BARK = 0x6a4a30;
 export const PARTY = [0xffd23f, 0xff5a4e, 0x4fc3ff, 0x6fe08a, 0xff7bd0];
@@ -15,6 +15,17 @@ export function glows(d: Decor): Glow[] {
   if (d.kind === 'neon' && !d.text) { const w = d.w ?? 0, n = Math.max(1, Math.round(w / 3.5)); return Array.from({ length: n }, (_, i) => { const q = ((i + 0.5) / n - 0.5) * w; return { x: d.x + co * q + si * 0.35, y: d.y, z: d.z - si * q + co * 0.35, c: col(d.color ?? 0xffffff), k: 0.4 }; }); }
   if (d.kind === 'lichterkette') { const w = d.w ?? 6, n = Math.max(1, Math.round(w / 5)); return Array.from({ length: n }, (_, i) => { const q = ((i + 0.5) / n - 0.5) * w; return { x: d.x + co * q, y: d.y - 0.4, z: d.z - si * q, c: col(d.color ?? PARTY[i % 5]), k: 0.45 }; }); }
   return [];
+}
+
+/** Palmwedel: gebogene Rippe mit schmalen Fiedern, die links und rechts herunterhängen */
+function frond(s: number, up: number, r: () => number) {
+  const pos: number[] = [], n = 13, at = (t: number) => { const a = up - t * 2.1; return [s * 2.7 * (t - t * t * 0.22), s * (Math.sin(up) * 2.4 * t - 2.6 * t * t), a] as const; }, tri = (...v: number[][]) => { for (const q of v) pos.push(...q); for (const q of [...v].reverse()) pos.push(...q); };
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.6) / n, [x, y] = at(t), [x2, y2] = at(t + 0.1), l = s * (0.2 + 0.62 * Math.sin(Math.min(1, t * 1.25 + 0.12) * Math.PI) ** 0.7) * (0.85 + r() * 0.3), [rx, ry] = at(i / n), [sx, sy] = at((i + 1) / n), w = 0.022 * s * (1.2 - t);
+    tri([rx, ry, -w], [rx, ry, w], [sx, sy, w], [rx, ry, -w], [sx, sy, w], [sx, sy, -w]);
+    for (const k of [-1, 1]) { const tip = [x + l * 0.5, y - l * (0.25 + t * 0.4), k * l * 0.86], a = [x, y, 0], b = [x2, y2, 0], m = [(x + x2) / 2 + l * 0.3, (y + y2) / 2 + l * 0.02, k * l * 0.5]; if (k > 0) tri(a, m, b, a, tip, m); else tri(b, m, a, m, tip, a); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
 }
 
 /** Kegel aus abwechselnd gefärbten Streifen */
@@ -84,7 +95,8 @@ export function drawDecor(d: Decor, p: Parts, lit: Parts): boolean {
     case 'palme': {
       const lean = (r() - 0.5) * 1.6; let px = x, pz = z;
       for (let i = 0; i < 7; i++) { const t = (i + 0.5) / 7; px = x + lean * t * t; pz = z + lean * 0.5 * t * t; p.cyl(i % 2 ? 0x8a6a48 : 0x9a7a55, 0.15 * s, 0.2 * s, h / 7 * 1.05, px, y + h * t, pz, 0, 0, -lean * t * 0.25, 8); }
-      for (let i = 0; i < 11; i++) {
+      if (isFine()) { for (let i = 0; i < 12; i++) p.add(frond(s, i % 3 === 0 ? 0.8 : 0.4, r), [0x3f7f3a, 0x4d9143, 0x5fa24a][i % 3], px, y + h, pz, 0, i / 12 * 6.283 + r() * 0.4, 0); }
+      else for (let i = 0; i < 11; i++) {
         const a = i / 11 * 6.283 + r() * 0.4, up = i % 3 === 0 ? 0.75 : 0.35, g = [0x3f7f3a, 0x4d9143, 0x5fa24a][i % 3]; let u = 0.1, v = 0, an = up;
         for (let k = 0; k < 4; k++) { const l = 0.72 * s, m = new THREE.BoxGeometry(l * 1.08, 0.035, (0.5 - k * 0.1) * s); m.rotateZ(an); m.translate(u + Math.cos(an) * l / 2, v + Math.sin(an) * l / 2, 0); p.add(m, g, px, y + h, pz, 0, a, 0); u += Math.cos(an) * l; v += Math.sin(an) * l; an -= 0.52; }
       }
@@ -94,7 +106,7 @@ export function drawDecor(d: Decor, p: Parts, lit: Parts): boolean {
     case 'urwaldbaum': {
       p.cyl(0x5b4632, s * 0.62, s, h, x, y + h / 2, z, 0, 0, 0, 10);
       for (let i = 0; i < 6; i++) { const a = i * 1.047 + r(), g = new THREE.CylinderGeometry(0, s * 1.05, 2.6 * s, 3); g.scale(1, 1, 0.28); p.add(g, 0x4e3c2b, x + Math.cos(a) * s * 0.95, y + 1.2 * s, z - Math.sin(a) * s * 0.95, 0, a, 0); }
-      for (let i = 0; i < 8; i++) { const a = i * 2.4, q = i ? 1.6 + r() * 2.4 : 0, k = 1.9 + r() * 1.2; p.add(new THREE.IcosahedronGeometry(k * s, 1), [0x2f5e30, 0x3b7038, 0x4a8240, 0x5a9348][i % 4], x + Math.cos(a) * q * s, y + h + (0.3 + r() * 1.7) * s, z + Math.sin(a) * q * s, r() * 3, r() * 3, 0, 1, 0.62, 1); }
+      for (let i = 0; i < 8; i++) { const a = i * 2.4, q = i ? 1.6 + r() * 2.4 : 0, k = 1.9 + r() * 1.2; p.add(new THREE.IcosahedronGeometry(k * s, isFine() ? 2 : 1), [0x2f5e30, 0x3b7038, 0x4a8240, 0x5a9348][i % 4], x + Math.cos(a) * q * s, y + h + (0.3 + r() * 1.7) * s, z + Math.sin(a) * q * s, r() * 3, r() * 3, 0, 1, 0.62, 1); }
       for (let i = 0; i < 5; i++) { const a = i * 1.3 + 0.4, l = 2 + r() * 2.5; p.add(new THREE.BoxGeometry(0.05, l, 0.05), 0x4c6b34, x + Math.cos(a) * s * 2.1, y + h - l / 2 + 0.4, z + Math.sin(a) * s * 2.1); }
       break;
     }
