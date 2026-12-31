@@ -21,7 +21,9 @@ export interface Weapon {
   zoom: number;
   kick: number;
   /** Geschosse statt Sofort-Treffer. radius 0 = nur direkter Treffer, fuse = Zeitzünder */
-  proj?: { speed: number; radius: number; push: number; grav: number; bounce?: number; fuse?: number };
+  proj?: { speed: number; radius: number; push: number; grav: number; bounce?: number; fuse?: number;
+    /** lenkt von selbst auf Gegner zu, Radiant pro Sekunde */ home?: number;
+    /** öffnet beim Aufprall ein Loch, das Gegner ansaugt, und explodiert erst danach */ pull?: { r: number; time: number; force: number } };
   /** feste Salve pro Abzug */
   burst?: { n: number; gap: number };
   /** maximale Reichweite in Metern */
@@ -32,6 +34,14 @@ export interface Weapon {
   pierce?: boolean;
   /** Nahkampf, braucht keine Munition */
   melee?: boolean;
+  /** springt nach dem Treffer auf bis zu n weitere Gegner im Umkreis r, jedes Mal mit k-fachem Schaden */
+  chain?: { n: number; r: number; k: number };
+  /** Getroffene sind so viele Sekunden langsamer */
+  slow?: number;
+  /** wer dasselbe Ziel weiter trifft, macht bis zu so viel mehr Schaden (0.6 = 60 %) */
+  ramp?: number;
+  /** so viel dicker als eine Kugel ist der Strahl, in Metern */
+  wide?: number;
 }
 
 export const WEAPONS: Weapon[] = [
@@ -55,12 +65,18 @@ export const WEAPONS: Weapon[] = [
   { id: 17, key: 'kampfgewehr', name: 'Kampfgewehr', hint: 'Langsam, wuchtig, jeder Treffer zählt', auto: true, rate: 0.21, damage: 35, head: 1.5, pellets: 1, spread: 0.022, aimSpread: 0.005, moveSpread: 0.016, near: 30, far: 75, min: 0.7, mag: 16, reload: 1.45, speed: 0.95, zoom: 0.7, kick: 0.022 },
   { id: 18, key: 'plasmawerfer', name: 'Plasmawerfer', hint: 'Fliegt schnurgerade und prallt von Wänden ab', auto: false, rate: 0.6, damage: 74, head: 1, pellets: 1, spread: 0.004, aimSpread: 0.001, moveSpread: 0, near: 200, far: 201, min: 1, mag: 5, reload: 1.35, speed: 1.02, zoom: 0.8, kick: 0.025, proj: { speed: 30, radius: 1.8, push: 7, grav: 0, bounce: 4 } },
   { id: 19, key: 'messer', name: 'Messer', hint: 'Ganz nah ran, ein Treffer reicht', auto: true, rate: 0.5, damage: 110, head: 1, pellets: 3, spread: 0.16, aimSpread: 0.16, moveSpread: 0, near: 3, far: 4, min: 1, mag: 1, reload: 0.4, speed: 1.2, zoom: 1, kick: 0.02, range: 2.7, melee: true },
+  { id: 20, key: 'blitzgewehr', name: 'Blitzgewehr', hint: 'Der Blitz springt auf Gegner in der Nähe über', auto: true, rate: 0.17, damage: 25, head: 1.4, pellets: 1, spread: 0.018, aimSpread: 0.006, moveSpread: 0.008, near: 22, far: 45, min: 0.6, mag: 20, reload: 1.3, speed: 1.02, zoom: 0.78, kick: 0.012, range: 60, chain: { n: 2, r: 6, k: 0.6 } },
+  { id: 21, key: 'laserstrahler', name: 'Laserstrahler', hint: 'Dauerstrahl. Je länger du dranbleibst, desto heißer', auto: true, rate: 0.05, damage: 6.4, head: 1.4, pellets: 1, spread: 0.002, aimSpread: 0, moveSpread: 0.002, near: 30, far: 60, min: 0.6, mag: 70, reload: 1.5, speed: 0.98, zoom: 0.72, kick: 0.0015, range: 80, ramp: 0.6 },
+  { id: 22, key: 'froststrahler', name: 'Froststrahler', hint: 'Eissplitter, die Getroffene langsam machen', auto: true, rate: 0.08, damage: 12, head: 1.4, pellets: 1, spread: 0.026, aimSpread: 0.012, moveSpread: 0.006, near: 16, far: 34, min: 0.5, mag: 40, reload: 1.2, speed: 1.05, zoom: 0.82, kick: 0.006, range: 50, slow: 0.9 },
+  { id: 23, key: 'schwarmwerfer', name: 'Schwarmwerfer', hint: 'Vier kleine Raketen, die sich ihr Ziel selbst suchen', auto: false, rate: 0.75, damage: 27, head: 1, pellets: 1, spread: 0.09, aimSpread: 0.05, moveSpread: 0, near: 200, far: 201, min: 1, mag: 16, reload: 1.6, speed: 0.98, zoom: 0.8, kick: 0.012, burst: { n: 4, gap: 0.07 }, proj: { speed: 27, radius: 1.3, push: 3, grav: 0, home: 3.4 } },
+  { id: 24, key: 'schwerkraftwerfer', name: 'Schwerkraftwerfer', hint: 'Ein schwarzes Loch saugt alle an und platzt dann', auto: false, rate: 1, damage: 95, head: 1, pellets: 1, spread: 0.004, aimSpread: 0.001, moveSpread: 0, near: 200, far: 201, min: 1, mag: 2, reload: 2, speed: 0.96, zoom: 0.8, kick: 0.04, proj: { speed: 28, radius: 3.6, push: 10, grav: 5, pull: { r: 6.5, time: 1, force: 34 } } },
+  { id: 25, key: 'teilchenkanone', name: 'Teilchenkanone', hint: 'Dicker Strahl, quer durch alle Gegner', auto: false, rate: 1.1, damage: 80, head: 1.3, pellets: 1, spread: 0.01, aimSpread: 0, moveSpread: 0.008, near: 200, far: 201, min: 1, mag: 4, reload: 1.8, speed: 0.94, zoom: 0.65, kick: 0.05, pierce: true, wide: 0.22 },
 ];
-export const PRIMARIES = [0, 1, 2, 3, 4];
+export const PRIMARIES = [0, 1, 2, 3, 4, 20, 21, 22, 23, 24, 25, 16, 18];
 export const SIDEARM = 5;
 export const SWITCH_TIME = 0.18;
 /** Reihenfolge im Gun Game: ein Abschuss pro Waffe, von handlich bis zum Messer. */
-export const LADDER = [0, 1, 6, 17, 7, 3, 8, 10, 13, 9, 5, 14, 4, 18, 12, 11, 16, 2, 15, 19];
+export const LADDER = [0, 1, 20, 6, 17, 21, 7, 3, 8, 22, 10, 13, 9, 23, 5, 14, 4, 18, 24, 12, 11, 25, 16, 2, 15, 19];
 
 export interface GunState {
   slot: number;

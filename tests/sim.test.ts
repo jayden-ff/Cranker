@@ -79,10 +79,10 @@ describe('Raum', () => {
 });
 
 describe('Gun Game', () => {
-  it('hat 20 verschiedene Waffen in der Reihe', () => {
-    expect(new Set(LADDER).size).toBe(20); expect(LADDER.length).toBe(MODES.gungame.goal);
+  it('hat 26 verschiedene Waffen in der Reihe', () => {
+    expect(new Set(LADDER).size).toBe(26); expect(LADDER.length).toBe(MODES.gungame.goal);
     WEAPONS.forEach((w, i) => expect(w.id).toBe(i)); expect(new Set(WEAPONS.map((w) => w.name)).size).toBe(WEAPONS.length);
-    expect(WEAPONS[LADDER[19]].melee).toBe(true);
+    expect(WEAPONS[LADDER[25]].melee).toBe(true);
   });
   it.each(LADDER.map((id, stage) => [WEAPONS[id].name, stage] as const))('Bots treffen mit %s', (_n, stage) => {
     const id = LADDER[stage]; let own = 0;
@@ -97,9 +97,9 @@ describe('Gun Game', () => {
   it('wer mit der letzten Waffe trifft, gewinnt', () => {
     const room = new Room({ id: 'T', map: 'hafen', mode: 'gungame', fill: 8, botSkill: 1, rotate: false, seed: 4 });
     room.join('Ich', 0, null, () => {});
-    for (let i = 0; i < 30 * 590 && !room.over; i++) room.step();
+    for (let i = 0; i < 30 * 710 && !room.over; i++) room.step();
     const best = Math.max(...[...room.players.values()].map((p) => p.stage));
-    console.log('Gun Game:', room.over, 'nach', Math.round(600 - room.time), 's, Stufe', best);
+    console.log('Gun Game:', room.over, 'nach', Math.round(720 - room.time), 's, Stufe', best);
     expect(best).toBeGreaterThan(8);
   });
 });

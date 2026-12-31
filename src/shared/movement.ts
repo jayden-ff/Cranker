@@ -64,6 +64,8 @@ export const Move = {
   /** Lehnen: volle Neigung pro Sekunde und Tempo dabei */
   LEAN_RATE: 7,
   LEAN_RUN: 0.7,
+  /** Tempo, solange man vereist ist */
+  SLOW: 0.55,
 } as const;
 
 export interface MoveState {
@@ -89,6 +91,8 @@ export interface MoveState {
   chain: number; chainT: number; last: number; last2: number; hot: number;
   /** Lehnen: -1 links, 1 rechts. Schon so begrenzt, dass das Auge nie in einer Wand steckt */
   lean: number;
+  /** so lange noch vereist */
+  slow: number;
   /** nur für Effekte: was in diesem Schritt passiert ist */
   fx: number;
 }
@@ -102,7 +106,7 @@ export const newMove = (x = 0, y = 0, z = 0): MoveState => ({
   x, y, z, vx: 0, vy: 0, vz: 0, grounded: false, crouched: false, sliding: false,
   coyote: 0, jumpBuf: 0, slideCd: 0, dashCd: 0, wallT: 0, wallX: 0, wallZ: 0, wallJumps: 0,
   spring: 0.5, prev: 0, yaw: 0, spin: 0, spinQ: 0, press: 0, pressT: 0, dashT: 0, bounceT: 0, bounces: 0,
-  chain: 0, chainT: 0, last: 0, last2: 0, hot: 0, lean: 0, fx: 0,
+  chain: 0, chainT: 0, last: 0, last2: 0, hot: 0, lean: 0, slow: 0, fx: 0,
 });
 
 export const heightOf = (s: { crouched: boolean }) => (s.crouched ? HEIGHT_CROUCH : HEIGHT);
@@ -170,6 +174,7 @@ export function stepMove(s: MoveState, cmd: Cmd, w: World, speedMul: number) {
   s.dashT = Math.max(0, s.dashT - DT);
   s.bounceT = Math.max(0, s.bounceT - DT);
   s.hot = Math.max(0, s.hot - DT);
+  s.slow = Math.max(0, s.slow - DT);
   if ((s.chainT = Math.max(0, s.chainT - DT)) === 0) s.chain = 0;
   if (s.grounded && (s.pressT = Math.max(0, s.pressT - DT)) === 0) s.press = 0;
   twist(s, cmd.yaw);
@@ -234,7 +239,7 @@ export function stepMove(s: MoveState, cmd: Cmd, w: World, speedMul: number) {
     s.fx |= Fx.DASH; link(s, Trick.DASH);
   }
 
-  const max = Move.RUN * speedMul * (b & Btn.AIM ? Move.AIM_FACTOR : 1) * (s.hot > 0 ? Move.HOT_RUN : 1) * (1 - Math.abs(s.lean) * (1 - Move.LEAN_RUN));
+  const max = Move.RUN * speedMul * (b & Btn.AIM ? Move.AIM_FACTOR : 1) * (s.hot > 0 ? Move.HOT_RUN : 1) * (1 - Math.abs(s.lean) * (1 - Move.LEAN_RUN)) * (s.slow > 0 ? Move.SLOW : 1);
   if (s.grounded) {
     // Wer im Moment der Landung springt, verliert keinen Schwung.
     const hop = s.jumpBuf > 0 || (b & Btn.JUMP) !== 0;

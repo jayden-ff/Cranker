@@ -9,7 +9,7 @@ export const MODES: Record<ModeId, Mode> = {
   ffa: { id: 'ffa', name: 'Jeder gegen jeden', blurb: 'Wer zuerst 25 Abschüsse hat, gewinnt.', teams: false, goal: 25, time: 300, unit: 'Abschüsse', sides: RB },
   team: { id: 'team', name: 'Rot gegen Blau', blurb: 'Zwei Teams, 50 Abschüsse zum Sieg.', teams: true, goal: 50, time: 420, unit: 'Abschüsse', sides: RB },
   zone: { id: 'zone', name: 'Zone halten', blurb: 'Haltet die Zone, bis ihr 100 Punkte habt. Alle 45 Sekunden wandert sie.', teams: true, goal: 100, time: 420, unit: 'Punkte', sides: RB },
-  gungame: { id: 'gungame', name: 'Gun Game', blurb: '20 Waffen, jeder Abschuss bringt die nächste. Wer am Ende mit dem Messer trifft, gewinnt.', teams: false, goal: 20, time: 600, unit: 'Stufen', sides: RB },
+  gungame: { id: 'gungame', name: 'Gun Game', blurb: '26 Waffen, jeder Abschuss bringt die nächste. Wer am Ende mit dem Messer trifft, gewinnt.', teams: false, goal: 26, time: 720, unit: 'Stufen', sides: RB },
   marken: { id: 'marken', name: 'Marken sammeln', blurb: 'Ausgeschaltete Gegner lassen ihre Marke fallen. Bring sie zur Abgabe: je mehr auf einmal, desto mehr Punkte.', teams: true, goal: 60, time: 420, unit: 'Punkte', sides: RB },
   krone: { id: 'krone', name: 'Kronenjagd', blurb: 'Alle jagen eine Krone. Wer sie trägt, sammelt Sekunden, aber nur solange er rennt.', teams: false, goal: 30, time: 300, unit: 'Sekunden', sides: RB },
   infektion: { id: 'infektion', name: 'Infektion', blurb: 'Einer ist infiziert und steckt mit dem Messer alle an. Bleib gesund, bis die Zeit um ist.', teams: true, goal: 0, time: 100, unit: 'Punkte', sides: INFECTED },
