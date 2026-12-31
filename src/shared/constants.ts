@@ -10,6 +10,8 @@ export const HEIGHT_CROUCH = 1.1;
 export const EYE = 1.62;
 export const EYE_CROUCH = 0.92;
 export const HEAD_H = 0.42;
+/** So weit rückt das Auge beim Lehnen zur Seite. Der Kopf der Figur und seine Trefferfläche gehen genauso weit mit. */
+export const LEAN_OUT = 0.6;
 
 export const MAX_HP = 100;
 export const REGEN_DELAY = 5;
@@ -20,6 +22,7 @@ export const Btn = {
   F: 1, B: 2, L: 4, R: 8,
   JUMP: 16, CROUCH: 32, DASH: 64,
   FIRE: 128, AIM: 256, RELOAD: 512,
+  LEAN_L: 1024, LEAN_R: 2048,
 } as const;
 
 export interface Cmd {

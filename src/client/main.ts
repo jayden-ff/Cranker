@@ -12,11 +12,11 @@ import { backOf, BACKS, cleanLook, HEADS, headOf, OUTFITS, outfitOf, packLook } 
 import { Feats } from './feats';
 import { Game } from './game';
 import { el, Hud } from './hud';
-import { Input } from './input';
+import { canGuard, guardKeys, Input } from './input';
 import { leaderboard, localConn, onlineAvailable, onlineConn, playing } from './net';
 import { Profile } from './profile';
 import { View } from './render/view';
-import { ACTIONS, loadSettings, PRESETS, PRESET_NAMES, saveSettings, type Action, type Gfx, type Preset } from './settings';
+import { ACTIONS, keyName, loadSettings, PRESETS, PRESET_NAMES, saveSettings, type Action, type Gfx, type Preset } from './settings';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const q = new URLSearchParams(location.search);
@@ -24,7 +24,7 @@ const S = loadSettings();
 const forced = q.get('grafik') as Preset | null;
 if (forced && PRESETS[forced]) { S.preset = forced; S.gfx = { ...PRESETS[forced] }; }
 
-const pick = { online: false, mode: 'ffa' as ModeId, map: MAP_IDS[0] as MapId, bots: 7, skill: 0.4 };
+const pick = { online: false, mode: 'ffa' as ModeId, map: MAP_IDS[0] as MapId, bots: 7, skill: 0.25 };
 try { const p = JSON.parse(localStorage.getItem('cranker.pick') ?? '{}'); if (isMode(p.mode)) pick.mode = p.mode; if (isMap(p.map)) pick.map = p.map; if (p.bots >= 1 && p.bots <= 11) pick.bots = p.bots; if (p.skill >= 0 && p.skill <= 1) pick.skill = p.skill; } catch { /* Standard */ }
 
 const me = new Profile(), sound = new Sound(), input = new Input(S), hud = new Hud();
@@ -111,7 +111,7 @@ $('guns').querySelectorAll('button').forEach((b) => {
 let tune: number[] = [];
 /** Beim Auswählen hört man die Waffe einmal. */
 function play(i: number) { tune.forEach(clearTimeout); sound.start(); tune = beats(WEAPONS[i]).map((t) => window.setTimeout(() => sound.shot(i, 0.7), t * 1000)); }
-for (const [id, k, f] of [['bots', 'bots', String], ['skill', 'skill', (v: number) => (v < 0.25 ? 'locker' : v < 0.55 ? 'normal' : v < 0.8 ? 'stark' : 'brutal')]] as const) {
+for (const [id, k, f] of [['bots', 'bots', String], ['skill', 'skill', (v: number) => (v < 0.15 ? 'sehr leicht' : v < 0.4 ? 'leicht' : v < 0.65 ? 'normal' : v < 0.85 ? 'stark' : 'brutal')]] as const) {
   const i = $<HTMLInputElement>(id), o = i.previousElementSibling!; i.value = String(pick[k]); const p = () => { o.textContent = f(Number(i.value)); fill(i); }; i.oninput = () => { pick[k] = Number(i.value); p(); save(); }; p();
 }
 
@@ -152,13 +152,13 @@ const pc = (v: number) => Math.round(v * 100) + ' %';
 function crosshair() { const c = $('cross'); c.style.setProperty('--k', S.crossColor); c.style.setProperty('--g', String(S.crossSize)); c.dataset.form = S.cross; }
 crosshair();
 $('ctlopts').replaceChildren(
+  check('Vollbild beim Spielen', S.full, (v) => { S.full = v; save(); }),
   range('Maus-Tempo', 0.1, 4, 0.05, S.sens, (v) => v.toFixed(2).replace('.', ','), (v) => { S.sens = v; save(); }), range('Tempo beim Zielen', 0.2, 2, 0.05, S.aimSens, (v) => v.toFixed(2).replace('.', ','), (v) => { S.aimSens = v; save(); }),
   select('Fadenkreuz', [['kreuz', 'Kreuz'], ['punkt', 'Punkt'], ['beides', 'Kreuz und Punkt']], S.cross, (v) => { S.cross = v as typeof S.cross; crosshair(); save(); }),
   select('Farbe des Fadenkreuzes', [['#ffffff', 'Weiß'], ['#ffd02e', 'Gelb'], ['#5dff6b', 'Grün'], ['#4fe9ff', 'Türkis'], ['#ff5cc8', 'Pink']], S.crossColor, (v) => { S.crossColor = v; crosshair(); save(); }),
   range('Größe des Fadenkreuzes', 0.5, 2.5, 0.1, S.crossSize, pc, (v) => { S.crossSize = v; crosshair(); save(); }),
   range('Sichtfeld', 70, 130, 1, S.fov, (v) => v + '°', (v) => { S.fov = v; save(); }), range('Musik im Menü', 0, 1, 0.05, S.music, pc, (v) => { S.music = v; sound.start(); sound.musicVolume(v, !$('menu').hidden); save(); }), range('Lautstärke', 0, 1, 0.05, S.volume, pc, (v) => { S.volume = v; sound.volume(v); save(); }), range('Kamera-Wackeln', 0, 1, 0.05, S.shake, pc, (v) => { S.shake = v; save(); }), range('Blitze und Aufleuchten', 0, 1, 0.05, S.flash, pc, (v) => { S.flash = v; save(); }), check('Schadenszahlen', S.dmgNumbers, (v) => { S.dmgNumbers = v; save(); }),
 );
-const keyName = (c: string) => c.replace(/^Key|^Digit/, '').replace('ShiftLeft', 'Shift links').replace('Space', 'Leertaste').replace('ControlLeft', 'Strg links').replace(/^Arrow/, 'Pfeil ');
 $('tricks').replaceChildren(...([
   ['Abpraller', 'Dash gegen eine Wand: du prallst ab und bekommst Energie zurück. Schau nach oben, dann geht es höher.'],
   ['Stampfer', 'In der Luft auf Rutschen drücken: du stampfst runter. Gleich danach springen schleudert dich hoch, ein Dash nach vorn.'],
@@ -169,19 +169,22 @@ $('keys').replaceChildren(...(Object.keys(ACTIONS) as Action[]).map((a) => {
   const r = el('div', 'row', ACTIONS[a][1]), b = el('button', '', keyName(S.keys[a])) as HTMLButtonElement; r.append(b);
   b.onclick = () => { b.textContent = 'Taste drücken'; b.classList.add('wait'); addEventListener('keydown', (e) => { e.preventDefault(); e.stopImmediatePropagation(); if (e.code !== 'Escape') S.keys[a] = e.code; b.textContent = keyName(S.keys[a]); b.classList.remove('wait'); save(); }, { once: true, capture: true }); };
   return r;
-}), el('p', 'note', 'Linke Maustaste schießt, rechte zielt, Mausrad wechselt die Waffe, Seitentasten lösen den Dash aus.'));
+}), el('p', 'note', `Linke Maustaste schießt, rechte zielt, Mausrad wechselt die Waffe, Seitentasten lösen den Dash aus. ${canGuard ? 'Strg + W würde sonst den Tab schließen. Im Vollbild fängt Cranker das ab, lass es also an.' : 'Dein Browser schließt bei Strg + W den Tab und Cranker kann das nicht abfangen, er fragt nur vorher nach. Rutsch hier besser mit C, das geht immer.'}`));
 
 // ---- Spiel starten ----
+// Sicherheitsnetz für Strg + W: mitten in der Runde fragt der Browser nach, statt den Tab zu schließen
+addEventListener('beforeunload', (e) => { if (game && input.locked && !input.touch) e.preventDefault(); });
 const error = (t: string) => ($('error').textContent = t);
 function showMenu(on: boolean) { $('menu').hidden = !on; $('hud').hidden = on; $('touch').hidden = on || !input.touch; $('quit').hidden = !on || !game; $('golabel').textContent = game ? 'Weiter' : 'Spielen'; document.body.classList.toggle('pause', !!game); $('invite').hidden = !on || !game || game.local; levelName(); sound.music(on && !game); if (!on && tab !== 'play') openTab('play'); }
-function leave(why = '') { game?.close(); game = null; hud.spawned(); input.unlock(); backdrop(); showMenu(true); error(why); }
+function leave(why = '') { game?.close(); game = null; if (!input.touch && document.fullscreenElement) void document.exitFullscreen().catch(() => {}); hud.spawned(); input.unlock(); backdrop(); showMenu(true); error(why); }
 input.onLock = (l) => showMenu(!l);
 $('quit').onclick = () => leave();
 
 async function start() {
   const b = $<HTMLButtonElement>('go'); error(''); sound.start();
   if (input.touch) void document.documentElement.requestFullscreen?.().then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.('landscape')).catch(() => {});
-  const locked = input.lock(document.body);
+  // Erst die Maus, dann das Vollbild: das Vollbild verbraucht den Klick, danach gäbe der Browser die Maus nicht mehr her
+  const locked = input.lock(document.body).then(async (ok) => { if (ok && !input.touch && S.full) await guardKeys(); return ok; });
   if (!game) {
     b.disabled = true;
     try {

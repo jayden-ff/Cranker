@@ -39,7 +39,7 @@ export type ServerMsg =
 export interface RemoteState {
   id: number; x: number; y: number; z: number; yaw: number; pitch: number;
   grounded: boolean; crouched: boolean; sliding: boolean; alive: boolean; aim: boolean; shield: boolean; /** im Turbo */ hot: boolean;
-  weapon: number; hp: number;
+  weapon: number; hp: number; /** Lehnen, -1 bis 1 */ lean: number;
 }
 export interface ProjState { id: number; w: number; x: number; y: number; z: number }
 export interface Snapshot {
@@ -80,9 +80,9 @@ export function decodeCmds(buf: ArrayBuffer): Cmd[] | null {
 }
 
 const MOVE_F = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'coyote', 'jumpBuf', 'slideCd', 'dashCd', 'wallT', 'spring',
-  'yaw', 'spin', 'press', 'pressT', 'dashT', 'bounceT', 'chainT', 'hot'] as const;
+  'yaw', 'spin', 'press', 'pressT', 'dashT', 'bounceT', 'chainT', 'hot', 'lean'] as const;
 const OWN = 4 + 4 + 1 + 1 + 4 + MOVE_F.length * 4 + 4 + 3 + 2 + 1 + 1 + 1 + 1 + 1 + 1 + 8;
-const REM = 1 + 6 + 2 + 1 + 1 + 1 + 1;
+const REM = 1 + 6 + 2 + 1 + 1 + 1 + 1 + 1;
 const P = 256;
 
 export function encodeSnap(s: Snapshot): ArrayBuffer {
@@ -99,7 +99,7 @@ export function encodeSnap(s: Snapshot): ArrayBuffer {
   u8(s.players.length);
   for (const p of s.players) {
     u8(p.id); i16(p.x * P); i16(p.y * P); i16(p.z * P); i16(p.yaw / Math.PI * 32767); v.setInt8(o, Math.round(p.pitch * 80)); o++;
-    u8((p.grounded ? 1 : 0) | (p.crouched ? 2 : 0) | (p.sliding ? 4 : 0) | (p.alive ? 8 : 0) | (p.aim ? 16 : 0) | (p.shield ? 32 : 0) | (p.hot ? 64 : 0)); u8(p.weapon); u8(Math.ceil(Math.max(0, p.hp)));
+    u8((p.grounded ? 1 : 0) | (p.crouched ? 2 : 0) | (p.sliding ? 4 : 0) | (p.alive ? 8 : 0) | (p.aim ? 16 : 0) | (p.shield ? 32 : 0) | (p.hot ? 64 : 0)); u8(p.weapon); u8(Math.ceil(Math.max(0, p.hp))); v.setInt8(o, Math.round(p.lean * 100)); o++;
   }
   u8(s.projectiles.length);
   for (const p of s.projectiles) { u8(p.id & 255); u8(p.w); i16(p.x * P); i16(p.y * P); i16(p.z * P); }
@@ -121,7 +121,7 @@ export function decodeSnap(buf: ArrayBuffer): Snapshot {
   const players: RemoteState[] = [];
   for (let n = u8(); n > 0; n--) {
     const id = u8(), x = i16() / P, y = i16() / P, z = i16() / P, yaw = i16() / 32767 * Math.PI, pitch = v.getInt8(o++) / 80, b = u8();
-    players.push({ id, x, y, z, yaw, pitch, grounded: !!(b & 1), crouched: !!(b & 2), sliding: !!(b & 4), alive: !!(b & 8), aim: !!(b & 16), shield: !!(b & 32), hot: !!(b & 64), weapon: u8(), hp: u8() });
+    players.push({ id, x, y, z, yaw, pitch, grounded: !!(b & 1), crouched: !!(b & 2), sliding: !!(b & 4), alive: !!(b & 8), aim: !!(b & 16), shield: !!(b & 32), hot: !!(b & 64), weapon: u8(), hp: u8(), lean: v.getInt8(o++) / 100 });
   }
   const projectiles: ProjState[] = [];
   for (let n = u8(); n > 0; n--) projectiles.push({ id: u8(), w: u8(), x: i16() / P, y: i16() / P, z: i16() / P });

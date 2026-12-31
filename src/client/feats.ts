@@ -5,7 +5,7 @@ import type { Sound } from './audio';
 import { badgeArt } from './badges';
 import { el } from './hud';
 import { JOB_XP, type Profile } from './profile';
-import type { Settings } from './settings';
+import { keyName, type Settings } from './settings';
 
 const $ = (id: string) => document.getElementById(id)!;
 type State = Extract<ServerMsg, { t: 'state' }>;
@@ -17,7 +17,7 @@ const MULTI = ['', '', 'Doppelpack', 'Dreierpack', 'Viererpack', 'Fünferpack'];
 const STREAK: Record<number, string> = { 5: '5er-Serie', 10: '10er-Serie', 15: '15er-Serie', 20: '20er-Serie' };
 
 /** So viele Schritte der Einstiegshilfe sind Grundlagen, danach kommen die Tricks */
-const BASICS = (touch: boolean) => (touch ? 4 : 5);
+const BASICS = (touch: boolean) => (touch ? 4 : 6);
 
 /** Auszeichnungen, Erfahrung, Rundenabschluss und die Einstiegshilfe. Rechnet nur bei Ereignissen, nicht pro Bild. */
 export class Feats {
@@ -102,10 +102,10 @@ export class Feats {
 
   // ---- Einstiegshilfe: ein Schritt nach dem anderen, bis man ihn einmal gemacht hat ----
   private lessons(): [string, string][] {
-    const k = (a: keyof Settings['keys']) => this.s.keys[a].replace(/^Key|^Digit/, '').replace('ShiftLeft', 'Shift').replace('Space', 'Leertaste').replace('ControlLeft', 'Strg').replace(/^Arrow/, 'Pfeil ');
+    const k = (a: keyof Settings['keys']) => keyName(this.s.keys[a]);
     return this.touch ? [['MOVE', 'Links wischen: laufen. Rechts wischen: umsehen.'], ['FIRE', 'Feuer halten und dabei wischen: schießen und zielen zugleich.'], ['DASH', 'Dash: schleudert dich in Laufrichtung.'], ['SLIDE', 'Im Laufen auf Rutsch tippen: du wirst schneller und schwerer zu treffen.'],
         ['BOUNCE', 'Trick: Dash gegen eine Wand, und du prallst ab.'], ['STAMP', 'Trick: Spring irgendwo runter, tipp in der Luft auf Rutsch und dann auf Sprung.'], ['SPIN', 'Trick: Dreh dich im Flug halb um dich selbst. Das lädt deine Energie.']]
-      : [['MOVE', `Laufen: ${k('vor')} ${k('links')} ${k('zurueck')} ${k('rechts')}`], ['FIRE', 'Schießen: linke Maustaste. Zielen: rechte.'], ['JUMP', `Springen: ${k('sprung')}. An einer Wand geht es noch mal.`], ['DASH', `Dash: ${k('stoss')}. Schleudert dich in Laufrichtung.`], ['SLIDE', `Rutschen: im Laufen ${k('rutschen')} halten.`],
+      : [['MOVE', `Laufen: ${k('vor')} ${k('links')} ${k('zurueck')} ${k('rechts')}`], ['FIRE', 'Schießen: linke Maustaste. Zielen: rechte.'], ['JUMP', `Springen: ${k('sprung')}. An einer Wand geht es noch mal.`], ['DASH', `Dash: ${k('stoss')}. Schleudert dich in Laufrichtung.`], ['SLIDE', `Rutschen: im Laufen ${k('rutschen')} halten.`], ['LEAN', `Um die Ecke lehnen: ${k('lehnenL')} und ${k('lehnenR')} halten.`],
         ['BOUNCE', `Trick: ${k('stoss')} gegen eine Wand, und du prallst ab.`], ['STAMP', `Trick: Spring irgendwo runter, drück in der Luft ${k('rutschen')} und dann ${k('sprung')}.`], ['SPIN', 'Trick: Dreh dich im Flug halb um dich selbst. Das lädt deine Energie.']];
   }
   private teach(i: number) { const l = this.lessons(); this.step = i; if (i >= l.length) { this.step = -1; this.me.d.taught = this.me.d.tricks = true; this.me.save(); $('tip').textContent = 'Fünf verschiedene Tricks am Stück: dann hast du Turbo und bist viel schneller.'; $('tip').hidden = false; this.note = window.setTimeout(() => ($('tip').hidden = true), 3500); return; } $('tip').textContent = l[i][1]; $('tip').hidden = false;

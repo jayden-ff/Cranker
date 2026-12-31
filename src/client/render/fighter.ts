@@ -363,7 +363,7 @@ export class Figure {
   root = new THREE.Group(); tag: THREE.Sprite | null = null;
   private mesh: THREE.SkinnedMesh; private bones: THREE.Bone[]; private gun: THREE.Mesh; private fire: THREE.Mesh;
   private phase = Math.random() * 6; private weapon = -1; private px = 0; private py = 0; private pz = 0; private vx = 0; private vz = 0; private vy = 0; private t = Math.random() * 9; private seen = false;
-  private wRun = 0; private wAir = 0; private wCrouch = 0; private wSlide = 0; private hipYaw = 0; private fall = 0; private dip = 0; private was = true; private jolt = 0; private side = 1; private kick = 0; private flap = 0;
+  private wRun = 0; private wAir = 0; private wCrouch = 0; private wSlide = 0; private hipYaw = 0; private fall = 0; private dip = 0; private was = true; private jolt = 0; private side = 1; private kick = 0; private flap = 0; private lean = 0;
   /** Getroffen: der Oberkörper zuckt kurz */
   hit(k: number) { this.jolt = Math.min(1, this.jolt * 0.5 + k); this.side = -this.side; }
   /** Rückstoß beim Schießen */
@@ -410,6 +410,7 @@ export class Figure {
     this.hipYaw += (-turn * 0.8 - this.hipYaw) * ease(10); this.phase += dt * Math.min(speed, 13) * 1.5 * dir;
     const to = (on: boolean, now: number, k: number) => now + ((on ? 1 : 0) - now) * ease(k);
     this.wAir = to(!r.grounded && !r.sliding, this.wAir, 13); this.wSlide = to(r.sliding, this.wSlide, 14); this.wCrouch = to(r.crouched && !r.sliding, this.wCrouch, 15); this.wRun += (Math.min(1, speed / 6.5) - this.wRun) * ease(12); this.fall += (Math.max(-1, Math.min(1, -this.vy / 7)) - this.fall) * ease(9);
+    this.lean += (r.lean - this.lean) * ease(20);
     const run = this.wRun, slide = this.wSlide, crouch = Math.max(this.wCrouch, this.dip * 0.45) * (1 - slide), air = this.wAir * (1 - slide), f = this.fall * 0.5 + 0.5, breath = Math.sin(this.t * 1.9) * (1 - run);
 
     // Winkel für Oberschenkel, Knie und Fuß
@@ -421,10 +422,10 @@ export class Figure {
       return [lerp(a, i ? 1.6 : 1.33, slide), lerp(k, i ? 2.15 : 0.12, slide), lerp(ft, i ? -0.2 : 1.35, slide)];
     };
     const l = [pose(0), pose(1)], drop = Math.max(...l.map(([a, k]) => 0.02 + THIGH * Math.cos(a) + SHIN * Math.cos(a - k))) + ANKLE;
-    const lean = lerp(lerp(lerp(-0.04, -0.2 * Math.max(-0.4, Math.min(1, fwd / 7)), run), -0.55, crouch), 0.5, slide) - air * 0.1, roll = lerp(-right * 0.012, 0.1, slide);
+    const lean = lerp(lerp(lerp(-0.04, -0.2 * Math.max(-0.4, Math.min(1, fwd / 7)), run), -0.55, crouch), 0.5, slide) - air * 0.1, roll = lerp(-right * 0.012, 0.1, slide) - this.lean * 0.22;
     // Im vollen Schritt fliegen beide Füße kurz, statt dass der ganze Körper absackt
     const stand = lerp(drop, Math.max(drop, 0.83), Math.max(run * 0.9, air) * (1 - crouch) * (1 - slide));
-    hip.set(0, stand + Math.abs(Math.cos(this.phase)) * 0.03 * run * (1 - crouch) * (1 - air) * (1 - slide), slide * 0.1 + crouch * 0.12);
+    hip.set(this.lean * 0.22, stand + Math.abs(Math.cos(this.phase)) * 0.03 * run * (1 - crouch) * (1 - air) * (1 - slide), slide * 0.1 + crouch * 0.12);
     hipQ.setFromEuler(e.set(lean * 0.35, this.hipYaw * (1 - slide), roll)); this.bones[B.HIP].position.copy(hip); this.bones[B.HIP].quaternion.copy(hipQ);
     for (let i = 0; i < 2; i++) {
       const [a, k, ft] = l[i], m = i ? -1 : 1, spread = m * (0.17 * (1 - run) + crouch * 0.28 + slide * 0.12);
@@ -436,7 +437,7 @@ export class Figure {
 
     if (this.jolt > 0) this.jolt = Math.max(0, this.jolt - dt * 6); this.kick = Math.max(0, this.kick - dt * 9);
     const shake = Math.sin(this.jolt * 9) * this.jolt * 0.2 * this.side, twist = -0.42 + Math.sin(this.phase) * 0.09 * run;
-    chestQ.setFromEuler(e.set(lean + r.pitch * 0.35 + this.kick * 0.04 + this.jolt * 0.1, twist, roll + shake)); chest.set(0, 0.1, 0).applyQuaternion(hipQ).add(hip);
+    chestQ.setFromEuler(e.set(lean + r.pitch * 0.35 + this.kick * 0.04 + this.jolt * 0.1, twist, roll + shake - this.lean * 0.32)); chest.set(0, 0.1, 0).applyQuaternion(hipQ).add(hip);
     this.bones[B.CHEST].position.copy(chest); this.bones[B.CHEST].quaternion.copy(chestQ);
     this.bones[B.HEAD].position.set(0, NECK - 1 + breath * 0.003, 0).applyQuaternion(chestQ).add(chest); headQ.setFromEuler(e.set(r.pitch * 0.75 + lerp(0, 0.12, crouch), -0.05, shake * 0.6 - 0.05)); this.bones[B.HEAD].quaternion.copy(headQ);
 

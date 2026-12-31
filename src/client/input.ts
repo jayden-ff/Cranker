@@ -2,7 +2,21 @@ import { Btn } from '../shared/constants';
 import { clamp, wrapAngle } from '../shared/math';
 import type { Action, Settings } from './settings';
 
-const MAP: Partial<Record<Action, number>> = { vor: Btn.F, zurueck: Btn.B, links: Btn.L, rechts: Btn.R, sprung: Btn.JUMP, rutschen: Btn.CROUCH, stoss: Btn.DASH, laden: Btn.RELOAD };
+const MAP: Partial<Record<Action, number>> = { vor: Btn.F, zurueck: Btn.B, links: Btn.L, rechts: Btn.R, sprung: Btn.JUMP, rutschen: Btn.CROUCH, stoss: Btn.DASH, laden: Btn.RELOAD, lehnenL: Btn.LEAN_L, lehnenR: Btn.LEAN_R };
+/** Rutscht immer mit, wenn die Taste sonst nichts tut: für Browser, in denen Strg + W den Tab schließt */
+const SPARE = 'KeyC';
+
+type Keyboard = { lock(codes?: string[]): Promise<void> };
+const keyboard = (navigator as unknown as { keyboard?: Partial<Keyboard> }).keyboard;
+/** Kann dieser Browser Strg + W an die Seite geben? Bisher nur Chrome, Edge und Verwandte, und nur im Vollbild. */
+export const canGuard = typeof keyboard?.lock === 'function';
+export async function guardKeys() {
+  try {
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    // Escape fehlt absichtlich: es soll wie gewohnt sofort aus dem Spiel führen
+    await keyboard?.lock?.([...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c) => 'Key' + c).concat([...'0123456789'].map((c) => 'Digit' + c), 'Tab', 'Space', 'ControlLeft', 'ShiftLeft', 'F4'));
+  } catch { /* Vollbild verboten, zum Beispiel in einer Vorschau: dann hilft die Nachfrage beim Schließen */ }
+}
 
 export class Input {
   yaw = 0; pitch = 0; slot = 0; dx = 0; dy = 0; locked = false; touch = matchMedia('(pointer: coarse)').matches; board = false; zoom = 1;
@@ -13,17 +27,18 @@ export class Input {
   constructor(private s: Settings) {
     addEventListener('keydown', (e) => {
       if (!this.locked) return;
-      if (e.code === 'Tab' || e.code === 'Space' || e.code === 'Quote' || e.code === 'Slash') e.preventDefault();
+      if (e.ctrlKey || e.code === 'Tab' || e.code === 'Space' || e.code === 'Quote' || e.code === 'Slash') e.preventDefault();
       if (e.repeat) return;
       this.down.add(e.code); const k = this.s.keys;
-      for (const [a, b] of Object.entries(MAP)) if (k[a as Action] === e.code) this.tapped |= b;
+      for (const [a, b] of Object.entries(MAP)) if (k[a as Action] === e.code) this.tapped |= b; if (this.spare(e.code)) this.tapped |= Btn.CROUCH;
       if (e.code === k.waffe1) this.slot = 0; if (e.code === k.waffe2) this.slot = 1; if (e.code === k.tafel) this.board = true;
     });
     addEventListener('keyup', (e) => { this.down.delete(e.code); if (e.code === this.s.keys.tafel) this.board = false; });
     addEventListener('mousedown', (e) => { if (!this.locked) return; this.mouse |= 1 << e.button; if (e.button === 0) this.tapped |= Btn.FIRE; if (e.button > 2) { e.preventDefault(); this.tapped |= Btn.DASH; } });
     addEventListener('mouseup', (e) => { this.mouse &= ~(1 << e.button); if (e.button > 2) e.preventDefault(); });
     addEventListener('contextmenu', (e) => { if (this.locked) e.preventDefault(); });
-    addEventListener('wheel', () => { if (this.locked) this.slot = 1 - this.slot; }, { passive: true });
+    // Strg + Mausrad würde die Seite zoomen, deshalb nicht passiv
+    addEventListener('wheel', (e) => { if (!this.locked) return; e.preventDefault(); this.slot = 1 - this.slot; }, { passive: false });
     addEventListener('blur', () => this.release());
     addEventListener('mousemove', (e) => {
       // einzelne Ausreißer mancher Browser verwerfen
@@ -32,6 +47,7 @@ export class Input {
     });
     document.addEventListener('pointerlockchange', () => { if (this.touch) return; this.locked = !!document.pointerLockElement; if (!this.locked) this.release(); this.onLock(this.locked); });
   }
+  private spare(code: string) { return code === SPARE && !Object.values(this.s.keys).includes(SPARE); }
   private turn(x: number, y: number, k: number) {
     const s = k * this.s.sens * (this.zoom < 1 ? this.zoom * this.s.aimSens : 1);
     this.yaw = wrapAngle(this.yaw - x * s); this.pitch = clamp(this.pitch - y * s, -1.54, 1.54); this.dx += x; this.dy += y;
@@ -48,6 +64,7 @@ export class Input {
     let b = this.tapped | this.tb; this.tapped = 0;
     if (!this.locked) return 0;
     for (const [a, v] of Object.entries(MAP)) if (this.down.has(this.s.keys[a as Action])) b |= v;
+    if (this.down.has(SPARE) && this.spare(SPARE)) b |= Btn.CROUCH;
     if (this.mouse & 1) b |= Btn.FIRE; if (this.mouse & 4) b |= Btn.AIM; if (this.mouse & 24) b |= Btn.DASH;
     if (this.stick.dy < -0.35) b |= Btn.F; if (this.stick.dy > 0.35) b |= Btn.B; if (this.stick.dx < -0.35) b |= Btn.L; if (this.stick.dx > 0.35) b |= Btn.R;
     return b;

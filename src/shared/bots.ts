@@ -1,5 +1,5 @@
 import { Btn, DT, EYE, EYE_CROUCH, type Cmd } from './constants';
-import { clamp, wrapAngle } from './math';
+import { clamp, lerp, wrapAngle } from './math';
 import type { Nav } from './nav';
 import type { Player, Room } from './room';
 import { WEAPONS } from './weapons';
@@ -21,15 +21,19 @@ export class Bot {
   private chase = 0;
   private fresh = 0;
   private seq = 0;
+  private hold = 0;
 
-  /** skill 0..1 */
+  /**
+   * skill 0..1. Unten sind Bots Übungsziele: sie bemerken einen spät, zielen grob, laufen dem Ziel hinterher
+   * und machen Pausen. Mit der Stärke wird alles davon enger, oben zielen sie so gut wie früher auf hohen Stufen.
+   */
   constructor(private skill: number, private rnd: () => number) {}
 
   reset(yaw: number) { this.path = []; this.i = 0; this.target = null; this.yaw = yaw; this.pitch = 0; this.seenFor = 0; }
 
   cmd(me: Player, room: Room, nav: Nav): Cmd {
     const m = me.move; let b = 0;
-    this.think -= DT;
+    this.think -= DT; this.hold -= DT;
     if (this.think <= 0) { this.think = 0.18 + this.rnd() * 0.12; this.pick(me, room); }
     const t = this.target && this.target.alive ? this.target : null;
     const w = WEAPONS[me.gun.weapons[me.gun.slot]];
@@ -64,7 +68,9 @@ export class Bot {
     this.errT -= DT;
     if (this.errT <= 0) {
       this.errT = 0.25 + this.rnd() * 0.3;
-      const e = 0.075 * (1.15 - this.skill);
+      // Grob am Anfang, ruhiger, je länger das Ziel zu sehen ist. Wer quer läuft, ist schwerer zu treffen
+      const cross = t ? Math.abs((t.move.vx * (t.move.z - m.z) - t.move.vz * (t.move.x - m.x)) / (Math.hypot(t.move.x - m.x, t.move.z - m.z) || 1)) : 0;
+      const e = lerp(0.2, 0.012, Math.sqrt(this.skill)) * (1 + Math.max(0, 1 - this.seenFor) * 0.8 + cross * lerp(0.09, 0.02, this.skill));
       this.errY = (this.rnd() - 0.5) * 2 * e; this.errP = (this.rnd() - 0.5) * 1.4 * e;
     }
     if (t) {
@@ -81,7 +87,7 @@ export class Bot {
       this.seenFor = 0;
       wantYaw = Math.atan2(-(tx - m.x), -(tz - m.z));
     }
-    const turn = (t ? 5 + this.skill * 7 : 7) * DT;
+    const turn = (t ? 2.2 + this.skill * 9.8 : 7) * DT;
     this.yaw = wrapAngle(this.yaw + clamp(wrapAngle(wantYaw - this.yaw), -turn, turn) * (t ? 0.85 : 1));
     this.pitch += clamp(wantPitch - this.pitch, -turn, turn) * 0.8;
 
@@ -122,12 +128,12 @@ export class Bot {
     if (t && w.melee && m.spring > 0.5 && dist > 4 && dist < 13 && this.skill > 0.25 && Math.abs(wrapAngle(wantYaw - this.yaw)) < 0.25 && fwd > 0.8 && this.rnd() < 0.05) b |= Btn.DASH;
 
     // Schießen
-    if (t && this.seenFor > 0.42 - this.skill * 0.27) {
+    if (t && this.seenFor > lerp(1.3, 0.15, Math.sqrt(this.skill))) {
       const off = Math.hypot(wrapAngle(wantYaw - this.yaw), wantPitch - this.pitch);
       if (w.zoom < 0.5 || dist > 24) b |= Btn.AIM;
       this.burst -= DT;
-      if (this.burst < -0.35 + this.skill * 0.25) this.burst = 0.3 + this.rnd() * 0.5;
-      if (off < (w.melee ? 0.4 : 0.09) && (this.burst > 0 || w.melee) && (w.auto || !(me.move.prev & Btn.FIRE)) && dist < (w.range ?? w.far)) b |= Btn.FIRE;
+      if (this.burst < -lerp(1.5, 0.1, Math.sqrt(this.skill))) this.burst = 0.25 + this.rnd() * (0.2 + this.skill * 0.4);
+      if (off < (w.melee ? 0.4 : 0.09) && (this.burst > 0 || w.melee) && (w.auto || !(me.move.prev & Btn.FIRE)) && dist < (w.range ?? w.far) && (w.auto || this.tap(w.rate))) b |= Btn.FIRE;
     }
     if (!t && !w.melee && me.gun.ammo[me.gun.slot] < w.mag * 0.5) b |= Btn.RELOAD;
 
@@ -148,6 +154,12 @@ export class Bot {
     return { seq: ++this.seq, buttons: b, yaw: this.yaw, pitch: clamp(this.pitch, -1.5, 1.5), slot: me.gun.ammo[0] === 0 && t && dist < 20 ? 1 : 0, viewTick: room.tick };
   }
 
+  /** Einzelschüsse: schwache Bots drücken langsamer ab, als die Waffe könnte */
+  private tap(rate: number) {
+    if (this.hold > 0) return false;
+    this.hold = rate * lerp(2.2, 1, this.skill); return true;
+  }
+
   private ahead(nav: Nav, x: number, z: number, gx: number, gz: number, y: number) {
     const n = nav.nodes[this.path[this.i + 3]], dx = n.x - x, dz = n.z - z, l = Math.hypot(dx, dz) || 1;
     return (dx * gx + dz * gz) / l > 0.95 && Math.abs(n.y - y) < 0.3;
@@ -155,12 +167,15 @@ export class Bot {
 
   private pick(me: Player, room: Room) {
     let best: Player | null = null, bd = Infinity;
-    const m = me.move, ey = m.y + EYE;
+    const m = me.move, ey = m.y + EYE, busy = new Map<Player, number>();
+    for (const o of room.players.values()) { busy.set(o, busy.get(o) ?? 0); const q = o !== me && o.alive ? o.bot?.target : null; if (q) busy.set(q, (busy.get(q) ?? 0) + 1); }
     for (const p of room.players.values()) {
       if (p === me || !p.alive || p.shield > 0 || room.friends(p, me)) continue;
       const dx = p.move.x - m.x, dz = p.move.z - m.z, d = Math.hypot(dx, dz);
-      if (d > 60 || d > bd) continue;
+      if (d > lerp(26, 60, this.skill) || d > bd) continue;
       const a = Math.abs(wrapAngle(Math.atan2(-dx, -dz) - this.yaw));
+      // Schwache Bots gehen nicht zu mehreren auf denselben los
+      if (p !== this.target && d > 5 && busy.get(p)! >= 1 + this.skill * 5) continue;
       if (a > 1.25 && d > 7 && p !== this.target) continue;
       if (!room.world.sees(m.x, ey, m.z, p.move.x, p.move.y + 1.2, p.move.z)) continue;
       best = p; bd = d;
