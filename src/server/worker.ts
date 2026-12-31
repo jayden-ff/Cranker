@@ -1,7 +1,8 @@
 import { SERVER_HZ } from '../shared/constants';
 import { isMap, MAP_IDS } from '../shared/maps';
-import { isMode, type ModeId } from '../shared/modes';
+import { isMode } from '../shared/modes';
 import type { ClientMsg } from '../shared/protocol';
+import type { Saved } from '../shared/lobby';
 import { Room, type MatchResult } from '../shared/room';
 
 export interface Env {
@@ -32,13 +33,17 @@ export default {
       const r = await env.DB.prepare('SELECT name, kills, deaths, wins FROM players ORDER BY kills DESC LIMIT 20').all();
       return json(r.results);
     }
+    if (url.pathname === '/api/room') {
+      const room = url.searchParams.get('room') ?? '';
+      return ROOM_ID.test(room) ? env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(req) : json({ error: 'room' }, 400);
+    }
     if (url.pathname === '/ws') {
       if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'websocket' }, 426);
       // Nur von der eigenen Seite aus verbinden
       const origin = req.headers.get('Origin');
       if (origin && new URL(origin).host !== url.host) return json({ error: 'origin' }, 403);
       const room = url.searchParams.get('room') ?? '';
-      if (!ROOM_ID.test(room) || !isMode(url.searchParams.get('mode'))) return json({ error: 'room' }, 400);
+      if (!ROOM_ID.test(room)) return json({ error: 'room' }, 400);
       return env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(req);
     }
     if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
@@ -46,74 +51,116 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
+/** Schließ-Codes, bei denen der Browser nicht von selbst neu verbindet */
+const GONE = { full: 4003, moved: 4001, idle: 4002 };
+/** So lange lässt sich eine unterbrochene Runde fortsetzen */
+const RESUME_MS = 180000;
+/** Wer so viele Sekunden nichts tut, macht Platz. Das spart auch Kontingent, wenn jemand den Tab vergisst. */
+const IDLE_S = 600;
+const KEEP_MS = 7 * 86400000;
+
+interface Link { ws: WebSocket; pid: number; seat: string; heard: number; bye: () => void }
+
 /** Ein Objekt pro Spielraum. Rechnet nur, solange jemand drin ist. */
 export class RoomObject implements DurableObject {
-  private room: Room | null = null;
+  private room: Room | null = null; private saved: (Saved & { at: number }) | null = null; private links = new Set<Link>();
   private timer: ReturnType<typeof setInterval> | null = null;
-  private last = 0; private debt = 0; private pending = 0; private told = 0;
+  private last = 0; private debt = 0; private told = 0; private kept = 0;
 
-  constructor(private ctx: DurableObjectState, private env: Env) {}
+  /** Nach einem Update oder einer Pause ist der Arbeitsspeicher leer, der Raum soll trotzdem weitergehen */
+  constructor(private ctx: DurableObjectState, private env: Env) {
+    void ctx.blockConcurrencyWhile(async () => { this.saved = (await ctx.storage.get<Saved & { at: number }>('raum')) ?? null; });
+  }
+
+  private open(url: URL): Room {
+    if (this.room) return this.room;
+    const id = url.searchParams.get('room')!, s = this.saved, old = s && isMode(s.mode) && isMap(s.map) ? s : null, seed = crypto.getRandomValues(new Uint32Array(1))[0], open = id.startsWith('OFFEN');
+    const m = url.searchParams.get('mode'), map = url.searchParams.get('map'), num = (k: string, std: number, lo: number, hi: number) => { const v = url.searchParams.get(k), n = Number(v); return v && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : std; };
+    this.room = new Room({
+      id, open, mode: old?.mode ?? (isMode(m) ? m : 'ffa'), map: old?.map ?? (isMap(map) ? map : MAP_IDS[seed % MAP_IDS.length]),
+      fill: open ? 6 : old?.fill ?? Math.round(num('fill', 6, 1, 12)), botSkill: open ? 0.3 : old?.skill ?? num('skill', 0.3, 0, 1),
+      rotate: true, seed, onResult: (r) => this.ctx.waitUntil(this.save(r)),
+    }, old ?? undefined, !!old && Date.now() - old.at < RESUME_MS);
+    this.ctx.waitUntil(this.ctx.storage.setAlarm(Date.now() + KEEP_MS));
+    return this.room;
+  }
+  private keep() { if (!this.room) return; this.kept = Date.now(); this.saved = { ...this.room.lobby.save(), at: this.kept }; this.ctx.waitUntil(this.ctx.storage.put('raum', this.saved)); }
+  /** Räume, die eine Woche keiner mehr braucht, verschwinden ganz */
+  async alarm() { if (this.room) await this.ctx.storage.setAlarm(Date.now() + KEEP_MS); else { this.saved = null; await this.ctx.storage.deleteAll(); } }
 
   async fetch(req: Request): Promise<Response> {
-    const url = new URL(req.url), id = url.searchParams.get('room')!, mode = url.searchParams.get('mode') as ModeId, map = url.searchParams.get('map');
-    if ((this.room?.humans ?? 0) + this.pending >= MAX_PLAYERS) return json({ error: 'voll' }, 409);
-    if (!this.room) {
-      const seed = crypto.getRandomValues(new Uint32Array(1))[0];
-      this.room = new Room({ id, mode, map: isMap(map) ? map : MAP_IDS[seed % MAP_IDS.length], fill: 6, botSkill: 0.3, rotate: true, seed, onResult: (r) => this.ctx.waitUntil(this.save(r)) });
+    const url = new URL(req.url), id = url.searchParams.get('room')!;
+    if (url.pathname === '/api/room') {
+      const r = this.room, names = r ? [...r.players.values()].filter((p) => !p.bot && !p.mob).map((p) => p.name) : [];
+      return json({ names, mode: r?.opt.mode ?? this.saved?.mode ?? null, map: r?.map.id ?? this.saved?.map ?? null, full: names.length >= MAX_PLAYERS });
     }
     const { 0: client, 1: ws } = new WebSocketPair();
     ws.accept();
     ws.binaryType = 'arraybuffer';
-    this.pending++;
-    let pid = 0, done = false, count = 0, since = Date.now();
-    // Wer sich nach dem Verbinden nicht meldet, belegt keinen Platz
-    const hello = setTimeout(() => ws.close(1008, 'join'), 8000);
-    const bye = () => {
+    let done = false, count = 0, since = Date.now();
+    const link: Link = { ws, pid: 0, seat: '', heard: Date.now(), bye: () => {
       if (done) return;
-      done = true; clearTimeout(hello);
-      if (pid) this.room?.leave(pid); else this.pending--;
-      this.afterChange(mode, id);
-    };
+      done = true; clearTimeout(hello); this.links.delete(link);
+      if (link.pid) { this.room?.leave(link.pid); this.afterChange(id); }
+    } };
+    // Wer sich nach dem Verbinden nicht meldet, belegt keinen Platz
+    const hello = setTimeout(() => { ws.close(1008, 'join'); link.bye(); }, 8000);
     ws.addEventListener('message', (e) => {
       if (done) return;
-      const now = Date.now();
+      const now = link.heard = Date.now();
       if (now - since > 1000) { since = now; count = 0; }
-      if (++count > 80) { ws.close(1008, 'flood'); bye(); return; }
+      if (++count > 80) { ws.close(1008, 'flood'); link.bye(); return; }
       const data = e.data as string | ArrayBuffer;
       if ((typeof data === 'string' ? data.length : data.byteLength) > 512) return;
-      if (pid) { this.room?.receive(pid, data); return; }
-      if (typeof data !== 'string' || !this.room) return;
+      if (link.pid) { this.room?.receive(link.pid, data); return; }
+      if (typeof data !== 'string') return;
       let m: ClientMsg; try { m = JSON.parse(data); } catch { return; }
       if (m?.t !== 'join') return;
-      clearTimeout(hello); this.pending--;
-      const token = typeof m.token === 'string' && /^[0-9a-f-]{36}$/.test(m.token) ? m.token : null;
-      pid = this.room.join(cleanName(m.name), Number(m.primary), token, (d) => { try { ws.send(d); } catch { bye(); } }, null, m.look).id;
-      this.afterChange(mode, id);
+      const uuid = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/.test(v) ? v : null), token = uuid(m.token); link.seat = uuid(m.seat) ?? '';
+      // Derselbe Tab noch einmal: die alte Verbindung hängt nur noch, die neue übernimmt ihren Platz
+      if (link.seat) for (const l of [...this.links]) if (l !== link && l.seat === link.seat) { l.ws.close(GONE.moved, 'moved'); l.bye(); }
+      const room = this.open(url);
+      if (room.humans >= MAX_PLAYERS) { ws.close(GONE.full, 'full'); link.bye(); return; }
+      clearTimeout(hello); this.links.add(link);
+      link.pid = room.join(this.unique(cleanName(m.name)), Number(m.primary), token, (d) => { try { ws.send(d); } catch { link.bye(); } }, null, m.look, link.seat).id;
+      this.afterChange(id);
     });
-    ws.addEventListener('close', bye); ws.addEventListener('error', bye);
+    ws.addEventListener('close', link.bye); ws.addEventListener('error', link.bye);
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  private afterChange(mode: string, id: string) {
+  /** Zwei Spieler mit demselben Namen kann niemand auseinanderhalten */
+  private unique(name: string) { const used = new Set([...(this.room?.players.values() ?? [])].map((p) => p.name)); let n = name; for (let i = 2; used.has(n); i++) n = `${name.slice(0, 13)} ${i}`; return n; }
+
+  private afterChange(id: string) {
     const n = this.room?.humans ?? 0;
     if (n > 0 && !this.timer) {
       this.last = Date.now(); this.debt = 0;
       this.timer = setInterval(() => {
         const now = Date.now(); this.debt = Math.min(this.debt + (now - this.last) / 1000, 0.25); this.last = now;
         while (this.debt >= 1 / SERVER_HZ) { this.debt -= 1 / SERVER_HZ; this.room?.step(); }
+        if (now - this.kept > 5000) { this.keep(); this.sweep(now); }
         // Lebenszeichen, damit die Raumsuche weiß, dass hier noch gespielt wird
-        if (now - this.told > 60000) this.report(mode, id);
+        if (now - this.told > 60000) this.report(id);
       }, 1000 / SERVER_HZ / 2);
     } else if (n === 0) {
       if (this.timer) clearInterval(this.timer);
       this.timer = null;
-      if (!this.pending) this.room = null;
+      if (this.room) { this.keep(); this.room = null; }
     }
-    this.report(mode, id);
+    this.report(id);
+  }
+  /** Verbindungen aufräumen, die tot sind oder an denen niemand mehr sitzt */
+  private sweep(now: number) {
+    for (const l of [...this.links]) {
+      const quiet = this.room?.players.get(l.pid)?.quiet ?? 0;
+      if (quiet > IDLE_S) { l.ws.close(GONE.idle, 'idle'); l.bye(); } else if (now - l.heard > 100000) { l.ws.close(1001, 'timeout'); l.bye(); }
+    }
   }
 
-  private report(mode: string, id: string) {
-    const n = this.room?.humans ?? 0; this.told = Date.now();
+  private report(id: string) {
+    if (!id.startsWith('OFFEN')) return;
+    const n = this.room?.humans ?? 0, mode = this.room?.opt.mode ?? this.saved?.mode; this.told = Date.now();
     this.ctx.waitUntil(this.env.LOBBY.get(this.env.LOBBY.idFromName('main')).fetch(`https://lobby/report?room=${id}&mode=${mode}&n=${n}`).then(() => {}, () => {}));
   }
 

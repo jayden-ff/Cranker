@@ -8,7 +8,9 @@
     "bindings": [
       { "name": "ROOMS", "class_name": "RoomObject" },
       { "name": "LOBBY", "class_name": "LobbyObject" }
-    ]
+    ],
+    // Sofort alle auf den neuen Stand: sonst träfen bis zu 5 Minuten lang neue Seiten auf alte Räume. Die Räume überstehen das, siehe lobby.ts
+    "code_update_strategy": { "mode": "immediate" }
   },
   // SQLite-Klassen, weil der kostenlose Tarif nur diese erlaubt
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject", "LobbyObject"] }],

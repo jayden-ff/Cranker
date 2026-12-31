@@ -6,13 +6,24 @@ import type { ModeId } from './modes';
 
 /** Text-Nachrichten Client -> Server */
 export type ClientMsg =
-  | { t: 'join'; name: string; primary: number; token?: string; look?: number }
+  /** seat = dieser Browser-Tab, damit man nach einem Abbruch seinen Platz zurückbekommt */
+  | { t: 'join'; name: string; primary: number; token?: string; look?: number; seat?: string }
   | { t: 'loadout'; primary: number; look?: number }
   /** Upgrade-Karte nehmen */
   | { t: 'pick'; i: number }
+  /** Menü offen: der Server lässt die Figur stehen, es müssen keine Eingaben mehr kommen */
+  | { t: 'pause'; on: boolean }
+  /** Stimme für die nächste Runde */
+  | { t: 'vote'; i: number }
+  | { t: 'team' }
+  /** Nur vom Gastgeber: sofort eine neue Runde mit diesen Einstellungen */
+  | { t: 'start'; mode: ModeId; map: MapId; fill: number; skill: number }
   | { t: 'ping'; at: number };
 
-export interface PlayerInfo { id: number; name: string; team: number; bot: boolean; kills: number; deaths: number; score: number; color: number; look?: number; /** eingesammelte Marken */ carry: number; /** Stufe der Drohne */ drone?: number }
+/** Stand des Raums. host 0 = kein Gastgeber; vote ist leer, solange die Runde läuft */
+export interface RoomInfo { host: number; open: boolean; mode: ModeId; map: MapId; /** mit Bots auffüllen bis */ fill: number; skill: number; vote: { mode: ModeId; map: MapId; n: number }[] }
+
+export interface PlayerInfo { id: number; name: string; team: number; bot: boolean; kills: number; deaths: number; score: number; color: number; look?: number; /** eingesammelte Marken */ carry: number; /** Stufe der Drohne */ drone?: number; /** Menü offen */ idle?: boolean }
 
 /** Ereignisse eines Server-Ticks */
 export type GameEvent =
@@ -44,6 +55,7 @@ export type ServerMsg =
   /** Upgrades: Werte für die Vorhersage, Stufen, Karten zur Wahl und wie viele Runden danach noch kommen */
   | { t: 'perks'; k: Perks; maxHp: number; lv: number[]; offer: number[] | null; more: number }
   | { t: 'ev'; l: GameEvent[] }
+  | ({ t: 'room' } & RoomInfo)
   | { t: 'pong'; at: number };
 
 export interface RemoteState {
