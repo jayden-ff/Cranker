@@ -14,12 +14,12 @@ export function raumstation(): MapDef {
   b.zone(0, 0, 5); b.zone(-19.5, 0, 4.5); b.zone(19.5, 0, 4.5);
 
   b.both((m) => {
-    m.box(0, -25.5, 66, 1, 0, 9, 'blech', HULL);
-    m.box(-33.5, 0, 1, 52, 0, 9, 'blech', HULL);
+    m.box(0, -25.5, 66, 1, 0, 9, 'platte', HULL);
+    m.box(-33.5, 0, 1, 52, 0, 9, 'platte', HULL);
     m.box(0, -24.9, 66, 0.3, 7.6, 0.5, 'putz', ORANGE);
     m.box(-32.9, 0, 0.3, 50, 7.6, 0.5, 'putz', ORANGE);
     // Halterung des Reaktors
-    m.box(-9.4, 0, 2, 3.4, 0, 6, 'blech', WHITE);
+    m.box(-9.4, 0, 2, 3.4, 0, 6, 'platte', WHITE);
     m.deco({ kind: 'neon', x: -10.46, y: 3, z: -1, h: 4.6, color: GLOW }); m.deco({ kind: 'neon', x: -10.46, y: 3, z: 1, h: 4.6, color: GLOW });
     // Treppe aus neun Platten, jede eine Stufe höher. Unter den hohen kann man durchlaufen.
     for (let i = 0; i < 9; i++) {
@@ -28,33 +28,33 @@ export function raumstation(): MapDef {
     }
     m.box(9.8, -14, 5.2, 12, 4.1, 0.4, 'stahl', DECK);
     m.box(8.2, -11.2, 0.7, 0.7, 0, 4.1, 'stahl', DARK); m.box(11.6, -11.2, 0.7, 0.7, 0, 4.1, 'stahl', DARK);
-    m.box(12.25, -12, 0.25, 5, 4.5, 0.9, 'blech', ORANGE);
+    m.box(12.25, -12, 0.25, 5, 4.5, 0.9, 'platte', ORANGE);
     // Galerie an der Längswand
     m.box(-2, -22.5, 60, 5, 4.1, 0.4, 'stahl', DECK);
     for (const x of [-22, -13, -4, 5, 16, 26]) m.box(x, -20.4, 0.7, 0.7, 0, 4.1, 'stahl', DARK);
-    m.box(-9, -20.1, 18, 0.25, 4.5, 0.9, 'blech', ORANGE);
-    m.box(20, -20.1, 9, 0.25, 4.5, 0.9, 'blech', ORANGE);
-    m.box(-15, -22.6, 2.2, 2.2, 4.5, 1.3, 'blech', WHITE);
-    m.box(4, -23.4, 4, 1.4, 4.5, 1.3, 'blech', BLUE);
+    m.box(-9, -20.1, 18, 0.25, 4.5, 0.9, 'platte', ORANGE);
+    m.box(20, -20.1, 9, 0.25, 4.5, 0.9, 'platte', ORANGE);
+    m.box(-15, -22.6, 2.2, 2.2, 4.5, 1.3, 'platte', WHITE);
+    m.box(4, -23.4, 4, 1.4, 4.5, 1.3, 'platte', BLUE);
     m.ramp(-30, -14, 4.4, 12, 0, 4.5, 3, 'stahl', DECK);
     // Labor: Raum mit begehbarem Dach
-    m.box(-25, 11.2, 11, 0.6, 0, 3.6, 'blech', BLUE);
-    m.box(-19.8, 13, 0.6, 3, 0, 3.6, 'blech', BLUE);
-    m.box(-19.8, 21.8, 0.6, 6, 0, 3.6, 'blech', BLUE);
-    m.box(-26, 18, 13.6, 14, 3.6, 0.4, 'blech', WHITE);
-    m.box(-26.5, 18, 2.4, 2.4, 0, 1.3, 'blech', ORANGE);
-    m.box(-17.6, 10, 2.6, 2.6, 0, 1.3, 'blech', WHITE);
-    m.box(-20.6, 9.6, 2.6, 2.6, 0, 2.6, 'blech', ORANGE);
+    m.box(-25, 11.2, 11, 0.6, 0, 3.6, 'platte', BLUE);
+    m.box(-19.8, 13, 0.6, 3, 0, 3.6, 'platte', BLUE);
+    m.box(-19.8, 21.8, 0.6, 6, 0, 3.6, 'platte', BLUE);
+    m.box(-26, 18, 13.6, 14, 3.6, 0.4, 'platte', WHITE);
+    m.box(-26.5, 18, 2.4, 2.4, 0, 1.3, 'platte', ORANGE);
+    m.box(-17.6, 10, 2.6, 2.6, 0, 1.3, 'platte', WHITE);
+    m.box(-20.6, 9.6, 2.6, 2.6, 0, 2.6, 'platte', ORANGE);
     // Frachtkisten und Trennwände als Deckung
-    m.box(-16, -1.5, 1.4, 8, 0, 2.6, 'blech', ORANGE);
-    m.box(-24.5, -3, 1.4, 5, 0, 1.3, 'blech', ORANGE);
-    m.box(-22, -12, 6, 1.4, 0, 2.6, 'blech', BLUE);
-    m.box(-14.5, -14.5, 2.4, 2.4, 0, 1.3, 'blech', WHITE);
-    m.box(-2, -15.5, 5, 1.4, 0, 1.3, 'blech', WHITE);
-    m.box(-11, 16.5, 2.6, 5, 0, 2.6, 'blech', DARK);
-    m.box(-13.4, 5.5, 2.2, 2.2, 0, 1.2, 'blech', WHITE);
-    m.box(20, -15, 3, 3, 0, 1.3, 'blech', ORANGE);
-    m.box(-4.5, 4.2, 2, 1.2, 0, 1.2, 'blech', WHITE);
+    m.box(-16, -1.5, 1.4, 8, 0, 2.6, 'platte', ORANGE);
+    m.box(-24.5, -3, 1.4, 5, 0, 1.3, 'platte', ORANGE);
+    m.box(-22, -12, 6, 1.4, 0, 2.6, 'platte', BLUE);
+    m.box(-14.5, -14.5, 2.4, 2.4, 0, 1.3, 'platte', WHITE);
+    m.box(-2, -15.5, 5, 1.4, 0, 1.3, 'platte', WHITE);
+    m.box(-11, 16.5, 2.6, 5, 0, 2.6, 'platte', DARK);
+    m.box(-13.4, 5.5, 2.2, 2.2, 0, 1.2, 'platte', WHITE);
+    m.box(20, -15, 3, 3, 0, 1.3, 'platte', ORANGE);
+    m.box(-4.5, 4.2, 2, 1.2, 0, 1.2, 'platte', WHITE);
     // Deko
     m.deco({ kind: 'sign', x: -2, y: 6.6, z: -24.9, s: 0.95, text: 'STATION 04', color: BLUE });
     for (const x of [-26, -14, 10, 22]) m.deco({ kind: 'neon', x, y: 6.4, z: -24.92, w: 7, color: GLOW });
@@ -73,7 +73,7 @@ export function raumstation(): MapDef {
       skyTop: 0x05070f, skyHorizon: 0x141c33, ground: 0x6a6d76,
       sun: [-0.45, 0.72, 0.5], sunColor: 0xf4f6ff, sunPower: 2.9,
       ambient: 0xb4c6ea, ambientGround: 0x5d6680, ambientPower: 1.7,
-      fog: 0x1a2340, fogNear: 70, fogFar: 260, horizon: 'mond', stars: true, lamps: 7, planet: { dir: [0.55, 0.42, -0.72], r: 0.2, color: 0x4f8fd0 },
+      fog: 0x1a2340, fogNear: 70, fogFar: 260, horizon: 'mond', clean: true, stars: true, lamps: 7, planet: { dir: [0.55, 0.42, -0.72], r: 0.2, color: 0x4f8fd0 },
     },
   };
 }

@@ -8,25 +8,25 @@ export function marktplatz(): MapDef {
   b.box(0, 0, 68, 52, -2, 2, 'pflaster', STONE);
   // Glockenturm auf einem Sockel
   b.box(0, 0, 12, 12, 0, 2.6, 'beton', SAND);
-  b.box(0, 0, 3.4, 3.4, 2.6, 5.4, 'putz', CREAM);
-  b.deco({ kind: 'dach', x: 0, y: 8, z: 0, s: 2.1, h: 2.4, color: TILE });
+  b.box(0, 0, 3.4, 3.4, 2.6, 9.4, 'putz', CREAM);
+  b.deco({ kind: 'dach', x: 0, y: 12, z: 0, s: 2.1, h: 3, color: TILE });
   b.zone(0, 0, 5.5, 2.6);
   b.zone(-21, 0, 5); b.zone(21, 0, 5);
 
   b.both((m) => {
     // Häuserzeilen: jedes Haus mit eigener Farbe, Höhe und Dach
     for (const [x, w, h, c] of [[-28, 12, 9, OCHRE], [-16, 12, 11, CREAM], [-3.5, 13, 9.6, ROSE], [9, 12, 10.6, SKY], [21, 12, 9.2, OCHRE], [30.5, 7, 11, CREAM]] as const) {
-      m.box(x, -28.5, w, 5, 0, h, 'putz', c); m.ramp(x, -28.5, w + 0.3, 5.6, h, 2.2, 3, 'ziegel', TILE);
+      m.box(x, -28.5, w, 5, 0, h, 'putz', c); m.ramp(x, -28.5, w, 5, h, 2.2, 3, 'ziegel', TILE);
       for (let k = -w / 2 + 2; k < w / 2 - 1; k += 3.4) m.deco({ kind: 'window', x: x + k, y: 7, z: -25.97, s: 0.95, color: h > 10 ? BLUE : GREEN });
     }
     for (const [z, w, h, c] of [[-20, 14, 10.4, ROSE], [-7, 12, 9, CREAM], [5, 12, 11, OCHRE], [18.5, 15, 9.6, SKY]] as const) {
-      m.box(-36.5, z, 5, w, 0, h, 'putz', c); m.ramp(-36.5, z, 5.6, w + 0.3, h, 2.2, 1, 'ziegel', TILE);
+      m.box(-36.5, z, 5, w, 0, h, 'putz', c); m.ramp(-36.5, z, 5, w, h, 2.2, 1, 'ziegel', TILE);
       for (let k = -w / 2 + 2; k < w / 2 - 1; k += 3.4) for (const y of [3.4, 7]) if (y > 4 || (z < 0 && z > -10)) m.deco({ kind: 'window', x: -33.97, y, z: z + k, s: 0.95, rot: 1, color: h > 10 ? GREEN : BLUE });
     }
     // Treppen auf den Sockel
     m.ramp(-9.5, 2.5, 7, 4, 0, 2.6, 0, 'beton', SAND);
     m.ramp(3.5, -9, 4, 6, 0, 2.6, 2, 'beton', SAND);
-    m.deco({ kind: 'window', x: 0, y: 6, z: -1.67, s: 0.7, rot: 2, color: GREEN });
+    m.deco({ kind: 'window', x: 0, y: 9.4, z: -1.67, s: 0.7, rot: 2, color: BLUE }); m.box(0, 0, 3.8, 3.8, 7.6, 0.35, 'beton', SAND); m.deco({ kind: 'window', x: 0, y: 5.4, z: -1.67, s: 0.7, rot: 2, color: GREEN });
     // Langer Balkon an der Nordseite
     m.box(0, -21, 40, 3.4, 4.2, 0.4, 'holz', WOOD);
     m.box(-9, -19.45, 14, 0.25, 4.6, 0.9, 'holz', BLUE);

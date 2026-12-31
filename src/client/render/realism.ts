@@ -34,6 +34,7 @@ const KIND: Record<Mat, { rust: number; wear: [number, number, number]; metal: n
   fels: { rust: 0, wear: [0.55, 0.34, 0.22], metal: 0, bevel: 0.1, grime: 0.4, macro: 0.55 },
   gras: { rust: 0, wear: [0.3, 0.3, 0.1], metal: 0, bevel: 0, grime: 0, macro: 0.8 },
   schnee: { rust: 0, wear: [0.85, 0.9, 0.96], metal: 0, bevel: 0.14, grime: 0, macro: 0.12 },
+  platte: { rust: 0, wear: [0.62, 0.66, 0.7], metal: 0.6, bevel: 0.05, grime: 0.3, macro: 0.08 },
   kachel: { rust: 0, wear: [0.95, 0.96, 0.96], metal: 0, bevel: 0.05, grime: 0.25, macro: 0.1 },
   eis: { rust: 0, wear: [0.8, 0.9, 0.95], metal: 0, bevel: 0, grime: 0, macro: 0.3 },
   leucht: { rust: 0, wear: [1, 1, 1], metal: 0, bevel: 0, grime: 0, macro: 0 },
@@ -48,9 +49,9 @@ const VERT = (extra: string, set: string) => (s: string) => s
 const sharpen = (s: string, bias: number) => { if (!bias) return s; for (const [c, n] of [['map_fragment', 'map'], ['roughnessmap_fragment', 'roughnessMap'], ['normal_fragment_maps', 'normalMap']] as const) s = s.replace(`#include <${c}>`, `${THREE.ShaderChunk[c].replace(new RegExp(`texture2D\\( ${n}, (\\w+) \\)`), `texture2D( ${n}, $1, ${bias.toFixed(2)} )`)}`); return s; };
 
 /** Karte: Flächen mit bekanntem Abstand zu ihren vier Kanten (Attribut `edge`, +50 heißt: Kante liegt an etwas an). */
-export function wearMap(m: THREE.MeshStandardMaterial, kind: Mat, noise: THREE.Texture, high: boolean, wet: number, mirror: Mirror | null, bias = 0) {
-  const k = KIND[kind], coat = (m as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial;
-  m.customProgramCacheKey = () => ['karte', kind, high, wet, !!mirror, bias].join();
+export function wearMap(m: THREE.MeshStandardMaterial, kind: Mat, noise: THREE.Texture, high: boolean, wet: number, mirror: Mirror | null, bias = 0, clean = false) {
+  const k = clean ? { ...KIND[kind], rust: 0 } : KIND[kind], coat = (m as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial;
+  m.customProgramCacheKey = () => ['karte', kind, high, wet, !!mirror, bias, clean].join();
   m.onBeforeCompile = (s) => {
     s.uniforms.tN = { value: noise }; if (mirror) { s.uniforms.tMir = mirror.tex; s.uniforms.mMir = mirror.mat; }
     s.vertexShader = VERT('attribute vec4 edge; varying vec4 vE;', 'vE=edge;')(s.vertexShader);

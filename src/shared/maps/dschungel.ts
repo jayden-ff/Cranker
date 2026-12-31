@@ -1,6 +1,6 @@
 import { Builder, type MapDef } from './builder';
 
-const GRASS = 0x6d8f45, MOSS = 0x8a9670, STONE = 0xa8a48c, OLD = 0x8b8b74, CLIFF = 0x6f7a58, SAND = 0xb59a6a, WOOD = 0x7a5636, PLANK = 0x9b7448;
+const GRASS = 0x8fae5a, MOSS = 0xb4c08c, STONE = 0xe0d8b8, OLD = 0xc6bf9c, CLIFF = 0x9aa67c, SAND = 0xb59a6a, WOOD = 0x7a5636, PLANK = 0x9b7448;
 
 /** Überwucherter Tempel im Dschungel. Zwei Bäche teilen die Map, oben auf dem Tempel sieht man alles. */
 export function dschungel(): MapDef {
@@ -35,7 +35,7 @@ export function dschungel(): MapDef {
     m.box(17, -17, 6, 1.4, 0, 1.3, 'holz', WOOD); m.box(24.5, -19, 2.4, 2.4, 0, 2.4, 'fels', OLD); m.box(29, -16, 3, 1.4, 0, 1.3, 'fels', STONE);
     m.box(-22, -15.4, 2, 2, 0, 1.3, 'fels', MOSS); m.box(12, -23.5, 1.4, 5, 0, 2.5, 'fels', MOSS);
     // Bäume: der Stamm hält auf, die Krone hängt weit oben
-    for (const [x, z, s, h] of [[-12, 7.4, 0.8, 9], [-30.5, -8, 0.9, 10], [19.5, -22.5, 1, 10], [-30.8, -14.8, 0.8, 8.5]] as const) { m.clip(x, z, s * 1.7, 0, h); m.deco({ kind: 'urwaldbaum', x, y: 0, z, s, h }); }
+    for (const [x, z, s, h] of [[-12, 7.4, 0.8, 9], [-30.5, -8, 0.9, 10], [19.5, -22.5, 1, 10], [-30.8, -14.8, 0.8, 8.5]] as const) { m.clip(x, z, s * 1.7, 0, 30); m.deco({ kind: 'urwaldbaum', x, y: 0, z, s, h }); }
     for (const [x, z, s] of [[-28, -29, 1.4], [-13, -29.5, 1.2], [3, -29, 1.5], [18, -29.3, 1.3], [-36, -20, 1.4], [-36, -5, 1.3], [-36, 11, 1.5]] as const) m.deco({ kind: 'urwaldbaum', x, y: 6, z, s, h: 6 + s * 3 });
     for (const [x, z] of [[-6, -16.3], [27, -24], [-23.6, 7.6]] as const) { m.clip(x, z, 0.4, 0, 5); m.deco({ kind: 'palme', x, y: 0, z, s: 0.95, h: 5.6 }); }
     // Pflanzen
@@ -51,7 +51,7 @@ export function dschungel(): MapDef {
     look: {
       skyTop: 0x5fa9b8, skyHorizon: 0xe8f0c8, ground: 0x3f5f38,
       sun: [0.5, 0.72, -0.42], sunColor: 0xfff0b8, sunPower: 3.1,
-      ambient: 0xcfe8cc, ambientGround: 0x64753f, ambientPower: 1.35,
+      ambient: 0xcfe8cc, ambientGround: 0x8a9460, ambientPower: 1.7,
       fog: 0xc4d8a8, fogNear: 34, fogFar: 150, horizon: 'wald', water: { y: -0.45, color: 0x3f8f7a }, wet: { fels: 0.35 }, grass: { on: 'gras', open: true, dry: false, n: 3000 },
     },
   };

@@ -1,6 +1,6 @@
 import { Builder, type MapDef } from './builder';
 
-const GROUND = 0x6f6480, FLOOR = 0x4a5468, PINK = 0xe0479a, NAVY = 0x2b3f7a, YELLOW = 0xf2b632, RED = 0xd23c3c, CREAM = 0xf3ead6, TURQ = 0x27a5a5, STEEL = 0x8d95a5, WOOD = 0x9a6a45;
+const GROUND = 0x9388a8, FLOOR = 0x4a5468, PINK = 0xe0479a, NAVY = 0x2b3f7a, YELLOW = 0xf2b632, RED = 0xd23c3c, CREAM = 0xf3ead6, TURQ = 0x27a5a5, STEEL = 0x8d95a5, WOOD = 0x9a6a45;
 
 /** Freizeitpark bei Nacht. In der Mitte der Autoscooter, darüber die Achterbahn als Laufweg. */
 export function freizeitpark(): MapDef {
@@ -59,9 +59,9 @@ export function freizeitpark(): MapDef {
     solids: b.solids, decor: b.decor, spawns: b.spawns, zones: b.zones, area: [34, 26], killY: -10,
     look: {
       skyTop: 0x14123c, skyHorizon: 0x7a4a86, ground: 0x2a2748,
-      sun: [0.4, 0.8, 0.35], sunColor: 0xc4b8ff, sunPower: 1.6,
-      ambient: 0xb3a8ea, ambientGround: 0x6a5570, ambientPower: 2.2,
-      fog: 0x4c3a6c, fogNear: 55, fogFar: 200, horizon: 'nachtstadt', stars: true, lamps: 11, wet: { pflaster: 0.55 },
+      sun: [0.4, 0.8, 0.35], sunColor: 0xc4b8ff, sunPower: 2,
+      ambient: 0xb3a8ea, ambientGround: 0x6a5570, ambientPower: 2.9,
+      fog: 0x4c3a6c, fogNear: 55, fogFar: 200, horizon: 'nachtstadt', clean: true, stars: true, lamps: 11, wet: { pflaster: 0.55 },
     },
   };
 }

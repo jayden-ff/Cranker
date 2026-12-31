@@ -22,10 +22,13 @@ export class Parts {
   get count() { return this.pos.length / 3; }
   y(i: number) { return this.pos[i * 3 + 1]; }
 
+  /** Blätter und Gras bleiben matt statt lackiert */
+  constructor(private leaf = false) {}
+
   add(g: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
     const s = g.index ? g.toNonIndexed() : g;
     s.applyMatrix4(tmp.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), new THREE.Vector3(sx, sy, sz)));
-    const p = s.getAttribute('position'), n = s.getAttribute('normal'), c = new THREE.Color(color), k = this.stuff ?? PBR[color] ?? [0, 0.4];
+    const p = s.getAttribute('position'), n = s.getAttribute('normal'), c = new THREE.Color(color), k = this.stuff ?? PBR[color] ?? [0, this.leaf && c.g > c.r * 1.1 && c.g > c.b * 1.3 ? 0.88 : 0.4];
     for (let i = 0; i < p.count; i++) {
       this.pos.push(p.getX(i), p.getY(i), p.getZ(i)); this.nor.push(n.getX(i), n.getY(i), n.getZ(i)); this.col.push(c.r, c.g, c.b); this.pbr.push(k[0], k[1]);
       // einfache Weltprojektion für Texturen

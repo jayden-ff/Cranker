@@ -95,9 +95,9 @@ function fill(i: HTMLInputElement) { i.style.setProperty('--p', ((Number(i.value
 const name = $<HTMLInputElement>('name'); name.value = S.name; name.oninput = () => { S.name = name.value.trim(); save(); };
 const paintWhere = radios($('where'), [], () => (pick.online ? 'online' : 'local'), (v) => { pick.online = v === 'online'; where(); });
 $('roomcode').oninput = () => where();
-function where() { $('localopt').hidden = pick.online; $('onlineopt').hidden = !pick.online; $('maps').dataset.note = pick.online && !$<HTMLInputElement>('roomcode').value.trim() ? 'Online legt der Raum die Map fest' : ''; paintWhere(); }
+function where() { $('localopt').hidden = pick.online; $('onlineopt').hidden = !pick.online; $('maps').dataset.note = pick.online && !$<HTMLInputElement>('roomcode').value.trim() ? 'Online legt der Raum die Map fest' : getMap(pick.map).blurb; paintWhere(); }
 radios($('modes'), MODE_IDS.map((m) => [m, MODES[m].name, MODES[m].blurb]), () => pick.mode, (v) => (pick.mode = v as ModeId));
-radios($('maps'), MAP_IDS.map((m) => [m, getMap(m).name, getMap(m).blurb]), () => pick.map, (v) => { pick.map = v as MapId; if (!game && shown !== pick.map) backdrop(); });
+radios($('maps'), MAP_IDS.map((m) => [m, getMap(m).name]), () => pick.map, (v) => { pick.map = v as MapId; where(); if (!game && shown !== pick.map) backdrop(); });
 radios($('guns'), PRIMARIES.map((i) => [String(i), WEAPONS[i].name, WEAPONS[i].hint]), () => String(S.primary), (v) => { S.primary = Number(v); game?.loadout(S.primary, me.d.look); armName(); play(S.primary); });
 function armName() { $('armname').textContent = WEAPONS[S.primary].name; }
 armName();

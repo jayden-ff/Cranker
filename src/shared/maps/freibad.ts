@@ -53,7 +53,7 @@ export function freibad(): MapDef {
       skyTop: 0x2f8fe0, skyHorizon: 0xd6f0fa, ground: 0x6a9a58,
       sun: [0.42, 0.85, 0.32], sunColor: 0xfff6dc, sunPower: 3.3,
       ambient: 0xd2ecfa, ambientGround: 0x9fb7a0, ambientPower: 1.3,
-      fog: 0xd6ecf2, fogNear: 70, fogFar: 220, horizon: 'wald', water: { y: -1.35, color: 0x3fc4dc }, grass: { on: 'gras', open: true, dry: false, n: 2200 },
+      fog: 0xd6ecf2, fogNear: 70, fogFar: 220, horizon: 'wald', clean: true, water: { y: -1.35, color: 0x3fc4dc }, grass: { on: 'gras', open: true, dry: false, n: 2200 },
     },
   };
 }

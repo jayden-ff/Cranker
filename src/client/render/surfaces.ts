@@ -106,6 +106,12 @@ const makers: Record<Mat, () => Fn> = {
     const a = fbm(94, 4, 5), d = fbm(95, 5, 5), e = fbm(96, 9, 4);
     return (u, v) => { const k = Math.max(step(0.012, 0, Math.abs(d(u, v) - 0.5)), step(0.008, 0, Math.abs(e(u, v) - 0.5)) * 0.6), s = a(u, v); return [0.86 + (s - 0.5) * 0.4 + k * 0.3, 0.5 - k * 0.12, 0.1 + step(0.55, 0.75, s) * 0.35 + k * 0.4]; };
   },
+  platte() {
+    const a = fbm(101, 6, 4), r = rng(102), t = Float32Array.from({ length: 16 }, () => r());
+    return (u, v) => { const row = Math.floor(v * 2), x = (u * 2) % 1, y = (v * 2) % 1, j = Math.min(step(0, 0.012, x) * step(1, 0.988, x), step(0, 0.02, y) * step(1, 0.98, y));
+      const rx = Math.min(x, 1 - x) * 2, ry = Math.min(y, 1 - y), n = step(0.024, 0.014, Math.hypot(rx / 2 - 0.05, ry - 0.05)), s = a(u, v), k = t[(row * 4 + Math.floor(u * 2)) % 16];
+      return [(0.52 + 0.46 * j) * (0.96 + k * 0.08) + (s - 0.5) * 0.1 - n * 0.18, j * 0.6 + n * 0.25, 0.42 + s * 0.2 + (1 - j) * 0.3]; };
+  },
   kachel() {
     const a = fbm(97, 6, 4), r = rng(98), t = Float32Array.from({ length: 256 }, () => r());
     return (u, v) => { const x = (u * 16) % 1, y = (v * 16) % 1, j = Math.min(step(0, 0.05, x) * step(1, 0.95, x), step(0, 0.05, y) * step(1, 0.95, y)), k = t[Math.floor(v * 16) % 16 * 16 + Math.floor(u * 16) % 16], s = a(u, v); return [0.72 + j * (0.24 + (k - 0.5) * 0.1) + (s - 0.5) * 0.08, j * 0.7, 0.75 - j * 0.58 + s * 0.12]; };

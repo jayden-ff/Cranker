@@ -30,6 +30,8 @@ export interface MapLook {
   /** Schneefall und Schneehauben */
   snow?: boolean;
   stars?: boolean;
+  /** Alles gepflegt: kein Rost auf Blech und Stahl */
+  clean?: boolean;
   /** Stärke des Lampenlichts, das beim Laden in die Flächen gebacken wird */
   lamps?: number;
   /** Planet am Himmel: Richtung, Größe, Farbe */

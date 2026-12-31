@@ -175,7 +175,7 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
     if (g.material === 0) return new THREE.MeshLambertMaterial(common);
     const std = { ...common, normalMap: surf?.normal ?? null, normalScale: new THREE.Vector2(0.8, 0.8), roughnessMap: surf?.rough ?? null, roughness: surf ? 1 : 0.8, metalness: m === 'stahl' ? 0.55 : 0, envMapIntensity: hard ? 1 : 0.55 };
     const mat = g.material === 2 && m === 'blech' ? new THREE.MeshPhysicalMaterial({ ...std, clearcoat: 0.6, clearcoatRoughness: 0.2 }) : new THREE.MeshStandardMaterial(std);
-    if (noise) wearMap(mat, m, noise, g.material === 2, map.look.wet?.[m] ?? 0, m === 'pflaster' ? mirror : null, g.msaa === 1 ? -0.8 : 0);
+    if (noise) wearMap(mat, m, noise, g.material === 2, map.look.wet?.[m] ?? 0, m === 'pflaster' ? mirror : null, g.msaa === 1 ? -0.8 : 0, map.look.clean);
     return mat;
   };
   const first = g.msaa === 1 ? new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }) : null;
@@ -194,7 +194,7 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
   if (noise) wearParts(plain as THREE.MeshStandardMaterial, noise, true);
   const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd890).multiplyScalar(g.bloom ? 2.4 : 1) });
   const shine = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(0xffffff).multiplyScalar(g.bloom ? 1.9 : 1) });
-  const deco = new Parts(), bulbs = new Parts(), bulbs2 = new Parts();
+  const deco = new Parts(true), bulbs = new Parts(), bulbs2 = new Parts();
   for (const d of map.decor) {
     const s = d.s ?? 1, c = d.color ?? 0x888888, rot = (d.rot ?? 0) * Math.PI / 2, dark = shade(c, 0.55), h = d.h ?? 1, x = d.x, y = d.y, z = d.z;
     const big = ['sign', 'reaktor', 'lok', 'riesenrad', 'zelt', 'wasserturm', 'urwaldbaum'].includes(d.kind);
@@ -205,9 +205,9 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
         // Dreht sich als Ganzes. Wirft keinen Schatten, der sich bewegen müsste.
         const p = new Parts(), l = new Parts(), o = new THREE.Group(); let at = 0;
         if (d.kind === 'riesenrad') {
-          const n = 14; for (const q of [-0.9, 0.9]) { p.add(new THREE.TorusGeometry(s, 0.16, 6, 56), c, 0, 0, q).add(new THREE.TorusGeometry(s * 0.55, 0.09, 5, 40), 0xf3ead6, 0, 0, q); for (let i = 0; i < n; i++) p.add(new THREE.BoxGeometry(s, 0.12, 0.12).translate(s / 2, 0, 0), 0xf3ead6, 0, 0, q, 0, 0, i / n * 6.2832); }
+          const n = 14; for (const q of [-0.9, 0.9]) { p.add(new THREE.TorusGeometry(s, 0.16, 5, 42), c, 0, 0, q).add(new THREE.TorusGeometry(s * 0.55, 0.09, 4, 28), 0xf3ead6, 0, 0, q); for (let i = 0; i < n; i++) p.add(new THREE.BoxGeometry(s, 0.12, 0.12).translate(s / 2, 0, 0), 0xf3ead6, 0, 0, q, 0, 0, i / n * 6.2832); }
           p.cyl(dark, 0.9, 0.9, 2.6, 0, 0, 0, Math.PI / 2, 0, 0, 16);
-          for (let i = 0; i < n; i++) { const a = i / n * 6.2832, X = Math.cos(a) * s, Y = Math.sin(a) * s; p.add(new THREE.SphereGeometry(1, 12, 8), PARTY[i % 5], X, Y, 0).add(new THREE.TorusGeometry(1.01, 0.1, 5, 16), 0xf3ead6, X, Y, 0, Math.PI / 2, 0, 0); for (let k = 0; k < 5; k++) for (const R of [s, s * 0.55]) l.add(new THREE.SphereGeometry(0.15, 6, 4), PARTY[(i + k) % 5], Math.cos(a + k / 5 * 6.2832 / n) * R, Math.sin(a + k / 5 * 6.2832 / n) * R, 1.12); for (let k = 1; k < 7; k++) l.add(new THREE.SphereGeometry(0.11, 5, 4), 0xfff0c0, Math.cos(a) * s * k / 7, Math.sin(a) * s * k / 7, 1.05); }
+          for (let i = 0; i < n; i++) { const a = i / n * 6.2832, X = Math.cos(a) * s, Y = Math.sin(a) * s; p.add(new THREE.SphereGeometry(1, 12, 8), PARTY[i % 5], X, Y, 0).add(new THREE.TorusGeometry(1.01, 0.1, 4, 12), 0xf3ead6, X, Y, 0, Math.PI / 2, 0, 0); for (let k = 0; k < 5; k++) for (const R of [s, s * 0.55]) l.add(new THREE.OctahedronGeometry(0.17), PARTY[(i + k) % 5], Math.cos(a + k / 5 * 6.2832 / n) * R, Math.sin(a + k / 5 * 6.2832 / n) * R, 1.12); for (let k = 1; k < 7; k++) l.add(new THREE.OctahedronGeometry(0.13), 0xfff0c0, Math.cos(a) * s * k / 7, Math.sin(a) * s * k / 7, 1.05); }
           for (const q of [-1.7, 1.7]) for (const k of [-1, 1]) { const H = y + 1, W = s * 0.42; deco.add(new THREE.BoxGeometry(0.5, Math.hypot(H, W), 0.4), 0xdfe3e6, x + k * W / 2, y - H / 2, z + q, 0, 0, k * Math.atan2(W, H)); }
         } else {
           const w = d.w ?? 10; at = Math.PI / 2;

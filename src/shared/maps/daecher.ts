@@ -7,7 +7,7 @@ const LIT = 0xffd08a, COOL = 0xbfe2ff, PINK = 0xff5f9e;
 export function daecher(): MapDef {
   const b = new Builder(), D = 30;
   // Haus in der Mitte mit Hubschrauberplatz
-  b.box(0, 0, 20, 14, -D, D, 'ziegel', BRICK); b.box(0, 0, 19.2, 13.2, 0, 0.018, 'beton', ROOF);
+  b.box(0, 0, 20, 14, -D, D - 0.02, 'ziegel', BRICK); b.box(0, 0, 19.2, 13.2, -0.02, 0.02, 'beton', ROOF);
   b.box(0, 0, 9, 9, 0, 1.2, 'beton', 0x707a88); b.box(0, 0, 5.4, 0.7, 1.2, 0.03, 'putz', WHITE); for (const x of [-2.4, 2.4]) b.box(x, 0, 0.7, 5.4, 1.2, 0.035, 'putz', WHITE);
   b.zone(0, 0, 4.6, 1.2); b.zone(-24, 2, 4.8); b.zone(24, -2, 4.8);
 
@@ -21,7 +21,7 @@ export function daecher(): MapDef {
     m.box(-7.8, -5, 2.4, 2, 0, 1.3, 'blech', WHITE); m.deco({ kind: 'luefter', x: -7.8, y: 1.3, z: -5, s: 1 }); m.box(3, -6.2, 5, 0.5, 0, 0.9, 'putz', SAND); m.box(7.4, -4.4, 1.6, 3, 0, 2.4, 'ziegel', BRICK);
     lights(m, -2, -7.03, 16, 2, 0); lights(m, -10.03, 0, 14, 3, 0);
     // Westhaus: lang und breit
-    m.box(-24, -7.5, 19, 39, -D, D, 'putz', SAND); m.box(-24, -7.5, 18.2, 38.2, 0, 0.018, 'beton', ROOF);
+    m.box(-24, -7.5, 19, 39, -D, D - 0.02, 'putz', SAND); m.box(-24, -7.5, 18.2, 38.2, -0.02, 0.02, 'beton', ROOF);
     m.box(-33.3, -7.5, 0.4, 39, 0, 1, 'putz', SAND); m.box(-24, -26.8, 19, 0.4, 0, 1, 'putz', SAND);
     m.box(-14.7, -9, 0.4, 8, 0, 0.9, 'putz', SAND); m.box(-14.7, 9.6, 0.4, 4.6, 0, 0.9, 'putz', SAND);
     lights(m, -14.47, -7.5, 36, 1, 0);
@@ -31,7 +31,7 @@ export function daecher(): MapDef {
     m.box(-27.4, -22.6, 2.2, 2.2, 4.4, 1.2, 'holz', ORANGE); m.box(-28, -21, 5, 0.6, 0, 2.6, 'ziegel', BRICK); m.box(-21, -20, 0.6, 4, 0, 2.6, 'ziegel', BRICK);
     m.deco({ kind: 'lichterkette', x: -25, y: 6.6, z: -16.8, w: 12, color: 0xffc36a }); for (const x of [-30.9, -19.1]) m.box(x, -16.8, 0.14, 0.14, 4.4, 2.3, 'stahl', STEEL);
     // Nordhaus: höher, mit Treppenhaus und Wasserturm
-    m.box(0, -19.5, 22, 15, -D, D + 2.2, 'putz', PLUM); m.box(0, -19.5, 21.2, 14.2, 2.2, 0.018, 'beton', ROOF); lights(m, 0, -11.97, 20, 0, 2.2); lights(m, -11.03, -19.5, 14, 3, 2.2); lights(m, 11.03, -19.5, 14, 1, 2.2);
+    m.box(0, -19.5, 22, 15, -D, D + 2.18, 'putz', PLUM); m.box(0, -19.5, 21.2, 14.2, 2.18, 0.02, 'beton', ROOF); lights(m, 0, -11.97, 20, 0, 2.2); lights(m, -11.03, -19.5, 14, 3, 2.2); lights(m, 11.03, -19.5, 14, 1, 2.2);
     m.box(0, -26.8, 22, 0.4, 2.2, 1, 'putz', PLUM); m.box(-6.5, -12.2, 8, 0.4, 2.2, 0.9, 'putz', PLUM);
     m.box(4, -22.5, 6, 5, 2.2, 2.4, 'ziegel', BRICK); m.box(-0.3, -20.6, 2.4, 2.4, 2.2, 1.2, 'holz', WOOD); m.box(8.4, -16, 2.2, 3, 2.2, 1.3, 'blech', WHITE); m.deco({ kind: 'luefter', x: 8.4, y: 3.5, z: -16, s: 1 });
     m.clip(-6.8, -19, 3.4, 2.2, 5.5); m.deco({ kind: 'wasserturm', x: -6.8, y: 2.2, z: -19, s: 1.9, h: 3.2, color: WOOD }); m.box(1, -15.2, 4, 0.6, 2.2, 1.2, 'ziegel', BRICK);
@@ -39,7 +39,7 @@ export function daecher(): MapDef {
     m.ramp(-12.75, -14.6, 5.5, 2.4, 0, 2.2, 0, 'holz', WOOD); m.box(-9, -23.6, 20.4, 1.8, 4.1, 0.3, 'stahl', STEEL); m.box(-9, -24.4, 20.4, 0.1, 5.2, 0.1, 'stahl', ORANGE);
     m.ramp(7, -9.4, 2.4, 5.4, 0, 2.2, 3, 'holz', WOOD); m.box(-12.25, 3, 5.4, 2.2, -0.25, 0.3, 'holz', WOOD);
     // Südwesthaus: etwas tiefer
-    m.box(-24, 20.6, 19, 13, -D, D - 1, 'ziegel', BLUE); m.box(-24, 20.6, 18.2, 12.2, -1, 0.018, 'beton', ROOF); m.box(-33.3, 20.6, 0.4, 13, -1, 1, 'ziegel', BLUE); m.box(-24, 26.9, 19, 0.4, -1, 1, 'ziegel', BLUE); lights(m, -14.47, 20.6, 12, 1, -1);
+    m.box(-24, 20.6, 19, 13, -D, D - 1.02, 'ziegel', BLUE); m.box(-24, 20.6, 18.2, 12.2, -1.02, 0.02, 'beton', ROOF); m.box(-33.3, 20.6, 0.4, 13, -1, 1, 'ziegel', BLUE); m.box(-24, 26.9, 19, 0.4, -1, 1, 'ziegel', BLUE); lights(m, -14.47, 20.6, 12, 1, -1);
     m.ramp(-13, 19, 6, 2.6, -1, 3.2, 0, 'holz', WOOD); m.box(-26, 13, 3, 2.4, -1.3, 0.3, 'holz', WOOD);
     m.box(-21, 20.5, 1.2, 5, -1, 2.5, 'ziegel', BRICK); m.box(-27.6, 22, 3, 2, -1, 1.3, 'blech', WHITE); m.deco({ kind: 'luefter', x: -27.6, y: 0.3, z: 22, s: 0.9 }); m.box(-17.4, 24, 2.2, 2.2, -1, 1.3, 'holz', TEAL);
     // Deckung im Westen

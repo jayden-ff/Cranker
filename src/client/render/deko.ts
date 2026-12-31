@@ -49,14 +49,14 @@ export function drawDecor(d: Decor, p: Parts, lit: Parts): boolean {
       for (let i = 0; i < n; i++) {
         const t = (i + 0.5) / n, q = (t - 0.5) * w, yy = at(t), k = Math.atan2(at((i + 1) / n) - at(i / n), w / n); put(DARK, w / n * 1.04, 0.025, 0.025, q, yy, 0, 0, k);
         if (d.kind === 'girlande') { const g = new THREE.CylinderGeometry(0.26, 0, 0.44, 3); g.scale(1, 1, 0.06); p.add(g, [0xd8432b, 0xf0c02e, 0x2f7fb0, CREAM, 0x4f9a5a][i % 5], x + co * q, y + yy - 0.24, z - si * q, 0, rot, 0); }
-        else lit.add(new THREE.SphereGeometry(0.085, 6, 5), d.color ?? PARTY[i % 5], x + co * q, y + yy - 0.11, z - si * q);
+        else lit.add(new THREE.IcosahedronGeometry(0.095), d.color ?? PARTY[i % 5], x + co * q, y + yy - 0.11, z - si * q);
       }
       break;
     }
-    case 'neon': put(c, d.w ?? 0.09, d.h ?? 0.09, 0.07, 0, 0, 0, 0, 0, lit); break;
+    case 'neon': if (d.text) lit.add(new THREE.PlaneGeometry(w, h), tone(c, 0.5), x, y, z, 0, rot, 0); else put(c, d.w ?? 0.09, d.h ?? 0.09, 0.07, 0, 0, 0, 0, 0, lit); break;
     case 'lichter': {
       // Rahmen aus Glühbirnen, wie an einer Bude
-      const nx = Math.round(w / 0.5), ny = Math.round(h / 0.5), dot = (q: number, yy: number, i: number) => lit.add(new THREE.SphereGeometry(0.075, 6, 4), i % 2 ? 0xfff0c0 : c, x + co * q + si * 0.05, y + yy, z - si * q + co * 0.05);
+      const nx = Math.round(w / 0.5), ny = Math.round(h / 0.5), dot = (q: number, yy: number, i: number) => lit.add(new THREE.OctahedronGeometry(0.085), i % 2 ? 0xfff0c0 : c, x + co * q + si * 0.05, y + yy, z - si * q + co * 0.05);
       for (let i = 0; i <= nx; i++) for (const k of [-0.5, 0.5]) dot((i / nx - 0.5) * w, k * h, i); for (let i = 1; i < ny; i++) for (const k of [-0.5, 0.5]) dot(k * w, (i / ny - 0.5) * h, i);
       break;
     }
@@ -94,13 +94,13 @@ export function drawDecor(d: Decor, p: Parts, lit: Parts): boolean {
     case 'urwaldbaum': {
       p.cyl(0x5b4632, s * 0.62, s, h, x, y + h / 2, z, 0, 0, 0, 10);
       for (let i = 0; i < 6; i++) { const a = i * 1.047 + r(), g = new THREE.CylinderGeometry(0, s * 1.05, 2.6 * s, 3); g.scale(1, 1, 0.28); p.add(g, 0x4e3c2b, x + Math.cos(a) * s * 0.95, y + 1.2 * s, z - Math.sin(a) * s * 0.95, 0, a, 0); }
-      for (let i = 0; i < 9; i++) { const a = i * 2.4, q = i ? 1.6 + r() * 2.4 : 0, k = 1.9 + r() * 1.2; p.add(new THREE.IcosahedronGeometry(k * s, 1), [0x2f5e30, 0x3b7038, 0x4a8240, 0x5a9348][i % 4], x + Math.cos(a) * q * s, y + h + (0.3 + r() * 1.7) * s, z + Math.sin(a) * q * s, r() * 3, r() * 3, 0, 1, 0.62, 1); }
+      for (let i = 0; i < 8; i++) { const a = i * 2.4, q = i ? 1.6 + r() * 2.4 : 0, k = 1.9 + r() * 1.2; p.add(new THREE.IcosahedronGeometry(k * s, 1), [0x2f5e30, 0x3b7038, 0x4a8240, 0x5a9348][i % 4], x + Math.cos(a) * q * s, y + h + (0.3 + r() * 1.7) * s, z + Math.sin(a) * q * s, r() * 3, r() * 3, 0, 1, 0.62, 1); }
       for (let i = 0; i < 5; i++) { const a = i * 1.3 + 0.4, l = 2 + r() * 2.5; p.add(new THREE.BoxGeometry(0.05, l, 0.05), 0x4c6b34, x + Math.cos(a) * s * 2.1, y + h - l / 2 + 0.4, z + Math.sin(a) * s * 2.1); }
       break;
     }
-    case 'ranke': for (let i = 0, n = Math.round(w * 2); i < n; i++) {
+    case 'ranke': for (let i = 0, n = Math.round(w * 1.7); i < n; i++) {
       const q = ((i + r()) / n - 0.5) * w, l = h * (0.35 + r() * 0.65); put(0x4c6b34, 0.045, l, 0.045, q, -l / 2, 0.05);
-      for (let k = 0.1; k < l; k += 0.34) { const g = new THREE.CircleGeometry(0.12 + r() * 0.1, 5); g.rotateX(-0.5); g.rotateY((r() - 0.5) * 1.6); p.add(g, [0x3b7038, 0x4f8a3e, 0x69a04a][Math.floor(r() * 3)], x + co * (q + (r() - 0.5) * 0.3) + si * 0.1, y - k, z - si * (q + (r() - 0.5) * 0.3) + co * 0.1, 0, rot, 0); }
+      for (let k = 0.1; k < l; k += 0.38) { const g = new THREE.CircleGeometry(0.16 + r() * 0.12, 3); g.rotateX(-0.5); g.rotateY((r() - 0.5) * 1.6); p.add(g, [0x3b7038, 0x4f8a3e, 0x69a04a][Math.floor(r() * 3)], x + co * (q + (r() - 0.5) * 0.3) + si * 0.1, y - k, z - si * (q + (r() - 0.5) * 0.3) + co * 0.1, 0, rot, 0); }
     } break;
     case 'farn': for (let i = 0; i < 9; i++) {
       const a = i * 0.7 + r() * 0.3; let u = 0, v = 0, an = 1.05; const g = [0x3b7a34, 0x4f9340, 0x68a84c][i % 3];
