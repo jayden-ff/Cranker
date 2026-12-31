@@ -1,26 +1,26 @@
 import { Builder, type MapDef } from './builder';
 
-const SNOW = 0xf2f6fa, ICE = 0xa9d3e2, RED = 0xb8382f, GREEN = 0x2f6b55, CREAM = 0xeadfc6, WOOD = 0x8f6240, BRASS = 0xc9962f, NAVY = 0x2c4a6e, STONE = 0xa7adb3;
+const SNOW = 0xf2f6fa, ICE = 0xa9d3e2, RED = 0xb8382f, GREEN = 0x2f6b55, CREAM = 0xeadfc6, WOOD = 0x8f6240, POST = 0xdfe6ea, NAVY = 0x2c4a6e, STONE = 0xa7adb3;
 
-/** Ein Winterdorf unter Glas. Die Dächer sind Wege, in der Mitte steht das Karussell auf dem Eis. */
-export function schneekugel(): MapDef {
+/** Ein Winterdorf in den Bergen. Die Dächer sind Wege, in der Mitte steht das Karussell auf dem Eis. */
+export function winterdorf(): MapDef {
   const b = new Builder();
   b.box(0, 0, 66, 56, -2, 2, 'schnee', SNOW);
   // Zugefrorener Teich und Karussell
   b.box(0, 0, 21, 17, 0, 0.03, 'eis', ICE);
   b.box(0, 0, 9, 9, 0, 1.2, 'holz', RED);
-  b.box(0, 0, 1.4, 1.4, 1.2, 3.4, 'stahl', BRASS);
+  b.box(0, 0, 1.4, 1.4, 1.2, 3.4, 'stahl', POST);
   b.box(0, 0, 9.6, 9.6, 4.6, 0.4, 'holz', RED);
-  b.deco({ kind: 'gear', x: 0, y: 5.6, z: 0, s: 2.4, color: BRASS });
+  b.zelt(0, 0, 5, 3.2, 2.2, RED);
   b.zone(0, 0, 4.4, 1.2); b.zone(-21, 0, 4.8); b.zone(21, 0, 4.8);
 
   b.both((m) => {
-    // Schneewehen ringsum. Darüber hält eine unsichtbare Wand alle in der Kugel.
+    // Schneewehen ringsum. Darüber hält eine unsichtbare Wand alle im Dorf.
     m.box(0, -27.5, 66, 3, 0, 3.4, 'schnee', SNOW); m.box(0, -27.5, 66, 3, 3.4, 14, 'schnee', SNOW, true);
     m.box(-33, 0, 3, 58, 0, 3.4, 'schnee', SNOW); m.box(-33, 0, 3, 58, 3.4, 14, 'schnee', SNOW, true);
     for (const [x, z, w, d, h] of [[-29, -23.5, 5, 5, 4.4], [-29.5, 23.5, 4, 5, 4.8]] as const) { m.box(x, z, w, d, 0, h, 'schnee', SNOW); m.box(x, z, w, d, h, 13, 'schnee', SNOW, true); }
     // Karussell: Pfosten, Aufgang, Geländer
-    for (const x of [-4.1, 4.1]) m.box(x, -4.1, 0.5, 0.5, 1.2, 3.4, 'stahl', BRASS);
+    for (const x of [-4.1, 4.1]) m.box(x, -4.1, 0.5, 0.5, 1.2, 3.4, 'stahl', POST);
     m.ramp(-6.7, 1.5, 4.4, 3, 0, 1.2, 0, 'holz', WOOD);
     m.box(2, -4.35, 3.6, 0.3, 1.2, 0.9, 'holz', CREAM);
     // Langhaus: begehbar, Satteldach mit First
@@ -68,18 +68,19 @@ export function schneekugel(): MapDef {
     m.deco({ kind: 'window', x: -25, y: 2.2, z: 10.66, s: 0.8, rot: 2 });
     m.deco({ kind: 'lamp', x: -14.5, y: 2.4, z: 1.6, h: 2 }); m.deco({ kind: 'lamp', x: -8.6, y: 0, z: 9.4, h: 3.4 });
     m.deco({ kind: 'lamp', x: -24, y: 1.3, z: -4, h: 2.3 });
+    m.deco({ kind: 'lichterkette', x: -10, y: 5.6, z: 0, w: 19, color: 0xffc36a }); m.deco({ kind: 'lichterkette', x: -17, y: 3.6, z: -12.9, w: 12 }); m.deco({ kind: 'lichterkette', x: -21, y: 4.3, z: 10.6, w: 13 });
     m.deco({ kind: 'flag', x: -23.4, y: 8, z: 17, h: 3.4, color: RED });
     m.spawn(-29.5, -14, -90); m.spawn(-29.5, -6.5, -90); m.spawn(-29.5, 0.5, -90);
     m.spawn(-29.5, 8.5, -90); m.spawn(-29.5, 13.5, -90); m.spawn(-24.5, 24, -90);
   });
   return {
-    id: 'schneekugel', name: 'Schneekugel', blurb: 'Winterdorf unter Glas, gekämpft wird auf den Dächern',
+    id: 'winterdorf', name: 'Winterdorf', blurb: 'Verschneites Dorf, gekämpft wird auf den Dächern', accent: '#ff6a5a',
     solids: b.solids, decor: b.decor, spawns: b.spawns, zones: b.zones, area: [31.5, 26], killY: -10,
     look: {
       skyTop: 0x5f93c4, skyHorizon: 0xf3dfdf, ground: 0xb9c8d6,
       sun: [0.62, 0.52, 0.5], sunColor: 0xffdcb8, sunPower: 2.5,
       ambient: 0xc9def2, ambientGround: 0xa9b6c8, ambientPower: 1.1,
-      fog: 0xe3e2ea, fogNear: 45, fogFar: 170, horizon: 'berge', snow: true, dome: { r: 60, y: -6 },
+      fog: 0xe3e2ea, fogNear: 45, fogFar: 170, horizon: 'berge', snow: true,
     },
   };
 }

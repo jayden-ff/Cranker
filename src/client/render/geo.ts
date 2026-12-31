@@ -43,20 +43,3 @@ export class Parts {
     return g;
   }
 }
-
-export function gearShape(r: number, teeth: number, depth: number): THREE.BufferGeometry {
-  const s = new THREE.Shape(), n = teeth * 4;
-  for (let i = 0; i <= n; i++) {
-    const a = (i / n) * Math.PI * 2, k = i % 4, rr = k === 1 || k === 2 ? r : r * 0.84;
-    if (i === 0) s.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); else s.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
-  }
-  const holes = 5;
-  for (let i = 0; i < holes; i++) {
-    const a = (i / holes) * Math.PI * 2, h = new THREE.Path();
-    h.absarc(Math.cos(a) * r * 0.48, Math.sin(a) * r * 0.48, r * 0.19, 0, Math.PI * 2, true);
-    s.holes.push(h);
-  }
-  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 8 });
-  g.translate(0, 0, -depth / 2);
-  return g;
-}

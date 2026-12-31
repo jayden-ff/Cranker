@@ -15,7 +15,7 @@ import { painted } from './textures';
 import { Post } from './post';
 import { noiseMap, wearParts, type Mirror } from './realism';
 import { ShadowPatch, type Body } from './temporal';
-import { domeMesh, Snow } from './wetter';
+import { Snow } from './wetter';
 import { shoreMap, skyline, skyMesh, WATER_FRAGMENT, waterMesh, waveNormals } from './sky';
 
 /** Alles, was gezeichnet wird. Wird bei neuer Map oder neuen Grafikoptionen komplett neu aufgebaut. */
@@ -49,9 +49,8 @@ export class View {
     if (setFine(real)) clearShapes(); if (real) this.noise ??= noiseMap();
     r.toneMapping = real ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping; r.toneMappingExposure = real ? 1.12 : 1; r.shadowMap.enabled = g.shadows > 0; r.shadowMap.type = THREE.PCFShadowMap;
     sc.fog = new THREE.Fog(l.fog, l.fogNear, l.fogFar);
-    this.sky = skyMesh(def, !this.low, this.wantsPost(g)); sc.add(this.sky);
+    this.sky = skyMesh(def, !this.low && !l.planet, this.wantsPost(g)); sc.add(this.sky);
     if (g.decor) sc.add(skyline(def));
-    if (l.dome && real) sc.add(domeMesh(def));
     if (l.snow) sc.add((this.snow = new Snow(world, [160, 700, 1800][g.particles])).mesh);
     sc.add(new THREE.HemisphereLight(l.ambient, real ? new THREE.Color(l.ambientGround).lerp(new THREE.Color(0x8a8a8a), 0.4) : l.ambientGround, l.ambientPower * (this.low ? 2.3 : 0.62)));
     const sun = (this.light = new THREE.DirectionalLight(real ? new THREE.Color(l.sunColor).lerp(new THREE.Color(0xfff6ea), 0.35) : l.sunColor, l.sunPower * (this.low ? 0.72 : 1.3))); sun.position.set(...l.sun).normalize().multiplyScalar(80); sc.add(sun);
@@ -62,7 +61,7 @@ export class View {
       sun.castShadow = true; const s = Math.min([0, 1536, 2048, 4096][g.shadows], r.capabilities.maxTextureSize); sun.shadow.mapSize.set(s, s); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035; sun.shadow.radius = g.shadows === 3 ? 2.2 : 1.5;
       sun.shadow.autoUpdate = g.shadows > 1; sun.shadow.needsUpdate = true;
     }
-    if (g.material === 2 && def.id === 'federwerk') {
+    if (g.material === 2 && l.mirror) {
       // Pfützen auf Ultra: die Szene wird einmal an der Hoffläche gespiegelt gezeichnet
       const m = new Reflector(new THREE.PlaneGeometry(1, 1), { textureWidth: 960, textureHeight: 540, clipBias: 0.003, multisample: 0 }); m.rotation.x = -Math.PI / 2; m.updateMatrixWorld();
       this.mirror = { r: m, hide: [], u: { tex: { value: m.getRenderTarget().texture }, mat: (m.material as THREE.ShaderMaterial).uniforms.textureMatrix as { value: THREE.Matrix4 } } };
@@ -87,11 +86,11 @@ export class View {
       } else this.water = waterMesh(def, g, this.waves);
       sc.add(this.water);
     }
-    if (def.id === 'kesselschlucht') for (const [y, o] of [[-15.5, 1], [-11, 0.4], [-7.5, 0.22]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshBasicMaterial({ color: 0xc4664a, transparent: o < 1, opacity: o, depthWrite: o === 1, fog: false })); m.rotation.x = -Math.PI / 2; m.position.y = y; sc.add(m); }
+    if (l.mist !== undefined) for (const [y, o] of [[-15.5, 1], [-11, 0.4], [-7.5, 0.22]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshBasicMaterial({ color: l.mist, transparent: o < 1, opacity: o, depthWrite: o === 1, fog: false })); m.rotation.x = -Math.PI / 2; m.position.y = y; sc.add(m); }
     this.fx = new Effects(g.particles, g.bloom, (x, y, z) => world.floor(x, y, z, 0.01), real ? { sun: new THREE.Color(l.sunColor), fog: sc.fog as THREE.Fog, vents: def.decor.filter((d) => d.kind === 'chimney').map((d) => [d.x, d.y + (d.h ?? 1) + 0.5, d.z, d.s ?? 1]) } : undefined); sc.add(this.fx.group); this.items = new Items(); sc.add(this.items.group);
     this.gun = new ViewModel(this.figMat, this.figMat); this.cam.add(this.gun.root); sc.add(this.cam);
     this.zone = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })); this.zone.visible = false; sc.add(this.zone);
-    this.post = this.wantsPost(g) ? new Post(r, g, l.sun, l.sunColor, l.skyHorizon, sun, l.water?.y ?? (def.id === 'kesselschlucht' ? -6 : 0)) : null; r.autoClear = true;
+    this.post = this.wantsPost(g) ? new Post(r, g, l.sun, l.sunColor, l.skyHorizon, sun, l.water?.y ?? (l.mist !== undefined ? -6 : 0)) : null; r.autoClear = true;
     this.patch = g.shadows > 1 ? new ShadowPatch(r, sun) : null;
     this.resize();
     // Shader im Hintergrund übersetzen lassen, statt das Fenster einzufrieren. Alte Materialien erst danach wegwerfen, dann werden gleiche Shader weiterbenutzt.

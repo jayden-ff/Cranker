@@ -3,7 +3,7 @@ import { Builder, type MapDef } from './builder';
 const TEAL = 0x2d8c86, CORAL = 0xe0633f, CREAM = 0xf0e6cf, NAVY = 0x24405a, YELLOW = 0xe8b23a, PLANK = 0xb58a5a, STONE = 0xb3aea2, STEEL = 0x6b767d;
 
 /** Pier im Salzwasser. Enge Gassen zwischen Kisten, offene Stege außen, wer reinfällt ist raus. */
-export function salzhafen(): MapDef {
+export function hafen(): MapDef {
   const b = new Builder();
   // Hauptpier
   b.box(0, 0, 56, 30, -3, 3, 'beton', STONE);
@@ -52,7 +52,7 @@ export function salzhafen(): MapDef {
     m.deco({ kind: 'ship', x: -14, y: -2.2, z: -44, s: 1, color: CORAL });
     m.deco({ kind: 'tank', x: -41, y: 0, z: -9, s: 4.2, h: 8, color: CREAM });
     m.deco({ kind: 'tank', x: -42, y: 0, z: 8, s: 3.4, h: 11, color: TEAL });
-    m.deco({ kind: 'sign', x: -33.9, y: 6, z: 0, s: 1.3, rot: 1, text: 'SALZHAFEN', color: NAVY });
+    m.deco({ kind: 'sign', x: -33.9, y: 6, z: 0, s: 1.3, rot: 1, text: 'HAFEN', color: NAVY });
     for (const z of [-12, -8, 8, 12]) m.deco({ kind: 'window', x: -33.97, y: 5.6, z, s: 1.2, rot: 1 });
     m.deco({ kind: 'lamp', x: -26, y: 2.8, z: 3, h: 2.2 });
     m.deco({ kind: 'lamp', x: 9, y: 0, z: -22.2, h: 4 });
@@ -61,13 +61,13 @@ export function salzhafen(): MapDef {
     m.spawn(-32, 7, -90); m.spawn(-32, 14, -90); m.spawn(-26, -20.5, -90);
   });
   return {
-    id: 'salzhafen', name: 'Salzhafen', blurb: 'Gassen, Stege und Wasser drumherum',
+    id: 'hafen', name: 'Hafen', blurb: 'Gassen, Stege und Wasser drumherum', accent: '#ffc42e',
     solids: b.solids, decor: b.decor, spawns: b.spawns, zones: b.zones, area: [34, 26], killY: -3.2,
     look: {
       skyTop: 0x2f7fb8, skyHorizon: 0xcfe9ea, ground: 0x4c7f86,
       sun: [-0.45, 0.8, 0.42], sunColor: 0xfff4dc, sunPower: 3.3,
       ambient: 0xcbe8f2, ambientGround: 0x6d8a86, ambientPower: 1.35,
-      fog: 0xcfe6e6, fogNear: 70, fogFar: 220, horizon: 'berge',
+      fog: 0xcfe6e6, fogNear: 70, fogFar: 220, horizon: 'berge', wet: { beton: 0.75, holz: 0.3 },
       water: { y: -2.2, color: 0x1f7f86 },
     },
   };

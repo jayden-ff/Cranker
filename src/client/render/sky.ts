@@ -2,16 +2,16 @@ import * as THREE from 'three';
 import type { MapDef } from '../../shared/maps';
 import { rng } from '../../shared/math';
 import type { Gfx } from '../settings';
-import { gearShape, Parts } from './geo';
+import { Parts } from './geo';
 import { fbm } from './textures';
 
 export function skyMesh(map: MapDef, clouds: boolean, rich = false) {
   const l = map.look;
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color(l.skyTop) }, hor: { value: new THREE.Color(l.skyHorizon) }, gnd: { value: new THREE.Color(l.fog) }, sunC: { value: new THREE.Color(l.sunColor) }, sun: { value: new THREE.Vector3(...l.sun).normalize() }, time: { value: 0 } },
+    uniforms: { top: { value: new THREE.Color(l.skyTop) }, hor: { value: new THREE.Color(l.skyHorizon) }, gnd: { value: new THREE.Color(l.fog) }, sunC: { value: new THREE.Color(l.sunColor) }, sun: { value: new THREE.Vector3(...l.sun).normalize() }, time: { value: 0 }, pd: { value: new THREE.Vector3(...(l.planet?.dir ?? [0, 1, 0])).normalize() }, pc: { value: new THREE.Color(l.planet?.color ?? 0) } },
     vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.); gl_Position=p.xyww; }',
-    fragmentShader: `varying vec3 d; uniform vec3 top,hor,gnd,sunC,sun; uniform float time;
+    fragmentShader: `varying vec3 d; uniform vec3 top,hor,gnd,sunC,sun,pd,pc; uniform float time;
       float h(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5453); }
       float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
       float fb(vec2 p){ float a=.5,r=0.; mat2 m=mat2(1.6,1.2,-1.2,1.6); for(int i=0;i<${rich ? 6 : 4};i++){ r+=a*n(p); p=m*p+3.1; a*=.5; } return r; }
@@ -24,6 +24,10 @@ export function skyMesh(map: MapDef, clouds: boolean, rich = false) {
           vec3 dark=mix(hor,top,.45)*.62, bright=mix(hor,vec3(1.),.55)*1.12+sunC*.12; vec3 cl=mix(dark,bright,lit*(1.-thick*.45)); cl+=sunC*pow(s,10.)*(1.-thick)*.55;
           ${l.stars ? 'cl*=.42;' : ''} c=mix(c,cl,k*.9); disc*=1.-k; }` : ''}
         ${l.stars ? `if(y>.02){ vec2 g=v.xz/(y+.35)*46., id=floor(g); float a=h(id); if(a>.9){ vec2 o=fract(g)-.5-(vec2(h(id+7.),h(id+13.))-.5)*.6; c+=vec3(.8,.88,1.)*smoothstep(.11,.0,length(o))*(a-.9)*9.*(.7+.3*sin(time*2.+a*90.))*smoothstep(.02,.3,y); } }` : ''}
+        ${l.planet ? `float pk=dot(v,pd); vec3 off=(v-pd*pk)/${l.planet.r.toFixed(3)}; float pr=length(off);
+          if(pk>0.){ if(pr<1.){ vec3 nn=normalize(off-pd*sqrt(1.-pr*pr)); float li=clamp(dot(nn,sun)*1.15+.12,0.,1.); vec2 sp=vec2(atan(nn.x,-dot(nn,pd))*1.6+time*.003,nn.y*2.); float ld=smoothstep(.5,.56,fb(sp*1.7+4.)), cw=smoothstep(.5,.75,fb(sp*vec2(2.2,4.)+11.));
+            vec3 pl=mix(pc,vec3(.34,.42,.2),ld*.8); pl=mix(pl,vec3(1.),cw*.8); pl=mix(pl,vec3(.45,.75,1.),pow(pr,6.)*.6); c=mix(c,pl*(li*1.25+.015),smoothstep(1.,.985,pr)); disc*=0.; }
+            else c+=vec3(.25,.5,1.)*exp(-(pr-1.)*14.)*.35*clamp(dot(normalize(off),sun)+.7,0.,1.); }` : ''}
         c+=disc;
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
@@ -34,17 +38,20 @@ export function skyMesh(map: MapDef, clouds: boolean, rich = false) {
   return mesh;
 }
 
+const shade = (c: number, f: number) => new THREE.Color(c).multiplyScalar(f).getHex();
+
 /** Silhouetten am Horizont, passend zur Map. */
 export function skyline(map: MapDef) {
-  if (map.look.horizon === 'berge') return mountains(map);
+  if (map.look.horizon === 'berge' || map.look.horizon === 'mond') return mountains(map);
   const r = rng(map.id.length * 97), p = new Parts(), fog = new THREE.Color(map.look.fog), base = new THREE.Color(map.look.ground);
   for (let ring = 0; ring < 2; ring++) for (let i = 0; i < 46; i++) {
     const a = (i / 46) * Math.PI * 2 + r() * 0.08, d = 95 + ring * 42 + r() * 18, x = Math.cos(a) * d, z = Math.sin(a) * d;
     const c = base.clone().lerp(fog, 0.5 + ring * 0.25 + r() * 0.08).getHex(), w = 9 + r() * 12;
-    if (map.look.horizon === 'zahnrad') {
-      // Riesige Zahnräder und Bauklötze, als stünde die Dose auf einer Werkbank
-      const h = 8 + r() * 16 + ring * 8;
-      if (i % 3 === 0) p.add(gearShape(h * 0.8, 14, 3), c, x, h * 0.45, z, 0, -a + Math.PI / 2, r() * 3); else if (i % 3 === 1) p.box(c, w, h, w, x, h / 2 - 2, z, 0, a, 0); else p.cyl(c, w * 0.5, w * 0.5, h, x, h / 2 - 2, z, 0, 0, 0, 14);
+    if (map.look.horizon === 'wald') {
+      const h = 9 + r() * 7 + ring * 7; for (let k = 0; k < 3; k++) p.add(new THREE.IcosahedronGeometry(w * (0.5 + r() * 0.3), 1), shade(c, 0.9 + r() * 0.2), x + (r() - 0.5) * w, h - 4 + r() * 4, z + (r() - 0.5) * w, r() * 3, r() * 3, 0, 1, 0.75, 1); p.box(c, w * 1.6, h, w * 0.6, x, h / 2 - 5, z, 0, -a + Math.PI / 2, 0);
+    } else if (map.look.horizon === 'hochhaus') {
+      const h = 14 + r() * r() * 55 + ring * 10; p.add(new THREE.BoxGeometry(w * 1.1, h + 40, w * 1.1), c, x, h / 2 - 20, z, 0, -a, 0); if (r() < 0.3) p.add(new THREE.BoxGeometry(0.5, 12, 0.5), c, x, h + 5, z);
+      for (let k = 0; k < 16; k++) if (r() < 0.6) { const o = (Math.floor(r() * 5) - 2) * w * 0.19; p.add(new THREE.PlaneGeometry(1.1, 1.3), r() < 0.8 ? 0xffd79a : 0xbfe0ff, x - Math.cos(a) * w * 0.56 - Math.sin(a) * o, Math.floor(r() * h / 2.8) * 2.8 - 3, z - Math.sin(a) * w * 0.56 + Math.cos(a) * o, 0, -a - Math.PI / 2, 0); }
     } else if (map.look.horizon === 'nachtstadt') {
       const h = 10 + r() * 16 + ring * 9; p.box(c, w, h, w, x, h / 2 - 2, z, 0, -a, 0).add(new THREE.ConeGeometry(w * 0.72, 4 + r() * 4, 4), c, x, h, z, 0, -a + 0.78, 0);
       for (let k = 0; k < 9; k++) if (r() < 0.55) { const o = (Math.floor(r() * 4) - 1.5) * w * 0.2; p.add(new THREE.BoxGeometry(0.2, 1.3, 0.9), 0xffcf78, x - Math.cos(a) * w * 0.51 - Math.sin(a) * o, 7 + Math.floor(r() * (h - 8) / 2.6) * 2.6, z - Math.sin(a) * w * 0.51 + Math.cos(a) * o, 0, -a, 0); }
@@ -56,9 +63,9 @@ export function skyline(map: MapDef) {
 
 /** Drei Bergketten hintereinander, je weiter weg, desto mehr verschwinden sie im Dunst. */
 function mountains(map: MapDef) {
-  const pos: number[] = [], col: number[] = [], fog = new THREE.Color(map.look.skyHorizon), base = new THREE.Color(map.look.snow ? 0xc4d4e4 : 0x3d5f5a), sun = new THREE.Vector3(...map.look.sun).normalize(), n = 260;
+  const pos: number[] = [], col: number[] = [], fog = new THREE.Color(map.look.skyHorizon), base = new THREE.Color(map.look.snow ? 0xc4d4e4 : map.look.horizon === 'mond' ? 0xb9bcc4 : 0x3d5f5a), sun = new THREE.Vector3(...map.look.sun).normalize(), n = 260;
   for (let ring = 0; ring < 3; ring++) {
-    const f = fbm(400 + ring, 9, 6), R = 120 + ring * 55, y0 = -6, H = 16 + ring * 17, h = (i: number, k: number) => { const u = (((i % n) + n) % n) / n; return Math.max(0, (f(u, 0.13 + k * 0.05) - 0.4) * 2.3) * H * k; };
+    const f = fbm(400 + ring, 9, 6), R = 120 + ring * 55, y0 = -6, H = (16 + ring * 17) * (map.look.horizon === 'mond' ? 0.7 : 1), h = (i: number, k: number) => { const u = (((i % n) + n) % n) / n; return Math.max(0, (f(u, 0.13 + k * 0.05) - 0.4) * 2.3) * H * k; };
     const pt = (i: number, k: number) => { const a = (i / n) * Math.PI * 2, d = R + k * 14 + (f((((i % n) + n) % n) / n, 0.5 + k * 0.1) - 0.5) * 10; return new THREE.Vector3(Math.cos(a) * d, y0 + h(i, k) * 1.35, Math.sin(a) * d); };
     const rows = [0, 0.35, 0.65, 0.85, 1];
     for (let i = 0; i < n; i++) for (let j = 0; j < rows.length - 1; j++) {

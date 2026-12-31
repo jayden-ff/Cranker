@@ -106,6 +106,10 @@ const makers: Record<Mat, () => Fn> = {
     const a = fbm(94, 4, 5), d = fbm(95, 5, 5), e = fbm(96, 9, 4);
     return (u, v) => { const k = Math.max(step(0.012, 0, Math.abs(d(u, v) - 0.5)), step(0.008, 0, Math.abs(e(u, v) - 0.5)) * 0.6), s = a(u, v); return [0.86 + (s - 0.5) * 0.4 + k * 0.3, 0.5 - k * 0.12, 0.1 + step(0.55, 0.75, s) * 0.35 + k * 0.4]; };
   },
+  kachel() {
+    const a = fbm(97, 6, 4), r = rng(98), t = Float32Array.from({ length: 256 }, () => r());
+    return (u, v) => { const x = (u * 16) % 1, y = (v * 16) % 1, j = Math.min(step(0, 0.05, x) * step(1, 0.95, x), step(0, 0.05, y) * step(1, 0.95, y)), k = t[Math.floor(v * 16) % 16 * 16 + Math.floor(u * 16) % 16], s = a(u, v); return [0.72 + j * (0.24 + (k - 0.5) * 0.1) + (s - 0.5) * 0.08, j * 0.7, 0.75 - j * 0.58 + s * 0.12]; };
+  },
   leucht() { return () => [1, 0.5, 0.6]; },
 };
 

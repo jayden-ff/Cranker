@@ -34,6 +34,7 @@ const KIND: Record<Mat, { rust: number; wear: [number, number, number]; metal: n
   fels: { rust: 0, wear: [0.55, 0.34, 0.22], metal: 0, bevel: 0.1, grime: 0.4, macro: 0.55 },
   gras: { rust: 0, wear: [0.3, 0.3, 0.1], metal: 0, bevel: 0, grime: 0, macro: 0.8 },
   schnee: { rust: 0, wear: [0.85, 0.9, 0.96], metal: 0, bevel: 0.14, grime: 0, macro: 0.12 },
+  kachel: { rust: 0, wear: [0.95, 0.96, 0.96], metal: 0, bevel: 0.05, grime: 0.25, macro: 0.1 },
   eis: { rust: 0, wear: [0.8, 0.9, 0.95], metal: 0, bevel: 0, grime: 0, macro: 0.3 },
   leucht: { rust: 0, wear: [1, 1, 1], metal: 0, bevel: 0, grime: 0, macro: 0 },
 };

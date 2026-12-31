@@ -36,7 +36,7 @@ let stand = getMap(pick.map).spawns[0];
 function backdrop() { const m = getMap(pick.map), w = new World(m.solids, ...m.area); view.load(m, w, S.gfx);
   // Für die Profil: der Startpunkt mit dem weitesten freien Blick
   let far = 0; for (const s of m.spawns) { const d = w.ray(s.x, s.y + 1.4, s.z, -Math.sin(s.yaw), 0, -Math.cos(s.yaw), 40).t; if (d > far) { far = d; stand = s; } }
-  view.gun.root.visible = false; $('loading').hidden = view.ready; shown = pick.map; document.body.dataset.map = pick.map; }
+  view.gun.root.visible = false; $('loading').hidden = view.ready; shown = pick.map; document.body.style.setProperty('--akzent', m.accent); }
 
 // ---- Menü ----
 const save = () => { saveSettings(S); try { localStorage.setItem('cranker.pick', JSON.stringify(pick)); } catch { /* egal */ } };
@@ -75,7 +75,7 @@ levelName();
 let turn = 0;
 function pose(dt: number) {
   turn += dt * 0.7; const s = stand, c = view.cam, fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), x = s.x + fx * 1.6, z = s.z + fz * 1.6, w = $('sheet').offsetWidth;
-  view.show({ look: cleanLook(me.d.look), color: { federwerk: 0xe07b39, salzhafen: 0xe3a72f }[pick.map as string] ?? 0x3aa6a6, x, y: s.y, z, yaw: s.yaw + turn });
+  view.show({ look: cleanLook(me.d.look), color: parseInt(getMap(pick.map).accent.slice(1), 16), x, y: s.y, z, yaw: s.yaw + turn });
   c.fov = 40; c.updateProjectionMatrix(); const tall = w >= innerWidth * 0.9, far = 4.2; if (tall) { c.fov = 68; c.updateProjectionMatrix(); } c.position.set(x + fx * far, s.y + 1.75, z + fz * far); c.lookAt(x, s.y + 1.05, z);
   if (tall) c.rotateX(0.37); else c.rotateY(Math.atan((w / innerWidth) * Math.tan(c.fov * Math.PI / 360) * c.aspect));
 }

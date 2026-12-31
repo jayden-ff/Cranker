@@ -3,7 +3,6 @@
   Im Menü kommt die Farbe von der Map, im Spiel von deiner Figur.
 */
 :root { --flaeche: #b7c0c1; --hell: #d5dbda; --matt: #8d989a; --tief: #5d686b; --tinte0: #12181a; --akzent: #ff6d2e; --tinte: #12181a; --rot: #d8432b; --blau: #2a78b5; --fett: 400 16px/1 "Bowlby One", sans-serif; }
-[data-map=salzhafen] { --akzent: #ffc42e; } [data-map=kesselschlucht] { --akzent: #27c4b2; } [data-map=spieldose] { --akzent: #ff8fa3; } [data-map=schneekugel] { --akzent: #ff6a5a; } [data-map=nachtexpress] { --akzent: #8bbcff; }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; overflow: hidden; background: #1b2224; color: var(--tinte0); font: 500 16px/1.35 Barlow, sans-serif; user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
