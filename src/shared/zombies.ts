@@ -1,4 +1,5 @@
 import { Btn, EYE, SERVER_HZ, type Cmd } from './constants';
+import { sizeOf } from './looks';
 import { clamp } from './math';
 import { Fx, heightOf } from './movement';
 import type { Nav } from './nav';
@@ -19,8 +20,8 @@ export const KINDS: Kind[] = [
 ];
 /** Aussehen eines Zombies im Netz: MOB + Art */
 export const MOB = 4096;
-export const isMob = (look = 0) => look >= MOB;
-export const scaleOf = (look = 0) => (look >= MOB ? KINDS[look & 7].scale : 1);
+export const isMob = (look = 0) => (look & MOB) !== 0;
+export const scaleOf = (look = 0) => (isMob(look) ? KINDS[look & 7].scale : sizeOf(look));
 /** Geschoss des Spuckers. Steht in der Waffenliste, ist aber nirgends wählbar */
 export const ACID = 26;
 const ALIVE = 22, STOMP_R = 7;

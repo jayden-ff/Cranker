@@ -8,7 +8,7 @@ const MAX = 64;
 /** Marken und Krone, liegend oder getragen. Ein Draw-Call pro Art, egal wie viele es sind. */
 export class Items {
   group = new THREE.Group();
-  private drones: THREE.InstancedMesh; private tags: THREE.InstancedMesh; private crowns: THREE.InstancedMesh; private t = 0;
+  private drones: THREE.InstancedMesh; private tags: THREE.InstancedMesh; private crowns: THREE.InstancedMesh; private bombs: THREE.InstancedMesh; private t = 0;
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private p = new THREE.Vector3(); private s = new THREE.Vector3(); private up = new THREE.Vector3(0, 1, 0); private colors = MODES.marken.sides.map((c) => new THREE.Color(c.color));
 
   constructor() {
@@ -24,17 +24,22 @@ export class Items {
     const drone = new Parts().add(new THREE.SphereGeometry(0.3, 16, 12), white, 0, 0, 0, 0, 0, 0, 1, 0.75, 1).add(new THREE.SphereGeometry(0.13, 12, 8), 0x3ad0ff, 0, 0, -0.24).cyl(0x23262d, 0.32, 0.32, 0.05, 0, 0, 0, 0, 0, 0, 20);
     for (let i = 0; i < 3; i++) { const w = i / 3 * Math.PI * 2; drone.add(new THREE.TorusGeometry(0.17, 0.03, 6, 16), 0x23262d, Math.sin(w) * 0.5, 0.08, Math.cos(w) * 0.5, X, 0, 0).box(dim, 0.05, 0.04, 0.3, Math.sin(w) * 0.32, 0.05, Math.cos(w) * 0.32, 0, w, 0); }
     this.drones = make(drone.build(), 0xffffff); (this.drones.material as THREE.MeshLambertMaterial).emissive.set(0x30363c);
+    // Bombe: schwarze Kugel mit rotem Band, Zündkappe und glühender Schnur
+    const bomb = new Parts().add(new THREE.SphereGeometry(0.3, 20, 14), 0x1d1f24, 0, 0, 0).cyl(0xff3b2a, 0.306, 0.306, 0.07, 0, 0, 0, 0, 0, 0, 24).cyl(0x6b6f78, 0.09, 0.11, 0.09, 0, 0.31, 0, 0, 0, 0, 14).cyl(0xd9c08a, 0.02, 0.02, 0.17, 0.03, 0.42, 0, 0, 0, -0.35, 8).add(new THREE.SphereGeometry(0.055, 10, 8), 0xffc23a, 0.07, 0.52, 0);
+    this.bombs = make(bomb.build(), 0xffffff); (this.bombs.material as THREE.MeshLambertMaterial).emissive.set(0x3a1a12);
     for (let i = 0; i < MAX; i++) this.tags.setColorAt(i, this.colors[0]);
   }
 
   update(dt: number, list: Shown[]) {
-    this.t += dt; let k = 0, f = 0, n = 0;
+    this.t += dt; let k = 0, f = 0, n = 0, b = 0;
     for (const o of list) {
+      if (o.kind === 4) { if (b < MAX) this.bombs.setMatrixAt(b++, this.m.compose(this.p.set(o.x, o.y, o.z), this.q.setFromAxisAngle(this.up, this.t * 3), this.s.setScalar(o.s * (1 + Math.sin(this.t * 11) * 0.09)))); continue; }
       const gold = o.kind === 2, fly = o.kind === 3, i = gold ? f++ : fly ? n++ : k++; if (i >= MAX) continue;
       this.m.compose(this.p.set(o.x, o.y + Math.sin(this.t * 2.6 + o.x) * 0.07 * o.s, o.z), this.q.setFromAxisAngle(this.up, this.t * 2.4 + i), this.s.setScalar(o.s));
       if (gold) this.crowns.setMatrixAt(i, this.m); else if (fly) this.drones.setMatrixAt(i, this.m); else { this.tags.setMatrixAt(i, this.m); this.tags.setColorAt(i, this.colors[o.kind]); }
     }
     this.tags.count = Math.min(k, MAX); this.crowns.count = Math.min(f, MAX);
+    this.bombs.count = b; if (b) this.bombs.instanceMatrix.needsUpdate = true;
     this.drones.count = Math.min(n, MAX); if (n) this.drones.instanceMatrix.needsUpdate = true;
     if (k) { this.tags.instanceMatrix.needsUpdate = true; this.tags.instanceColor!.needsUpdate = true; } if (f) this.crowns.instanceMatrix.needsUpdate = true;
   }

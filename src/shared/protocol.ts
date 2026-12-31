@@ -33,14 +33,18 @@ export type GameEvent =
   | { e: 'mode'; k: ModeNews; id: number; n: number };
 
 /** Marke genommen, eigene gerettet, abgegeben; Krone genommen; infiziert, letzter Gesunder; Welle, Bosswelle, Pause, zweite Chance */
-export type ModeNews = 'key' | 'back' | 'bank' | 'gold' | 'infected' | 'last' | 'wave' | 'boss' | 'rest' | 'second';
+export type ModeNews = 'key' | 'back' | 'bank' | 'gold' | 'infected' | 'last' | 'wave' | 'boss' | 'rest' | 'second' | PartyNews;
+/** Bombe bekommen (n = von wem), Bombe geplatzt, neue Regel (n = welche) */
+export type PartyNews = 'bomb' | 'bang' | 'rule';
+/** Was die Party-Modi zusätzlich anzeigen: Zündschnur in Sekunden, geltende Regel und ihre Restzeit */
+export interface PartyState { fuse?: number; rule?: number; left?: number }
 /** Liegt auf der Map: Marke von Team 0 oder 1, 2 = Krone */
 export interface Item { id: number; kind: number; x: number; y: number; z: number }
 
 export type ServerMsg =
   | { t: 'welcome'; id: number; map: MapId; mode: ModeId; tick: number; room: string }
   | { t: 'round'; map: MapId; mode: ModeId }
-  | { t: 'state'; players: PlayerInfo[]; time: number; teams: [number, number]; zone: number; holder: number; over: string | null; tick: number; next: number; items: Item[]; /** Träger der Krone, 0 = keiner */ gold: number; /** Zombie-Wellen: Nummer, übrige Zombies, gerade Pause */ wave?: { n: number; left: number; pause: boolean } }
+  | { t: 'state'; players: PlayerInfo[]; time: number; teams: [number, number]; zone: number; holder: number; over: string | null; tick: number; next: number; items: Item[]; /** Träger der Krone, 0 = keiner */ gold: number; /** Zombie-Wellen: Nummer, übrige Zombies, gerade Pause */ wave?: { n: number; left: number; pause: boolean }; party?: PartyState }
   /** Upgrades: Werte für die Vorhersage, Stufen, Karten zur Wahl und wie viele Runden danach noch kommen */
   | { t: 'perks'; k: Perks; maxHp: number; lv: number[]; offer: number[] | null; more: number }
   | { t: 'ev'; l: GameEvent[] }

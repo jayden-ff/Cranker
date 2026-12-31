@@ -1,20 +1,30 @@
-export type ModeId = 'ffa' | 'team' | 'zone' | 'gungame' | 'marken' | 'krone' | 'infektion' | 'zombies';
+export type ModeId = 'ffa' | 'team' | 'zone' | 'gungame' | 'marken' | 'krone' | 'infektion' | 'zombies'
+  | 'bombe' | 'einekugel' | 'zufall' | 'schubsen' | 'mix';
+/** Wonach die Moduswahl sortiert: Party, das Übliche und zusammen gegen Gegner */
+export type ModeGroup = 'party' | 'klassisch' | 'koop';
+/** Namen der Gruppen in der Moduswahl */
+export const GROUPS: Record<ModeGroup, string> = { party: 'Party', klassisch: 'Klassisch', koop: 'Zusammen' };
 export interface Side { name: string; color: number; wins: string }
-export interface Mode { id: ModeId; name: string; blurb: string; teams: boolean; goal: number; time: number; unit: string; sides: [Side, Side] }
+export interface Mode { id: ModeId; group: ModeGroup; name: string; blurb: string; teams: boolean; goal: number; time: number; unit: string; sides: [Side, Side] }
 
 const RB: [Side, Side] = [{ name: 'Rot', color: 0xd8432b, wins: 'Rot gewinnt' }, { name: 'Blau', color: 0x2a78b5, wins: 'Blau gewinnt' }];
 const INFECTED: [Side, Side] = [{ name: 'Infizierte', color: 0x7fb52a, wins: 'Alle sind infiziert' }, { name: 'Überlebende', color: 0x2a78b5, wins: 'Die Überlebenden gewinnen' }];
 const UNDEAD: [Side, Side] = [{ name: 'Zombies', color: 0x7fa05a, wins: '' }, { name: 'Überlebende', color: 0x2a78b5, wins: '' }];
 
 export const MODES: Record<ModeId, Mode> = {
-  ffa: { id: 'ffa', name: 'Jeder gegen jeden', blurb: 'Wer zuerst 25 Abschüsse hat, gewinnt.', teams: false, goal: 25, time: 300, unit: 'Abschüsse', sides: RB },
-  team: { id: 'team', name: 'Rot gegen Blau', blurb: 'Zwei Teams, 50 Abschüsse zum Sieg.', teams: true, goal: 50, time: 420, unit: 'Abschüsse', sides: RB },
-  zone: { id: 'zone', name: 'Zone halten', blurb: 'Haltet die Zone, bis ihr 100 Punkte habt. Alle 45 Sekunden wandert sie.', teams: true, goal: 100, time: 420, unit: 'Punkte', sides: RB },
-  gungame: { id: 'gungame', name: 'Gun Game', blurb: '26 Waffen, jeder Abschuss bringt die nächste. Wer am Ende mit dem Messer trifft, gewinnt.', teams: false, goal: 26, time: 720, unit: 'Stufen', sides: RB },
-  marken: { id: 'marken', name: 'Marken sammeln', blurb: 'Ausgeschaltete Gegner lassen ihre Marke fallen. Bring sie zur Abgabe: je mehr auf einmal, desto mehr Punkte.', teams: true, goal: 60, time: 420, unit: 'Punkte', sides: RB },
-  krone: { id: 'krone', name: 'Kronenjagd', blurb: 'Alle jagen eine Krone. Wer sie trägt, sammelt Sekunden, aber nur solange er rennt.', teams: false, goal: 30, time: 300, unit: 'Sekunden', sides: RB },
-  infektion: { id: 'infektion', name: 'Infektion', blurb: 'Einer ist infiziert und steckt mit dem Messer alle an. Bleib gesund, bis die Zeit um ist.', teams: true, goal: 0, time: 100, unit: 'Punkte', sides: INFECTED },
-  zombies: { id: 'zombies', name: 'Zombie-Wellen', blurb: 'Haltet zusammen durch, solange es geht. Nach jeder Welle suchst du dir ein Upgrade aus, jede fünfte bringt einen Boss.', teams: true, goal: 0, time: 0, unit: 'Abschüsse', sides: UNDEAD },
+  ffa: { id: 'ffa', group: 'klassisch', name: 'Jeder gegen jeden', blurb: 'Wer zuerst 25 Abschüsse hat, gewinnt.', teams: false, goal: 25, time: 300, unit: 'Abschüsse', sides: RB },
+  team: { id: 'team', group: 'klassisch', name: 'Rot gegen Blau', blurb: 'Zwei Teams, 50 Abschüsse zum Sieg.', teams: true, goal: 50, time: 420, unit: 'Abschüsse', sides: RB },
+  zone: { id: 'zone', group: 'klassisch', name: 'Zone halten', blurb: 'Haltet die Zone, bis ihr 100 Punkte habt. Alle 45 Sekunden wandert sie.', teams: true, goal: 100, time: 420, unit: 'Punkte', sides: RB },
+  gungame: { id: 'gungame', group: 'klassisch', name: 'Gun Game', blurb: '26 Waffen, jeder Abschuss bringt die nächste. Wer am Ende mit dem Messer trifft, gewinnt.', teams: false, goal: 26, time: 720, unit: 'Stufen', sides: RB },
+  marken: { id: 'marken', group: 'klassisch', name: 'Marken sammeln', blurb: 'Ausgeschaltete Gegner lassen ihre Marke fallen. Bring sie zur Abgabe: je mehr auf einmal, desto mehr Punkte.', teams: true, goal: 60, time: 420, unit: 'Punkte', sides: RB },
+  krone: { id: 'krone', group: 'klassisch', name: 'Kronenjagd', blurb: 'Alle jagen eine Krone. Wer sie trägt, sammelt Sekunden, aber nur solange er rennt.', teams: false, goal: 30, time: 300, unit: 'Sekunden', sides: RB },
+  infektion: { id: 'infektion', group: 'klassisch', name: 'Infektion', blurb: 'Einer ist infiziert und steckt mit dem Messer alle an. Bleib gesund, bis die Zeit um ist.', teams: true, goal: 0, time: 100, unit: 'Punkte', sides: INFECTED },
+  zombies: { id: 'zombies', group: 'koop', name: 'Zombie-Wellen', blurb: 'Haltet zusammen durch, solange es geht. Nach jeder Welle suchst du dir ein Upgrade aus, jede fünfte bringt einen Boss.', teams: true, goal: 0, time: 0, unit: 'Abschüsse', sides: UNDEAD },
+  mix: { id: 'mix', group: 'party', name: 'Party-Mix', blurb: 'Jede Runde ein anderer Party-Modus auf einer anderen Map. Kurze Runden, viel Chaos.', teams: false, goal: 0, time: 0, unit: 'Punkte', sides: RB },
+  bombe: { id: 'bombe', group: 'party', name: 'Heiße Bombe', blurb: 'Einer hat die Bombe und muss sie loswerden: hinrennen und berühren. Wer nicht mit hochgeht, bekommt einen Punkt.', teams: false, goal: 10, time: 300, unit: 'Punkte', sides: RB },
+  einekugel: { id: 'einekugel', group: 'party', name: 'Eine Kugel', blurb: 'Jeder Treffer schaltet aus, aber du hast nur eine Kugel. Daneben? Dann bleibt das Messer. Jeder Abschuss gibt eine neue.', teams: false, goal: 15, time: 300, unit: 'Abschüsse', sides: RB },
+  zufall: { id: 'zufall', group: 'party', name: 'Zufallsregeln', blurb: 'Alle 25 Sekunden gilt eine neue Regel für alle: Mondsprünge, Riesen, nur Messer, Raketen und mehr.', teams: false, goal: 25, time: 300, unit: 'Abschüsse', sides: RB },
+  schubsen: { id: 'schubsen', group: 'party', name: 'Rausschubsen', blurb: 'Alle haben nur die Luftkanone. Bleib im Kreis und schubs die anderen raus. Allein im Kreis gibt es am meisten.', teams: false, goal: 40, time: 300, unit: 'Punkte', sides: RB },
 };
 export const MODE_IDS = Object.keys(MODES) as ModeId[];
 export const isMode = (v: unknown): v is ModeId => typeof v === 'string' && MODE_IDS.includes(v as ModeId);
@@ -31,3 +41,5 @@ export const INFECT_DELAY = 8;
 /** Infizierte halten weniger aus und kommen langsamer zurück. Der allererste startet mit vollem Leben. */
 export const INFECT_HP = 50;
 export const INFECT_RESPAWN = 5;
+/** Reihenfolge im Party-Mix, eine Runde pro Modus */
+export const MIX: ModeId[] = ['bombe', 'einekugel', 'schubsen', 'zufall'];
