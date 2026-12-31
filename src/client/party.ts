@@ -1,6 +1,6 @@
 import type { GameEvent, ServerMsg } from '../shared/protocol';
-import { formOf, Form } from '../shared/looks';
-import { LAVA, RULES } from '../shared/party';
+import { formOf, Form, propOf, PROPS } from '../shared/looks';
+import { LAVA, RING, RULES } from '../shared/party';
 import type { Hud } from './hud';
 import type { Sound } from './audio';
 
@@ -25,12 +25,22 @@ export function partyLine(s: State, id: number, mode: string, since: number): st
     if (iced(me)) return 'Eingefroren: deine Mitspieler müssen zu dir';
     const n = s.players.filter((q) => q.team === me.team && iced(q)).length; return `bis 5, du bist ${me.team ? 'Blau' : 'Rot'}${n ? `, ${n} aus deinem Team ${n === 1 ? 'ist' : 'sind'} eingefroren` : ''}`;
   }
+  if (mode === 'letzter' && p?.ring) { const t = p.ring.t + since; return `${t < RING.WAIT ? 'Der Kreis wird gleich enger' : 'Der Kreis wird enger'}, du hast ${s.players.find((q) => q.id === id)?.score ?? 0} von 12`; }
+  if (mode === 'verstecken') {
+    const me = s.players.find((q) => q.id === id), wait = Math.max(0, Math.ceil((p?.hide ?? 0) - since)), k = propOf(me?.look); if (!me) return null;
+    if (me.team === 0) return wait ? `Du suchst, los geht es in ${wait} s` : 'Finde sie alle. Daneben kostet Leben';
+    return `${wait ? `Versteck dich, noch ${wait} s` : 'Nicht bewegen'}. Du bist: ${PROPS[k]?.name ?? ''}`;
+  }
+  if (mode === 'flagge' && p?.flags) {
+    const me = s.players.find((q) => q.id === id); if (!me || me.team < 0) return null; const mine = p.flags[me.team], foe = p.flags[1 - me.team];
+    return foe.by === id ? 'Du hast die Flagge: ab nach Hause' : !mine.home ? 'Eure Flagge ist weg, holt sie zurück' : foe.by ? 'Ihr habt die Flagge, deckt den Träger' : `bis 3, du bist ${me.team ? 'Blau' : 'Rot'}`;
+  }
   if (mode === 'zufall' && p?.rule !== undefined && RULES[p.rule]) return `${RULES[p.rule].name}, noch ${Math.max(0, Math.ceil((p.left ?? 0) - since))} s`;
   return null;
 }
 
 /** Ansagen der Party-Modi. true = war eine davon */
-export function partyNews(e: Extract<GameEvent, { e: 'mode' }>, me: number, name: (id: number) => string, hud: Hud, sound: Sound): boolean {
+export function partyNews(e: Extract<GameEvent, { e: 'mode' }>, me: number, name: (id: number) => string, hud: Hud, sound: Sound, team = -1): boolean {
   if (e.k === 'bomb') {
     if (e.id === me) { hud.note(e.n ? `${name(e.n)} hat dir die Bombe gegeben: weg damit!` : 'Du hast die Bombe: weg damit!', 2.4); sound.horn(false); }
     else { hud.note(e.n === me ? `Losgeworden! Jetzt hat ${name(e.id)} die Bombe` : `${name(e.id)} hat die Bombe`, 1.8); if (e.n === me) sound.stage(); else sound.clink(1, 0); }
@@ -42,6 +52,14 @@ export function partyNews(e: Extract<GameEvent, { e: 'mode' }>, me: number, name
   else if (e.k === 'frozen') { if (e.id === me) { hud.note('Du bist eingefroren', 2.4); sound.die(); } else { hud.note(`${name(e.id)} ist eingefroren`, 1.5); if (e.n === me) sound.kill(1, false); else sound.clink(0.7, 0); } }
   else if (e.k === 'thaw') { if (e.id === me) { hud.note(e.n ? `${name(e.n)} hat dich aufgetaut` : 'Du bist aufgetaut', 1.8); sound.release(); } else if (e.n === me) { hud.note(`${name(e.id)} aufgetaut`, 1.6); sound.stage(); } }
   else if (e.k === 'allice') { hud.note(`Alle eingefroren: Punkt für ${e.n ? 'Blau' : 'Rot'}`, 3); sound.bell(); }
+  else if (e.k === 'solo') { hud.note(!e.id ? 'Keiner ist übrig' : e.id === me ? 'Du bist als Letzter übrig!' : `${name(e.id)} ist als Letzter übrig`, 3); sound.finish(e.id === me); }
+  else if (e.k === 'seeker') { if (e.id === me) hud.note('Du bist Sucher', 3); else hud.note(`${name(e.id)} sucht. Laden wechselt den Gegenstand, Schießen pfeift`, 4.5); sound.bell(); }
+  else if (e.k === 'seek') { hud.note(team === 0 ? 'Los, such sie' : 'Die Sucher kommen: stillhalten', 2.6); sound.horn(false); }
+  else if (e.k === 'found') { if (e.id === me) hud.note('Gefunden! Jetzt suchst du mit', 2.6); }
+  else if (e.k === 'ftake') { hud.note(e.id === me ? 'Du hast die Flagge: ab nach Hause' : e.n === team ? `${name(e.id)} klaut eure Flagge!` : `${name(e.id)} hat die Flagge`, 2.4); if (e.n === team) sound.horn(false); else sound.stage(); }
+  else if (e.k === 'fdrop') { hud.note(e.n === team ? 'Eure Flagge liegt am Boden' : 'Die Flagge liegt am Boden', 2); sound.clink(1, 0); }
+  else if (e.k === 'fback') { hud.note(e.n === team ? 'Eure Flagge ist wieder da' : 'Die Flagge ist wieder in ihrer Basis', 2); sound.clink(1, 0); }
+  else if (e.k === 'fscore') { hud.note(e.id === me ? 'Flagge abgegeben!' : `${name(e.id)} hat die Flagge abgegeben`, 2.8); sound.finish(e.n === team); }
   else return false;
   return true;
 }

@@ -2,7 +2,7 @@ import { Bot, BOT_NAMES } from './bots';
 import { World } from './collision';
 import { Btn, DT, EYE, HALF_W, HEAD_H, LEAN_OUT, MAX_HP, REGEN_DELAY, REGEN_RATE, RESPAWN_TIME, SERVER_HZ, type Cmd } from './constants';
 import { getMap, MAP_IDS, type MapDef, type MapId, type Zone } from './maps';
-import { anyLook, cleanLook, skullOf } from './looks';
+import { anyLook, cleanLook, propOf, PROPS, skullOf } from './looks';
 import { Lobby, type Saved } from './lobby';
 import { LootBox } from './loot';
 import { clamp, dirFrom, lerp, rng } from './math';
@@ -23,7 +23,7 @@ const MUSTARD = 0xe3a72f;
 const COLORS = [0xd8432b, 0x2a78b5, MUSTARD, 0x3b9b6d, 0x8a4f9e, 0xe07b39, 0x3aa6a6, 0xb03a5b, 0x7d8c3c, 0xe8dcc0, 0x5b6ea8, 0xa0623a];
 
 /** Alles, was für einen Treffer zählt */
-export interface Pose { x: number; y: number; z: number; crouched: boolean; lean: number; yaw: number; /** Größe, 1 = Mensch */ scale?: number; /** Größe des Kopfs dazu */ skull?: number }
+export interface Pose { x: number; y: number; z: number; crouched: boolean; lean: number; yaw: number; /** Größe, 1 = Mensch */ scale?: number; /** Größe des Kopfs dazu */ skull?: number; /** Gegenstand statt Figur, -1 = keiner */ prop?: number }
 
 export interface Player {
   id: number; name: string; team: number; bot: Bot | null; color: number; look: number; token: string | null;
@@ -142,8 +142,10 @@ export class Room {
     };
     this.players.set(id, p); const old = bot ? undefined : this.lobby.find(seat, token);
     if (this.horde) this.horde.enter(p); else if (!bot) this.plain(p);
-    this.party?.enter?.(p); if (!bot) this.lobby.joined(p); this.spawn(p);
+    if (!bot) this.lobby.joined(p); this.party?.enter?.(p); this.spawn(p);
     if (this.lobby.fallen(p, old)) { p.alive = false; p.hp = 0; p.respawn = 1; }
+    // Letzter übrig: neu verbinden gibt kein zweites Leben
+    else if (this.mode === 'letzter' && old && !old.alive) { p.alive = false; p.hp = 0; p.respawn = 9999; }
     if (!bot) {
       this.fillBots();
       this.msg(p, { t: 'welcome', id, map: this.map.id as MapId, mode: this.mode, tick: this.tick, room: this.opt.id });
@@ -175,6 +177,7 @@ export class Room {
   }
   /** Aussehen samt Gestalt, so wie es alle sehen */
   shape(p: Player) { return p.look | (p.form << 16); }
+  private build(p: Player) { const l = this.shape(p); return { scale: scaleOf(l), skull: skullOf(l), prop: propOf(l) }; }
   /** Lohnt es sich für einen Bot, auf den zu schießen? */
   foe(me: Player, o: Player) { return this.party?.foe?.(me, o) ?? true; }
   /** Läuft ein Bot vor dem lieber weg, statt hinterher? */
@@ -217,7 +220,7 @@ export class Room {
     const teams = MODES[this.mode].teams;
     let best = this.map.spawns[0], bs = -Infinity;
     for (const s of this.map.spawns) {
-      if (teams && this.mode !== 'infektion' && s.team !== p.team) continue;
+      if (teams && this.mode !== 'infektion' && this.mode !== 'verstecken' && s.team !== p.team) continue;
       let near = 60, seen = 0;
       for (const o of this.players.values()) {
         if (o === p || !o.alive) continue;
@@ -290,7 +293,7 @@ export class Room {
         if (p.hurtAgo > REGEN_DELAY && !p.mob) p.hp = Math.min(this.infected(p) ? INFECT_HP : p.maxHp, p.hp + REGEN_RATE * dt);
         if (p.move.y < this.map.killY) this.fell(p);
       }
-      p.hist.push({ tick: this.tick, x: p.move.x, y: p.move.y, z: p.move.z, crouched: p.move.crouched, lean: p.move.lean, yaw: p.yaw, scale: scaleOf(this.shape(p)), skull: skullOf(this.shape(p)), alive: p.alive });
+      p.hist.push({ tick: this.tick, x: p.move.x, y: p.move.y, z: p.move.z, crouched: p.move.crouched, lean: p.move.lean, yaw: p.yaw, ...this.build(p), alive: p.alive });
       if (p.hist.length > HISTORY) p.hist.shift();
     }
     this.stepProjectiles(dt);
@@ -308,6 +311,8 @@ export class Room {
 
   private run(p: Player, c: Cmd) {
     if (this.over || p.perks.still) c = { ...c, buttons: 0 };
+    if (p.bot && this.party?.rest?.(p)) c = { ...c, buttons: 0, yaw: p.yaw };
+    this.party?.input?.(p, c.buttons, p.move.prev);
     p.yaw = c.yaw; p.pitch = c.pitch; p.buttons = c.buttons;
     if (p.mob) { stepMove(p.move, c, this.world, p.mob.speed * p.mob.pace); return; }
     stepMove(p.move, c, this.world, WEAPONS[p.gun.weapons[p.gun.slot]].speed * p.perks.speed, p.perks.grav);
@@ -360,6 +365,7 @@ export class Room {
       if (hit) land(hit, t, head);
     }
     this.events.push({ e: 'shot', id: p.id, w: w.id, p: ends });
+    if (!dmg.size && this.party?.missed) { this.party.missed(p); if (!p.alive) return; }
     for (const [o, e] of dmg) {
       if (w.push && o.shield <= 0) { const [fx, , fz] = dirFrom(c.yaw, 0), h = this.heft(o); o.move.vx += fx * w.push * h; o.move.vz += fz * w.push * h; if (h) { o.move.vy = Math.max(o.move.vy, 5 * h); o.move.grounded = false; } }
       if (w.ramp) { const q = p.heat; q.n = q.id === o.id && this.tick - q.tick < 9 ? q.n + 1 : 0; q.id = o.id; q.tick = this.tick; e.d *= 1 + Math.min(w.ramp, q.n * 0.03); }
@@ -411,10 +417,10 @@ export class Room {
   /** Wo stand der Gegner, als der Schütze ihn gesehen hat? */
   private at(o: Player, tick: number): Pose | null {
     const h = o.hist;
-    if (!h.length || tick >= h[h.length - 1].tick) return { x: o.move.x, y: o.move.y, z: o.move.z, crouched: o.move.crouched, lean: o.move.lean, yaw: o.yaw, scale: scaleOf(this.shape(o)), skull: skullOf(this.shape(o)) };
+    if (!h.length || tick >= h[h.length - 1].tick) return { x: o.move.x, y: o.move.y, z: o.move.z, crouched: o.move.crouched, lean: o.move.lean, yaw: o.yaw, ...this.build(o) };
     for (let i = h.length - 2; i >= 0; i--) if (h[i].tick <= tick) {
       const a = h[i], b = h[i + 1], t = (tick - a.tick) / (b.tick - a.tick);
-      return a.alive ? { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t), crouched: b.crouched, lean: lerp(a.lean, b.lean, t), yaw: b.yaw, scale: b.scale, skull: b.skull } : null;
+      return a.alive ? { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t), crouched: b.crouched, lean: lerp(a.lean, b.lean, t), yaw: b.yaw, scale: b.scale, skull: b.skull, prop: b.prop } : null;
     }
     return h[0];
   }
@@ -431,7 +437,7 @@ export class Room {
       let t = wall.t, hit = t < len, direct: Player | null = null;
       for (const o of this.players.values()) {
         if (!o.alive || this.friends(o, q.owner)) continue;
-        const tt = hitFigure(q.x, q.y, q.z, dx, dy, dz, { x: o.move.x, y: o.move.y, z: o.move.z, crouched: o.move.crouched, lean: o.move.lean, yaw: o.yaw, scale: scaleOf(this.shape(o)), skull: skullOf(this.shape(o)) }, 0.12, HALF_W + 0.12).t;
+        const tt = hitFigure(q.x, q.y, q.z, dx, dy, dz, { x: o.move.x, y: o.move.y, z: o.move.z, crouched: o.move.crouched, lean: o.move.lean, yaw: o.yaw, ...this.build(o) }, 0.12, HALF_W + 0.12).t;
         if (tt < t || (tt <= len && !hit)) { t = tt; hit = true; direct = o; }
       }
       q.x += dx * t; q.y += dy * t; q.z += dz * t;
@@ -493,7 +499,7 @@ export class Room {
     o.alive = false; o.hp = 0; o.deaths++; o.streak = 0; o.respawn = RESPAWN_TIME;
     this.events.push({ e: 'kill', by: by?.id ?? 0, id: o.id, w, head, x: r2(o.move.x), y: r2(o.move.y), z: r2(o.move.z) });
     this.dirty = true;
-    this.fallApart(o);
+    this.fallApart(o); this.party?.died?.(o, by);
     if (this.horde) {
       if (!o.mob) return;
       this.horde.died(o, by); if (!by || by.mob) return;
@@ -527,10 +533,16 @@ export class Room {
   news(k: ModeNews, id: number, n = 0) { this.events.push({ e: 'mode', k, id, n }); this.dirty = true; }
   inZone(p: Player, z: Zone) { return p.alive && Math.hypot(p.move.x - z.x, p.move.z - z.z) < z.r && Math.abs(p.move.y - z.y) < 2.2; }
 
-  /** Legt etwas auf begehbaren Boden, auch wenn der Besitzer gerade in den Abgrund gefallen ist. */
-  private drop(kind: number, x: number, y: number, z: number) {
+  private closest(x: number, y: number, z: number) {
     const nodes = this.nav.nodes; let n = nodes[this.nav.main[0]], bd = Infinity;
     for (const i of this.nav.main) { const q = nodes[i], d = Math.hypot(q.x - x, q.z - z) + Math.abs(q.y - y) * 1.5; if (d < bd) { bd = d; n = q; } }
+    return { n, bd };
+  }
+  /** Begehbarer Boden in der Nähe */
+  ground(x: number, y: number, z: number) { const { n, bd } = this.closest(x, y, z); return { x: bd < 1.6 ? x : n.x, y: n.y, z: bd < 1.6 ? z : n.z }; }
+  /** Legt etwas auf begehbaren Boden, auch wenn der Besitzer gerade in den Abgrund gefallen ist. */
+  private drop(kind: number, x: number, y: number, z: number) {
+    const { n, bd } = this.closest(x, y, z);
     // Auf festem Boden bleibt es genau liegen, mehrere Marken fächern sich etwas auf
     const a = this.itemId * 2.4, near = bd < 1.6, k = kind < 2 ? 0.35 : 0;
     this.items.push({ id: this.itemId = (this.itemId + 1) % 60000, kind, x: r2((near ? x : n.x) + Math.cos(a) * k), y: r2(n.y), z: r2((near ? z : n.z) + Math.sin(a) * k), life: 25 });
@@ -645,7 +657,7 @@ export class Room {
       if (h === 0 || h === 1) { this.teams[h] = Math.min(mode.goal, this.teams[h] + dt * 1.25); for (const p of inside) p.score += dt; }
     }
     this.stepMode(dt);
-    const plague = this.mode === 'infektion', list = [...this.players.values()].sort((a, b) => b.score - a.score || a.deaths - b.deaths);
+    const plague = this.mode === 'infektion' || this.mode === 'verstecken', list = [...this.players.values()].sort((a, b) => b.score - a.score || a.deaths - b.deaths);
     const best = mode.teams ? Math.max(...this.teams) : list[0]?.score ?? 0;
     if (this.time <= 0 || (plague ? this.teams[0] > 0 && this.teams[1] === 0 : best >= mode.goal)) {
       const tie = mode.teams && !plague && Math.floor(this.teams[0]) === Math.floor(this.teams[1]);
@@ -691,6 +703,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const found = { t: 0, head: false };
 /** Strahl gegen eine Figur. Beim Lehnen geht der Oberkörper zur Hälfte und der Kopf ganz mit, die Beine bleiben stehen. Ergebnis wird wiederverwendet. */
 export function hitFigure(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, q: Pose, pad: number, headW = 0.3) {
+  const thing = PROPS[q.prop ?? -1]; if (thing) { found.t = box(ox, oy, oz, dx, dy, dz, q.x, q.y, q.z, thing.w + pad, thing.h); found.head = false; return found; }
   const k = q.scale ?? 1, big = q.skull ?? 1, h = heightOf(q) * k + HEAD_H * k * (big - 1), headH = HEAD_H * k * big, half = HALF_W * k + pad, top = h - headH, sx = Math.cos(q.yaw) * q.lean * LEAN_OUT, sz = -Math.sin(q.yaw) * q.lean * LEAN_OUT;
   let body = box(ox, oy, oz, dx, dy, dz, q.x, q.y, q.z, half, q.lean ? top * 0.55 : top);
   if (q.lean) body = Math.min(body, box(ox, oy, oz, dx, dy, dz, q.x + sx * 0.5, q.y + top * 0.55, q.z + sz * 0.5, half, top * 0.45));

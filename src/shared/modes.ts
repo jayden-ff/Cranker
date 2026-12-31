@@ -1,5 +1,5 @@
 export type ModeId = 'ffa' | 'team' | 'zone' | 'gungame' | 'marken' | 'krone' | 'infektion' | 'zombies'
-  | 'bombe' | 'einekugel' | 'zufall' | 'schubsen' | 'lava' | 'riese' | 'eis' | 'mix';
+  | 'bombe' | 'einekugel' | 'zufall' | 'schubsen' | 'lava' | 'riese' | 'eis' | 'verstecken' | 'letzter' | 'flagge' | 'mix';
 /** Wonach die Moduswahl sortiert: Party, das Übliche und zusammen gegen Gegner */
 export type ModeGroup = 'party' | 'klassisch' | 'koop';
 /** Namen der Gruppen in der Moduswahl */
@@ -9,6 +9,7 @@ export interface Mode { id: ModeId; group: ModeGroup; name: string; blurb: strin
 
 const RB: [Side, Side] = [{ name: 'Rot', color: 0xd8432b, wins: 'Rot gewinnt' }, { name: 'Blau', color: 0x2a78b5, wins: 'Blau gewinnt' }];
 const INFECTED: [Side, Side] = [{ name: 'Infizierte', color: 0x7fb52a, wins: 'Alle sind infiziert' }, { name: 'Überlebende', color: 0x2a78b5, wins: 'Die Überlebenden gewinnen' }];
+const SEEK: [Side, Side] = [{ name: 'Sucher', color: 0xf08a24, wins: 'Alle gefunden, die Sucher gewinnen' }, { name: 'Versteckte', color: 0x2f9e8f, wins: 'Die Versteckten gewinnen' }];
 const UNDEAD: [Side, Side] = [{ name: 'Zombies', color: 0x7fa05a, wins: '' }, { name: 'Überlebende', color: 0x2a78b5, wins: '' }];
 
 export const MODES: Record<ModeId, Mode> = {
@@ -20,6 +21,7 @@ export const MODES: Record<ModeId, Mode> = {
   krone: { id: 'krone', group: 'klassisch', name: 'Kronenjagd', blurb: 'Alle jagen eine Krone. Wer sie trägt, sammelt Sekunden, aber nur solange er rennt.', teams: false, goal: 30, time: 300, unit: 'Sekunden', sides: RB },
   infektion: { id: 'infektion', group: 'klassisch', name: 'Infektion', blurb: 'Einer ist infiziert und steckt mit dem Messer alle an. Bleib gesund, bis die Zeit um ist.', teams: true, goal: 0, time: 100, unit: 'Punkte', sides: INFECTED },
   zombies: { id: 'zombies', group: 'koop', name: 'Zombie-Wellen', blurb: 'Haltet zusammen durch, solange es geht. Nach jeder Welle suchst du dir ein Upgrade aus, jede fünfte bringt einen Boss.', teams: true, goal: 0, time: 0, unit: 'Abschüsse', sides: UNDEAD },
+  flagge: { id: 'flagge', group: 'klassisch', name: 'Flagge klauen', blurb: 'Hol die Flagge aus der Basis der anderen und bring sie zu eurer. Drei Flaggen gewinnen.', teams: true, goal: 3, time: 480, unit: 'Flaggen', sides: RB },
   mix: { id: 'mix', group: 'party', name: 'Party-Mix', blurb: 'Jede Runde ein anderer Party-Modus auf einer anderen Map. Kurze Runden, viel Chaos.', teams: false, goal: 0, time: 0, unit: 'Punkte', sides: RB },
   bombe: { id: 'bombe', group: 'party', name: 'Heiße Bombe', blurb: 'Einer hat die Bombe und muss sie loswerden: hinrennen und berühren. Wer nicht mit hochgeht, bekommt einen Punkt.', teams: false, goal: 10, time: 300, unit: 'Punkte', sides: RB },
   einekugel: { id: 'einekugel', group: 'party', name: 'Eine Kugel', blurb: 'Jeder Treffer schaltet aus, aber du hast nur eine Kugel. Daneben? Dann bleibt das Messer. Jeder Abschuss gibt eine neue.', teams: false, goal: 15, time: 300, unit: 'Abschüsse', sides: RB },
@@ -27,6 +29,8 @@ export const MODES: Record<ModeId, Mode> = {
   schubsen: { id: 'schubsen', group: 'party', name: 'Rausschubsen', blurb: 'Alle haben nur die Luftkanone. Bleib im Kreis und schubs die anderen raus. Allein im Kreis gibt es am meisten.', teams: false, goal: 40, time: 300, unit: 'Punkte', sides: RB },
   lava: { id: 'lava', group: 'party', name: 'Boden ist Lava', blurb: 'Lava steigt aus dem Boden. Rette dich nach oben und schubs die anderen runter. Jede überlebte Flut gibt Punkte.', teams: false, goal: 12, time: 330, unit: 'Punkte', sides: RB },
   riese: { id: 'riese', group: 'party', name: 'Riesenjagd', blurb: 'Einer ist ein Riese mit Raketenwerfer, alle anderen jagen ihn. Wer ihn fällt, wird selbst zum Riesen.', teams: false, goal: 60, time: 300, unit: 'Punkte', sides: RB },
+  verstecken: { id: 'verstecken', group: 'party', name: 'Verstecken', blurb: 'Du bist eine Kiste, ein Fass oder eine Topfpflanze. Stell dich unauffällig hin, bevor die Sucher kommen.', teams: true, goal: 0, time: 190, unit: 'Punkte', sides: SEEK },
+  letzter: { id: 'letzter', group: 'party', name: 'Letzter übrig', blurb: 'Ein Leben pro Runde, und der Kreis wird immer enger. Wer als Letzter steht, holt drei Punkte.', teams: false, goal: 12, time: 480, unit: 'Punkte', sides: RB },
   eis: { id: 'eis', group: 'party', name: 'Einfrieren', blurb: 'Zwei Teams. Wer getroffen wird, friert ein, Mitspieler tauen ihn auf. Ist ein ganzes Team eingefroren, gibt es einen Punkt.', teams: true, goal: 5, time: 420, unit: 'Punkte', sides: RB },
 };
 export const MODE_IDS = Object.keys(MODES) as ModeId[];
@@ -45,4 +49,4 @@ export const INFECT_DELAY = 8;
 export const INFECT_HP = 50;
 export const INFECT_RESPAWN = 5;
 /** Reihenfolge im Party-Mix, eine Runde pro Modus */
-export const MIX: ModeId[] = ['bombe', 'lava', 'einekugel', 'riese', 'schubsen', 'eis', 'zufall'];
+export const MIX: ModeId[] = ['bombe', 'verstecken', 'lava', 'einekugel', 'riese', 'schubsen', 'letzter', 'eis', 'zufall'];

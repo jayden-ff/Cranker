@@ -18,9 +18,13 @@ export const anyLook = (rnd: () => number) => packLook(Math.floor(rnd() * HEADS.
 
 // ---- Gestalt ----
 /** Manche Modi verändern die Figur. Das steht im Aussehen ab Bit 16 und kommt immer vom Server, nie vom Spieler. */
-export const Form = { NONE: 0, GIANT: 1, MINI: 2, HEAD: 3, ICE: 4 } as const;
+export const Form = { NONE: 0, GIANT: 1, MINI: 2, HEAD: 3, ICE: 4, /** ab hier ist man ein Gegenstand aus PROPS */ PROP: 8 } as const;
+/** Gegenstände fürs Verstecken: halbe Breite und Höhe der Trefferfläche */
+export const PROPS = [{ name: 'Kiste', w: 0.5, h: 1 }, { name: 'Fass', w: 0.38, h: 1.1 }, { name: 'Topfpflanze', w: 0.36, h: 1.25 }, { name: 'Verkehrshütchen', w: 0.27, h: 0.78 }, { name: 'Mülltonne', w: 0.4, h: 1.2 }, { name: 'Kartons', w: 0.5, h: 0.95 }];
 const SIZES = [1, 1.7, 0.6, 1, 1];
 export const formOf = (l = 0) => l >> 16;
+/** Nummer des Gegenstands, -1 = normale Figur */
+export const propOf = (l = 0) => (formOf(l) >= Form.PROP ? formOf(l) - Form.PROP : -1);
 export const sizeOf = (l = 0) => SIZES[formOf(l)] ?? 1;
 /** So viel größer ist der Kopf */
 export const skullOf = (l = 0) => (formOf(l) === Form.HEAD ? 2 : 1);

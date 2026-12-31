@@ -1,3 +1,5 @@
+import { flags } from './flag';
+import { hide } from './hide';
 import { Form } from './looks';
 import { clamp, lerp } from './math';
 import type { Spawn } from './maps';
@@ -29,6 +31,14 @@ export interface Rules {
   scored?(by: Player, o: Player, w: number): void;
   /** Wer jemanden in den Abgrund geschubst hat */
   pusher?(p: Player): Player | null;
+  /** jemand ist umgefallen, egal wodurch */
+  died?(o: Player, by: Player | null): void;
+  /** Tasten mit eigener Bedeutung, was = Tasten im Schritt davor */
+  input?(p: Player, buttons: number, was: number): void;
+  /** Bot soll stillstehen */
+  rest?(p: Player): boolean;
+  /** Schuss ohne Treffer */
+  missed?(p: Player): void;
   goal?(me: Player): Goal | null;
   foe?(me: Player, o: Player): boolean;
   shy?(me: Player, o: Player): boolean;
@@ -38,7 +48,7 @@ export interface Rules {
 export const KNIFE = LADDER[LADDER.length - 1], AIR = 13, HAND = 15;
 export const BOMB_RED = 0xff3b2a;
 /** Statt einer Waffe im Abschuss: von der Bombe erwischt */
-export const BY_BOMB = -2, BY_LAVA = -3;
+export const BY_BOMB = -2, BY_LAVA = -3, BY_RING = -4;
 /** Eine Kugel: mehr als drei Kugeln passen nicht */
 export const MAX_BULLETS = 3;
 
@@ -255,6 +265,31 @@ function ice(r: Room): Rules {
   };
 }
 
+// ---- Letzter übrig ----
+
+export const RING = { WAIT: 6, SHRINK: 55, END: 3, PAUSE: 3.5, HURT: 6 };
+export const ringR = (l: { r: number; t: number }, ahead = 0) => lerp(l.r, RING.END, clamp((l.t + ahead - RING.WAIT) / RING.SHRINK, 0, 1));
+function lastOne(r: Room, _nav: Nav, rnd: () => number): Rules {
+  let t = 0, pause = 0, tick = 0, c = r.map.zones[0], size = 0;
+  // Die Mitte liegt oft am Rand: der Kreis muss am Anfang auch den fernsten Startpunkt fassen
+  const start = () => { t = 0; c = r.map.zones[Math.floor(rnd() * r.map.zones.length)]; size = Math.max(...r.map.spawns.map((s) => Math.hypot(s.x - c.x, s.z - c.z))) + 6; }; start();
+  const ring = () => ({ x: c.x, y: c.y, z: c.z, r: size, t }), away = (p: Player) => Math.hypot(p.move.x - c.x, p.move.z - c.z);
+  return {
+    died(o) { o.respawn = 9999; },
+    scored(by) { by.score++; },
+    hurt: (_o, _by, d) => (pause > 0 ? -1 : d),
+    step(dt) {
+      if (pause > 0) { if ((pause -= dt) <= 0) { start(); for (const p of r.players.values()) r.spawn(p); r.touch(); } return; }
+      t += dt; tick -= dt;
+      if (tick <= 0) { tick = 0.5; const now = ringR(ring()); for (const p of r.players.values()) if (p.alive && away(p) > now) { p.hp -= RING.HURT; p.hurtAgo = 0; p.events.push({ e: 'hurt', from: p.id, dmg: RING.HURT, x: p.move.x, z: p.move.z }); if (p.hp <= 0) r.kill(p, null, BY_RING, false); } }
+      const l = [...r.players.values()], up = l.filter((p) => p.alive); if (l.length < 2 || up.length > 1) return;
+      if (up[0]) up[0].score += 3; pause = RING.PAUSE; r.news('solo', up[0]?.id ?? 0);
+    },
+    goal(me) { const now = ringR(ring()); return away(me) > now * 0.8 || now < 15 ? { ...c, r: now * 0.6, p: 1, live: away(me) > now * 0.9 } : null; },
+    state: () => ({ ring: ring() }),
+  };
+}
+
 // ---- Zufallsregeln ----
 
 export interface Rule { name: string; text: string; perks?: Partial<Perks>; form?: number; /** alle bekommen diese Waffe */ gun?: number; hurt?: (d: number, head: boolean, self: boolean) => number; /** Energie lädt sofort nach */ spring?: boolean; /** Treffer heilen */ drain?: boolean; /** nach jedem Abschuss eine andere Waffe */ swap?: boolean }
@@ -298,7 +333,7 @@ function chance(r: Room, _nav: Nav, rnd: () => number): Rules {
   };
 }
 
-const MAKERS: Partial<Record<ModeId, (r: Room, nav: Nav, rnd: () => number) => Rules>> = { lava, riese: giant, eis: ice, bombe: bomb, einekugel: bullet, schubsen: shove, zufall: chance };
+const MAKERS: Partial<Record<ModeId, (r: Room, nav: Nav, rnd: () => number) => Rules>> = { lava, verstecken: hide, flagge: flags, letzter: lastOne, riese: giant, eis: ice, bombe: bomb, einekugel: bullet, schubsen: shove, zufall: chance };
 export function rulesFor(r: Room, nav: Nav, rnd: () => number): Rules | null {
   const rules = MAKERS[r.mode]?.(r, nav, rnd) ?? null;
   if (rules?.enter) for (const p of r.players.values()) rules.enter(p);

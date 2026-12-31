@@ -22,7 +22,9 @@ describe('Raum', () => {
       const all = [...g.room.players.values()], bots = all.filter((p: Player) => p.bot).length;
       expect(people(g.room).length).toBe(2); expect(bots, `${x} nach ${y}`).toBe(y === 'zombies' ? 0 : 4); expect(all.every((p) => p.alive && p.hp > 0)).toBe(true);
       expect(!!a.p.run).toBe(y === 'zombies'); expect(a.last('round')!.mode).toBe(g.room.mode);
-      if (MODES[g.room.mode].teams && y !== 'zombies' && y !== 'infektion') expect(all.filter((p) => p.team === 0).length).toBe(3);
+      // Bei Infektion und Verstecken fängt jeder auf derselben Seite an
+      if (g.room.mode === 'verstecken') expect(all.every((p) => p.team === 1 && p.form > 0)).toBe(true);
+      else if (MODES[g.room.mode].teams && y !== 'zombies' && y !== 'infektion') expect(all.filter((p) => p.team === 0).length).toBe(3);
       if (y === 'zombies') expect(b.p.team).toBe(1);
     }
   }, 40000);
