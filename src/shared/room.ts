@@ -2,7 +2,7 @@ import { Bot, BOT_NAMES } from './bots';
 import { World } from './collision';
 import { Btn, DT, EYE, EYE_CROUCH, HALF_W, HEAD_H, MAX_HP, REGEN_DELAY, REGEN_RATE, RESPAWN_TIME, SERVER_HZ, type Cmd } from './constants';
 import { getMap, MAP_IDS, type MapDef, type MapId, type Zone } from './maps';
-import { cleanLook, HATS, KEYS, packLook } from './looks';
+import { anyLook, cleanLook } from './looks';
 import { clamp, dirFrom, lerp, rng } from './math';
 import { GOLD, GOLD_SPEED, keyPoints, MAX_KEYS, MODES, INFECT_DELAY, INFECT_HP, INFECT_RESPAWN, ZONE_TIME, type ModeId } from './modes';
 import { Fx, heightOf, newMove, stepMove, type MoveState } from './movement';
@@ -128,7 +128,7 @@ export class Room {
       const used = new Set([...this.players.values()].map((p) => p.name));
       const free = BOT_NAMES.filter((n) => !used.has(n));
       const bot = new Bot(clamp(this.opt.botSkill + (this.rnd() - 0.5) * 0.3, 0, 1), rng(Math.floor(this.rnd() * 1e9)));
-      this.join(free[Math.floor(this.rnd() * free.length)] ?? 'Blechling', Math.floor(this.rnd() * PRIMARIES.length), null, null, bot, packLook(Math.floor(this.rnd() * HATS.length), Math.floor(this.rnd() * KEYS.length)));
+      this.join(free[Math.floor(this.rnd() * free.length)] ?? 'Spieler', Math.floor(this.rnd() * PRIMARIES.length), null, null, bot, anyLook(() => this.rnd()));
     }
     if (this.players.size > this.opt.fill) {
       const count = [0, 0]; for (const p of this.players.values()) count[p.team]++;
