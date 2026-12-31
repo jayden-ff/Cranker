@@ -4,17 +4,17 @@ import { Btn, DT, EYE, EYE_CROUCH, HALF_W, HEAD_H, MAX_HP, REGEN_DELAY, REGEN_RA
 import { getMap, MAP_IDS, type MapDef, type MapId, type Zone } from './maps';
 import { cleanLook, HATS, KEYS, packLook } from './looks';
 import { clamp, dirFrom, lerp, rng } from './math';
-import { GOLD, GOLD_SPEED, keyPoints, MAX_KEYS, MODES, RUST_DELAY, RUST_HP, RUST_RESPAWN, ZONE_TIME, type ModeId } from './modes';
+import { GOLD, GOLD_SPEED, keyPoints, MAX_KEYS, MODES, INFECT_DELAY, INFECT_HP, INFECT_RESPAWN, ZONE_TIME, type ModeId } from './modes';
 import { Fx, heightOf, newMove, stepMove, type MoveState } from './movement';
 import { Nav } from './nav';
 import { decodeCmds, encodeSnap, type ClientMsg, type GameEvent, type Item, type ModeNews, type PlayerInfo, type RemoteState, type ServerMsg } from './protocol';
 import { LADDER, newGun, PRIMARIES, recoilPush, rewind, stepGun, WEAPONS, type GunState } from './weapons';
 
 const HISTORY = 16;
-/** Kniffe, die auch die anderen sehen und hören */
+/** Tricks, die auch die anderen sehen und hören */
 const SEEN = Fx.DASH | Fx.BOUNCE | Fx.STAMP | Fx.RELEASE | Fx.HOT;
-const WRENCH = LADDER[LADDER.length - 1];
-/** sieht der goldenen Feder zu ähnlich */
+const KNIFE = LADDER[LADDER.length - 1];
+/** sieht der Krone zu ähnlich */
 const MUSTARD = 0xe3a72f;
 const COLORS = [0xd8432b, 0x2a78b5, MUSTARD, 0x3b9b6d, 0x8a4f9e, 0xe07b39, 0x3aa6a6, 0xb03a5b, 0x7d8c3c, 0xe8dcc0, 0x5b6ea8, 0xa0623a];
 
@@ -77,10 +77,10 @@ export class Room {
     this.world = new World(this.map.solids, ...this.map.area);
     this.nav = new Nav(this.world, this.map.killY);
     this.time = MODES[this.mode].time; this.teams = [0, 0]; this.over = null; this.projectiles = [];
-    this.zone = this.mode === 'kurbel' || this.mode === 'schluessel' ? 0 : -1; this.zoneT = 0; this.holder = -1;
+    this.zone = this.mode === 'zone' || this.mode === 'marken' ? 0 : -1; this.zoneT = 0; this.holder = -1;
     this.items = []; this.gold = 0; this.lastOne = false;
-    if (this.mode === 'feder') { const z = this.map.zones[0]; this.drop(2, z.x, z.y, z.z); }
-    if (this.mode === 'rost') for (const p of this.players.values()) p.team = 1;
+    if (this.mode === 'krone') { const z = this.map.zones[0]; this.drop(2, z.x, z.y, z.z); }
+    if (this.mode === 'infektion') for (const p of this.players.values()) p.team = 1;
     for (const p of this.players.values()) { p.kills = p.deaths = p.score = p.streak = p.stage = p.carry = 0; this.spawn(p); }
     this.dirty = true;
   }
@@ -93,7 +93,7 @@ export class Room {
     this.nextId = (id % 250) + 1;
     const used = new Set([...this.players.values()].map((p) => p.color));
     const p: Player = {
-      id, name, bot, token, send, look: cleanLook(look), team: this.newTeam(), color: COLORS.find((c) => !used.has(c) && !(this.mode === 'feder' && c === MUSTARD)) ?? COLORS[id % COLORS.length],
+      id, name, bot, token, send, look: cleanLook(look), team: this.newTeam(), color: COLORS.find((c) => !used.has(c) && !(this.mode === 'krone' && c === MUSTARD)) ?? COLORS[id % COLORS.length],
       move: newMove(), gun: newGun(0), yaw: 0, pitch: 0, buttons: 0, hp: MAX_HP, alive: true, respawn: 0, hurtAgo: 99, shield: 0,
       primary: PRIMARIES.includes(primary) ? primary : 0, kills: 0, deaths: 0, score: 0, streak: 0, stage: 0, carry: 0,
       queue: [], budget: 6, ack: 0, hist: [], events: [],
@@ -116,8 +116,8 @@ export class Room {
   }
 
   private newTeam() {
-    // Wer beim Rostbefall spät dazukommt, ist schon rostig
-    if (this.mode === 'rost') return this.time < MODES.rost.time - 30 ? 0 : 1;
+    // Wer bei Infektion spät dazukommt, ist schon infiziert
+    if (this.mode === 'infektion') return this.time < MODES.infektion.time - 30 ? 0 : 1;
     let a = 0, b = 0;
     for (const p of this.players.values()) if (p.team === 0) a++; else b++;
     return a <= b ? 0 : 1;
@@ -144,7 +144,7 @@ export class Room {
     const teams = MODES[this.mode].teams;
     let best = this.map.spawns[0], bs = -Infinity;
     for (const s of this.map.spawns) {
-      if (teams && this.mode !== 'rost' && s.team !== p.team) continue;
+      if (teams && this.mode !== 'infektion' && s.team !== p.team) continue;
       let near = 60, seen = 0;
       for (const o of this.players.values()) {
         if (o === p || !o.alive) continue;
@@ -160,8 +160,8 @@ export class Room {
     p.move = newMove(best.x, best.y, best.z);
     p.move.grounded = true;
     p.yaw = best.yaw; p.pitch = 0; p.bot?.reset(best.yaw);
-    p.gun = this.mode === 'kette' ? newGun(LADDER[Math.min(LADDER.length - 1, p.stage)], -1) : this.rusty(p) ? newGun(WRENCH, -1) : newGun(p.primary);
-    p.hp = this.rusty(p) ? RUST_HP : MAX_HP; p.alive = true; p.hurtAgo = 99; p.shield = 1.5; p.hist = [];
+    p.gun = this.mode === 'gungame' ? newGun(LADDER[Math.min(LADDER.length - 1, p.stage)], -1) : this.infected(p) ? newGun(KNIFE, -1) : newGun(p.primary);
+    p.hp = this.infected(p) ? INFECT_HP : MAX_HP; p.alive = true; p.hurtAgo = 99; p.shield = 1.5; p.hist = [];
     this.events.push({ e: 'spawn', id: p.id, yaw: best.yaw });
   }
 
@@ -203,7 +203,7 @@ export class Room {
         if (p.respawn <= 0 && !this.over) this.spawn(p);
       } else {
         p.hurtAgo += dt; p.shield = Math.max(0, p.shield - dt);
-        if (p.hurtAgo > REGEN_DELAY) p.hp = Math.min(this.rusty(p) ? RUST_HP : MAX_HP, p.hp + REGEN_RATE * dt);
+        if (p.hurtAgo > REGEN_DELAY) p.hp = Math.min(this.infected(p) ? INFECT_HP : MAX_HP, p.hp + REGEN_RATE * dt);
         if (p.move.y < this.map.killY) this.kill(p, null, -1, false);
       }
       p.hist.push({ tick: this.tick, x: p.move.x, y: p.move.y, z: p.move.z, c: p.move.crouched, alive: p.alive });
@@ -323,9 +323,9 @@ export class Room {
 
   private damage(o: Player, by: Player, d: number, w: number, head: boolean, x: number, y: number, z: number) {
     if (!o.alive || o.shield > 0 || this.over) return;
-    // Was ein frisch Verrosteter vorher noch abgefeuert hat, zählt nicht mehr
-    if (this.rusty(by) && !WEAPONS[w].melee) return;
-    if (o.id === this.gold) d *= 0.65; // die goldene Feder fängt etwas ab
+    // Was ein frisch Infizierter vorher noch abgefeuert hat, zählt nicht mehr
+    if (this.infected(by) && !WEAPONS[w].melee) return;
+    if (o.id === this.gold) d *= 0.65; // die Krone fängt etwas ab
     o.hp -= d; o.hurtAgo = 0;
     if (o !== by) by.events.push({ e: 'hit', id: o.id, dmg: Math.round(d), head, x: r2(x), y: r2(y), z: r2(z) });
     o.events.push({ e: 'hurt', from: by.id, dmg: Math.round(d), x: r2(by.move.x), z: r2(by.move.z) });
@@ -337,17 +337,17 @@ export class Room {
     this.events.push({ e: 'kill', by: by?.id ?? 0, id: o.id, w, head, x: r2(o.move.x), y: r2(o.move.y), z: r2(o.move.z) });
     this.dirty = true;
     this.fallApart(o);
-    // Rost kommt langsamer wieder hoch, sonst ist die Runde nach Sekunden vorbei
-    if (this.rusty(o)) o.respawn = RUST_RESPAWN;
-    if (!by || by === o) { if (this.mode === 'kette' && o.stage > 0) { o.stage--; o.score = o.stage; } return; }
+    // Infizierte kommen langsamer zurück, sonst ist die Runde nach Sekunden vorbei
+    if (this.infected(o)) o.respawn = INFECT_RESPAWN;
+    if (!by || by === o) { if (this.mode === 'gungame' && o.stage > 0) { o.stage--; o.score = o.stage; } return; }
     by.kills++; by.streak++;
-    by.move.spring = Math.min(1, by.move.spring + 0.35); // Abschuss zieht die Feder auf
+    by.move.spring = Math.min(1, by.move.spring + 0.35); // Abschuss gibt Energie
     if (by.alive && w >= 0) rewind(by.gun, w);
     if (this.mode === 'ffa') by.score = by.kills;
     else if (this.mode === 'team') { by.score = by.kills; this.teams[by.team]++; }
-    else if (this.mode === 'kurbel') by.score += 2;
-    else if (this.mode === 'rost') by.score += by.team === 0 ? 5 : 1;
-    else if (this.mode === 'kette') {
+    else if (this.mode === 'zone') by.score += 2;
+    else if (this.mode === 'infektion') by.score += by.team === 0 ? 5 : 1;
+    else if (this.mode === 'gungame') {
       // Nur die aktuelle Waffe zählt, ein spät explodierender Wecker überspringt nichts
       if (w !== LADDER[by.stage]) return;
       by.stage++; by.score = by.stage;
@@ -355,10 +355,10 @@ export class Room {
     }
   }
 
-  // ---- Schlüssel, Feder, Rost ----
+  // ---- Marken, Krone, Infektion ----
 
-  /** Verrostet: nur noch Schraubenschlüssel, dafür zieht sich die Feder von selbst auf */
-  private rusty(p: Player) { return this.mode === 'rost' && p.team === 0; }
+  /** Infiziert: nur noch das Messer, dafür lädt die Energie von selbst */
+  private infected(p: Player) { return this.mode === 'infektion' && p.team === 0; }
   private news(k: ModeNews, id: number, n = 0) { this.events.push({ e: 'mode', k, id, n }); this.dirty = true; }
   private inZone(p: Player, z: Zone) { return p.alive && Math.hypot(p.move.x - z.x, p.move.z - z.z) < z.r && Math.abs(p.move.y - z.y) < 2.2; }
 
@@ -366,7 +366,7 @@ export class Room {
   private drop(kind: number, x: number, y: number, z: number) {
     const nodes = this.nav.nodes; let n = nodes[this.nav.main[0]], bd = Infinity;
     for (const i of this.nav.main) { const q = nodes[i], d = Math.hypot(q.x - x, q.z - z) + Math.abs(q.y - y) * 1.5; if (d < bd) { bd = d; n = q; } }
-    // Auf festem Boden bleibt es genau liegen, mehrere Schlüssel fächern sich etwas auf
+    // Auf festem Boden bleibt es genau liegen, mehrere Marken fächern sich etwas auf
     const a = this.itemId * 2.4, near = bd < 1.6, k = kind < 2 ? 0.35 : 0;
     this.items.push({ id: this.itemId = (this.itemId + 1) % 60000, kind, x: r2((near ? x : n.x) + Math.cos(a) * k), y: r2(n.y), z: r2((near ? z : n.z) + Math.sin(a) * k), life: 25 });
     if (this.items.length > 40) this.items.shift();
@@ -375,14 +375,14 @@ export class Room {
 
   private fallApart(o: Player) {
     const { x, y, z } = o.move;
-    if (this.mode === 'schluessel') {
+    if (this.mode === 'marken') {
       this.drop(o.team, x, y, z);
       for (; o.carry > 0; o.carry--) this.drop(1 - o.team, x, y, z);
     } else if (this.gold === o.id) { this.gold = 0; this.drop(2, x, y, z); }
-    else if (this.mode === 'rost' && o.team === 1 && this.teams[0] > 0) { o.team = 0; this.countRust(); }
+    else if (this.mode === 'infektion' && o.team === 1 && this.teams[0] > 0) { o.team = 0; this.countInfected(); }
   }
 
-  private countRust() {
+  private countInfected() {
     let a = 0, b = 0, last = 0;
     for (const p of this.players.values()) if (p.team === 0) a++; else { b++; last = p.id; }
     if (a !== this.teams[0] || b !== this.teams[1]) this.dirty = true;
@@ -391,25 +391,25 @@ export class Room {
   }
 
   private stepMode(dt: number) {
-    if (this.mode === 'schluessel') {
+    if (this.mode === 'marken') {
       const z = this.activeZone()!;
       for (const p of this.players.values()) if (p.carry && this.inZone(p, z)) {
-        const n = keyPoints(p.carry); this.teams[p.team] = Math.min(MODES.schluessel.goal, this.teams[p.team] + n); p.score += n; p.carry = 0;
+        const n = keyPoints(p.carry); this.teams[p.team] = Math.min(MODES.marken.goal, this.teams[p.team] + n); p.score += n; p.carry = 0;
         this.news('bank', p.id, n);
       }
-    } else if (this.mode === 'feder') {
+    } else if (this.mode === 'krone') {
       const h = this.players.get(this.gold);
       if (h) {
         this.goldAt = { x: h.move.x, y: h.move.y, z: h.move.z };
         h.move.spring = Math.min(1, h.move.spring + 0.25 * dt);
         if (h.alive && Math.hypot(h.move.vx, h.move.vz) > GOLD_SPEED) h.score += dt;
       } else if (this.gold) { this.gold = 0; this.drop(2, this.goldAt.x, this.goldAt.y, this.goldAt.z); }
-    } else if (this.mode === 'rost') {
-      this.countRust();
+    } else if (this.mode === 'infektion') {
+      this.countInfected();
       const blank = [...this.players.values()].filter((p) => p.team === 1);
-      if (this.teams[0] === 0 && MODES.rost.time - this.time > RUST_DELAY && blank.length > 1) {
+      if (this.teams[0] === 0 && MODES.infektion.time - this.time > INFECT_DELAY && blank.length > 1) {
         const p = blank[Math.floor(this.rnd() * blank.length)];
-        p.team = 0; p.gun = newGun(WRENCH, -1); p.hp = MAX_HP; p.shield = 1.5; this.countRust(); this.news('rust', p.id);
+        p.team = 0; p.gun = newGun(KNIFE, -1); p.hp = MAX_HP; p.shield = 1.5; this.countInfected(); this.news('infected', p.id);
       }
       for (const p of this.players.values()) {
         if (p.team === 0 || this.lastOne) p.move.spring = Math.min(1, p.move.spring + 0.2 * dt);
@@ -428,7 +428,7 @@ export class Room {
       }
       if (!gone && (t.life -= dt) <= 0) {
         gone = true;
-        // Eine Feder, die keiner findet, taucht in einer anderen Zone wieder auf
+        // Eine Krone, die keiner findet, taucht in einer anderen Zone wieder auf
         if (t.kind === 2) { const l = this.map.zones, z = l[Math.floor(this.rnd() * l.length)]; this.drop(2, z.x, z.y, z.z); }
       }
       if (gone) { this.items.splice(i, 1); this.dirty = true; }
@@ -439,17 +439,17 @@ export class Room {
   botGoal(me: Player): { x: number; y: number; z: number; r: number; p: number; live: boolean } | null {
     const z = this.activeZone(), m = me.move, dist = (o: { x: number; z: number }) => Math.hypot(o.x - m.x, o.z - m.z);
     const closest = <T extends { x: number; z: number }>(l: T[]) => l.reduce<T | null>((a, b) => (!a || dist(b) < dist(a) ? b : a), null);
-    if (this.mode === 'kurbel' && z) return { ...z, p: 0.75, live: false };
-    if (this.mode === 'schluessel' && z) {
+    if (this.mode === 'zone' && z) return { ...z, p: 0.75, live: false };
+    if (this.mode === 'marken' && z) {
       const t = closest(this.items.filter((i) => i.kind === me.team || me.carry < MAX_KEYS));
       if (me.carry && (me.carry >= 3 || dist(z) < 15 || !t || dist(t) > 14)) return { ...z, p: 0.95, live: true };
       return t && dist(t) < 35 ? { ...t, r: 0, p: 0.95, live: true } : null;
     }
-    if (this.mode === 'feder') {
+    if (this.mode === 'krone') {
       const t = this.items[0] ?? (this.gold === me.id ? null : this.players.get(this.gold)?.move);
       return t ? { x: t.x, y: t.y, z: t.z, r: 0, p: 0.85, live: true } : null;
     }
-    if (this.rusty(me)) { const t = closest([...this.players.values()].filter((p) => p.alive && p.team === 1).map((p) => p.move)); return t && { x: t.x, y: t.y, z: t.z, r: 0, p: 0.95, live: true }; }
+    if (this.infected(me)) { const t = closest([...this.players.values()].filter((p) => p.alive && p.team === 1).map((p) => p.move)); return t && { x: t.x, y: t.y, z: t.z, r: 0, p: 0.95, live: true }; }
     return null;
   }
 
@@ -470,7 +470,7 @@ export class Room {
       this.zoneT += dt;
       if (this.zoneT > ZONE_TIME) { this.zoneT = 0; this.zone = (this.zone + 1) % this.map.zones.length; this.dirty = true; }
     }
-    if (z && this.mode === 'kurbel') {
+    if (z && this.mode === 'zone') {
       const n = [0, 0], inside: Player[] = [];
       for (const p of this.players.values()) if (this.inZone(p, z)) { n[p.team]++; inside.push(p); }
       const h = n[0] && n[1] ? 2 : n[0] ? 0 : n[1] ? 1 : -1;
@@ -478,16 +478,16 @@ export class Room {
       if (h === 0 || h === 1) { this.teams[h] = Math.min(mode.goal, this.teams[h] + dt * 1.25); for (const p of inside) p.score += dt; }
     }
     this.stepMode(dt);
-    const rost = this.mode === 'rost', list = [...this.players.values()].sort((a, b) => b.score - a.score || a.deaths - b.deaths);
+    const plague = this.mode === 'infektion', list = [...this.players.values()].sort((a, b) => b.score - a.score || a.deaths - b.deaths);
     const best = mode.teams ? Math.max(...this.teams) : list[0]?.score ?? 0;
-    if (this.time <= 0 || (rost ? this.teams[0] > 0 && this.teams[1] === 0 : best >= mode.goal)) {
-      const tie = mode.teams && !rost && Math.floor(this.teams[0]) === Math.floor(this.teams[1]);
-      const team = rost ? (this.teams[1] > 0 ? 1 : 0) : this.teams[0] > this.teams[1] ? 0 : 1;
+    if (this.time <= 0 || (plague ? this.teams[0] > 0 && this.teams[1] === 0 : best >= mode.goal)) {
+      const tie = mode.teams && !plague && Math.floor(this.teams[0]) === Math.floor(this.teams[1]);
+      const team = plague ? (this.teams[1] > 0 ? 1 : 0) : this.teams[0] > this.teams[1] ? 0 : 1;
       this.over = mode.teams ? (tie ? 'Unentschieden' : mode.sides[team].wins) : `${list[0]?.name ?? 'Niemand'} gewinnt`;
       this.next = 10; this.dirty = true;
       const res = list.filter((p) => p.token).map((p) => ({ token: p.token!, name: p.name, kills: p.kills, deaths: p.deaths,
-        // Am Ende sind beim Rostbefall alle Rost, dann zählt nur der fleißigste Anstecker
-        won: mode.teams && !(rost && team === 0) ? !tie && p.team === team : p === list[0] }));
+        // Am Ende sind bei Infektion alle infiziert, dann zählt nur der fleißigste Anstecker
+        won: mode.teams && !(plague && team === 0) ? !tie && p.team === team : p === list[0] }));
       if (res.length) this.opt.onResult?.(res);
     }
   }

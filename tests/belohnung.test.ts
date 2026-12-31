@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import src from '../src/client/feats.ts?raw';
 import { BADGES } from '../src/client/badges';
 import { Room } from '../src/shared/room';
+import { MAP_IDS } from '../src/shared/maps';
 import { newGun, rewind, WEAPONS } from '../src/shared/weapons';
 
 test('Ein Abschuss dreht das halbe Magazin auf, nie darüber hinaus', () => {
@@ -14,7 +15,7 @@ test('Ein Abschuss dreht das halbe Magazin auf, nie darüber hinaus', () => {
 });
 
 test('Der Server gibt die Kugeln, nicht der Client', () => {
-  const room = new Room({ id: 'T', map: 'federwerk', mode: 'ffa', fill: 1, botSkill: 0, rotate: false, seed: 3 });
+  const room = new Room({ id: 'T', map: MAP_IDS[0], mode: 'ffa', fill: 1, botSkill: 0, rotate: false, seed: 3 });
   const [a, b] = ['A', 'B'].map((n) => room.join(n, 0, null, () => {})); a.gun.ammo[0] = 1;
   (room as unknown as { kill(o: unknown, by: unknown, w: number, h: boolean): void }).kill(b, a, 0, false); expect(a.gun.ammo[0]).toBe(1 + WEAPONS[0].mag / 2);
 });

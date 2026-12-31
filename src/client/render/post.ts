@@ -11,7 +11,7 @@ export class Post {
   private scene: THREE.WebGLRenderTarget; private half: THREE.WebGLRenderTarget; private comp: THREE.WebGLRenderTarget;
   private quad = new FullScreenQuad(); private ao: THREE.ShaderMaterial; private mix: THREE.ShaderMaterial; private out: THREE.ShaderMaterial; private bloom: UnrealBloomPass | null;
   private sun = new THREE.Vector3(); private useHalf: boolean;
-  /** Gedächtnisbild statt Mehrfach-Abtastung; `part` ist der Anteil der Auflösung, der pro Bild wirklich gezeichnet wird */
+  /** TAA statt Mehrfach-Abtastung; `part` ist der Anteil der Auflösung, der pro Bild wirklich gezeichnet wird */
   temporal: Temporal | null; part = 1; odd = true; private fresh = 3; private w = 1; private h = 1;
 
   constructor(private r: THREE.WebGLRenderer, g: Gfx, sunDir: [number, number, number], sunColor: number, haze: number, private light: THREE.DirectionalLight, base: number) {

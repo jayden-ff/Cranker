@@ -4,7 +4,7 @@ import type { Nav } from './nav';
 import type { Player, Room } from './room';
 import { WEAPONS } from './weapons';
 
-export const BOT_NAMES = ['Schraube', 'Oma Blech', 'Kolben', 'Rostlaube', 'Zündfunke', 'Mutter M8', 'Federico', 'Dampfnudel', 'Ventil', 'Klapperkiste', 'Zahnrad', 'Ölkanne'];
+export const BOT_NAMES = ['Mika', 'Nova', 'Rocco', 'Juno', 'Kenan', 'Lilly', 'Falke', 'Tarik', 'Zoe', 'Bruno', 'Yuki', 'Emil'];
 
 /** Ein Bot erzeugt dieselben Eingaben wie ein Mensch. Er hat keine Sonderrechte in der Simulation. */
 export class Bot {
@@ -95,7 +95,7 @@ export class Bot {
       const sx = -dz * this.strafe, sz = dx * this.strafe;
       // nur strafen, wo auch Boden ist
       if (m.grounded && room.world.floor(m.x + sx * 1.6, m.y + 0.5, m.z + sz * 1.6) > m.y - 1.5) { gx = gx * 0.55 + sx; gz = gz * 0.55 + sz; }
-      // Vor dem Schraubenschlüssel weicht man rückwärts aus
+      // Vor dem Messer weicht man rückwärts aus
       if (!w.melee && dist < 11 && WEAPONS[t.gun.weapons[t.gun.slot]].melee && room.world.floor(m.x - dx * 1.6, m.y + 0.5, m.z - dz * 1.6) > m.y - 1.5) { gx = sx * 0.4 - dx; gz = sz * 0.4 - dz; }
     }
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
@@ -112,13 +112,13 @@ export class Bot {
       else if (m.sliding && sp > 9) b |= Btn.CROUCH;
     }
 
-    // Kniffe: Federstoß auf freier Strecke, Stempel beim Runterspringen, danach manchmal hoch raus
+    // Tricks: Dash auf freier Strecke, Stampfer beim Runterspringen, danach manchmal hoch raus
     if (straight && m.grounded && m.spring > 0.8 && this.skill > 0.3 && fwd > 0.9 && this.rnd() < 0.03 && [3, 6, 9].every((d) => room.world.floor(m.x + gx * d, m.y + 0.5, m.z + gz * d) > m.y - 1.5)) b |= Btn.DASH;
     if (!m.grounded && m.vy < -3 && this.skill > 0.3 && !(m.prev & Btn.CROUCH) && this.rnd() < 0.1) b |= Btn.CROUCH;
     else if (!m.grounded && m.prev & Btn.CROUCH) b |= Btn.CROUCH;
     if (m.press > 0 && t && this.rnd() < 0.04) b |= Btn.JUMP;
 
-    // Mit dem Schlüssel in der Hand per Federstoß ran
+    // Mit dem Messer in der Hand per Dash ran
     if (t && w.melee && m.spring > 0.5 && dist > 4 && dist < 13 && this.skill > 0.25 && Math.abs(wrapAngle(wantYaw - this.yaw)) < 0.25 && fwd > 0.8 && this.rnd() < 0.05) b |= Btn.DASH;
 
     // Schießen
