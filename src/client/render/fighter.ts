@@ -483,7 +483,7 @@ export class Figure {
     if (isMob(look)) { this.mob = true; this.gun.visible = false; this.tilt = (Math.random() - 0.5) * 0.5; }
     this.root.add(this.mesh, this.gun, this.fire);
     if (propOf(look) >= 0) { this.prop = new THREE.Mesh(propGeometry(propOf(look)), gunMat); this.mesh.visible = this.gun.visible = false; this.root.add(this.prop); }
-    for (const o of this.prop ? [this.prop] : [this.mesh, this.gun]) { o.castShadow = shadow; o.receiveShadow = shadow; if (shadow) o.layers.enable(MOVING); }
+    for (const o of this.prop ? [this.prop] : [this.mesh, this.gun]) { o.renderOrder = -3; o.castShadow = shadow; o.receiveShadow = shadow; if (shadow) o.layers.enable(MOVING); }
   }
   /** Abstand zur Kamera: weit weg genügt die einfache Form */
   detail(d: number) { if (!isFine()) return; const k = this.mob ? 0.55 : 1, near = this.near ? d < 20 * k : d < 17 * k; if (near !== this.near) { this.near = near; this.mesh.geometry = geometry(this.color, this.look & 0xffff, near); } }

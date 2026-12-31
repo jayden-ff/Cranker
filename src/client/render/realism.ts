@@ -19,6 +19,9 @@ export function noiseMap(): THREE.DataTexture {
   return t;
 }
 
+/** 0, solange eine Spiegelung gezeichnet wird: dort ist das Relief zu klein, um es zu sehen */
+export const NAH = { value: 1 };
+
 export interface Mirror { tex: { value: THREE.Texture | null }; mat: { value: THREE.Matrix4 } }
 
 /** rust: Rostneigung, wear: Farbe der abgestoßenen Kante, bevel: Rundung in m, grime: Schmutz am Fuß */
@@ -57,11 +60,12 @@ const DEEP: Partial<Record<Mat, number>> = { pflaster: 0.045, ziegel: 0.035, fel
 const relief = (level: 1 | 2, deep: number, far: number, bias: number, sun: THREE.Vector3) => { const g = (2 ** bias).toFixed(3), n = level === 2 ? 20 : 6; return {
   head: `vec2 pUv=vMapUv, pDx=dFdx(vMapUv)*${g}, pDy=dFdy(vMapUv)*${g}; float pSh=1.;
     float pL=.5*log2(max(dot(pDx,pDx),dot(pDy,pDy))*float(textureSize(roughnessMap,0).x*textureSize(roughnessMap,0).x)+1e-8)-1.;
-    if(vViewPosition.z<${f(far)}){ vec3 V=cameraPosition-vWp, m=abs(vWn), N=normalize(vWn), S=${v3(sun.toArray())}; bool top=m.y>.5, swap_=top&&abs(vMapUv.x-vWp.x*.25)+abs(vMapUv.y-vWp.z*.25)>.002;
+    if(vViewPosition.z<${f(far)}&&nah>.5){ vec3 V=cameraPosition-vWp, m=abs(vWn), N=normalize(vWn), S=${v3(sun.toArray())}; bool top=m.y>.5, swap_=top&&abs(vMapUv.x-vWp.x*.25)+abs(vMapUv.y-vWp.z*.25)>.002;
       vec2 vu=top?(swap_?V.zx:V.xz):(m.x>.5?V.zy:V.xy), su=top?(swap_?S.zx:S.xz):(m.x>.5?S.zy:S.xy); float H=${f(deep / 4)}*(1.-smoothstep(${f(far * 0.55)},${f(far)},vViewPosition.z)), vn=max(dot(V,N),.28*length(V));
-      vec2 st=vu/vn*H/${n}.; float lay=1.,h=textureLod(roughnessMap,pUv,pL).b,hp=h; 
-      for(int i=0;i<${n};i++){ if(h>=lay) break; lay-=1./${n}.; pUv-=st; hp=h; h=textureLod(roughnessMap,pUv,pL).b; }
-      float a=h-lay,b=lay+1./${n}.-hp; if(lay<1.) pUv+=st*clamp(a/max(a+b,1e-4),0.,1.);
+      // Schritte, die kürzer sind als ein Bildpunkt, sieht niemand: beim Blick von oben reichen wenige
+      vec2 way=vu/vn*H; float cnt=clamp(ceil(length(way)/sqrt(max(dot(pDx,pDx),dot(pDy,pDy))+1e-12))+1.,3.,${n}.), one=1./cnt; vec2 st=way*one; float lay=1.,h=textureLod(roughnessMap,pUv,pL).b,hp=h; 
+      for(int i=0;i<${n};i++){ if(h>=lay) break; lay-=one; pUv-=st; hp=h; h=textureLod(roughnessMap,pUv,pL).b; }
+      float a=h-lay,b=lay+one-hp; if(lay<1.) pUv+=st*clamp(a/max(a+b,1e-4),0.,1.);
       ${level === 2 ? `float sn=dot(S,N); if(sn>.05){ vec2 s=su/max(sn,.25)*H/7.; float h0=textureLod(roughnessMap,pUv,pL).b, r=0.; for(int i=1;i<7;i++) r=max(r,textureLod(roughnessMap,pUv+s*float(i),pL).b-h0-float(i)/7.); pSh=1.-clamp(r*3.,0.,.85); }` : ''} }
     `, use: (s: string) => { for (const [c, t, u] of [['map_fragment', 'map', 'vMapUv'], ['roughnessmap_fragment', 'roughnessMap', 'vRoughnessMapUv'], ['normal_fragment_maps', 'normalMap', 'vNormalMapUv']]) s = s.replace(`#include <${c}>`, THREE.ShaderChunk[c as 'map_fragment'].replace(`texture2D( ${t}, ${u} )`, `texture2D( ${t}, pUv, ${bias.toFixed(2)} )`)); return s; } }; };
 
@@ -71,11 +75,11 @@ export function wearMap(m: THREE.MeshStandardMaterial, kind: Mat, noise: THREE.T
   const k = clean ? { ...KIND[kind], rust: 0 } : KIND[kind], coat = (m as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial;
   m.customProgramCacheKey = () => ['karte', kind, high, wet, !!mirror, bias, clean, deep ? level + sun.toArray().map((n) => n.toFixed(4)).join() : 0].join();
   m.onBeforeCompile = (s) => {
-    s.uniforms.tN = { value: noise }; if (mirror) { s.uniforms.tMir = mirror.tex; s.uniforms.mMir = mirror.mat; }
+    s.uniforms.tN = { value: noise }; s.uniforms.nah = NAH; if (mirror) { s.uniforms.tMir = mirror.tex; s.uniforms.mMir = mirror.mat; }
     s.vertexShader = VERT('attribute vec4 edge; varying vec4 vE;', 'vE=edge;')(s.vertexShader);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vWp,vWn; varying vec4 vE; uniform sampler2D tN; ${mirror ? 'uniform sampler2D tMir; uniform mat4 mMir;' : ''}
+        varying vec3 vWp,vWn; varying vec4 vE; uniform sampler2D tN; uniform float nah; ${mirror ? 'uniform sampler2D tMir; uniform mat4 mMir;' : ''}
         float rust=0.,bare=0.,wet=0.,damp=0.;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 an=abs(vWn); float flat_=smoothstep(.6,.75,vWn.y), wall=1.-smoothstep(.3,.6,an.y);
@@ -121,6 +125,7 @@ export function wearMap(m: THREE.MeshStandardMaterial, kind: Mat, noise: THREE.T
 /** Figuren, Waffen und Deko: Metall und Rauheit kommen pro Ecke aus `Parts`, dazu Kratzer und Schmutz. */
 export function wearParts(m: THREE.MeshStandardMaterial, noise: THREE.Texture, world: boolean, skin = false, leafy = false) {
   const coat = (m as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial;
+  if (leafy) m.defines = { ...m.defines, LAUB: 1 };
   m.customProgramCacheKey = () => 'teile' + world + skin + leafy;
   m.onBeforeCompile = (s) => {
     s.uniforms.tN = { value: noise };
