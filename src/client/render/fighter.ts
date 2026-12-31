@@ -468,6 +468,8 @@ export class Figure {
   private wRun = 0; private wAir = 0; private wCrouch = 0; private wSlide = 0; private hipYaw = 0; private fall = 0; private dip = 0; private was = true; private jolt = 0; private side = 1; private kick = 0; private flap = 0; private lean = 0;
   /** Getroffen: der Oberkörper zuckt kurz */
   hit(k: number) { this.jolt = Math.min(1, this.jolt * 0.5 + k); this.side = -this.side; }
+  /** Nächstes Bild steht die Figur woanders, ohne dorthin gelaufen zu sein */
+  cut() { this.seen = false; }
   /** Rückstoß beim Schießen */
   shot() { this.kick = 1; }
 

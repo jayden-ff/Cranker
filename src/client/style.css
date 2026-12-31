@@ -251,6 +251,12 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 #stage.tint::after { content: ''; position: fixed; inset: 0; background: var(--tint); mix-blend-mode: multiply; pointer-events: none; }
 @media (max-height: 560px) { .chips button { padding: 6px 8px 7px; font-size: 14px; } }
 
+/* ---- Killcam und bester Abschuss: zwei Balken, dazwischen läuft die Aufnahme ---- */
+#reel { inset: 0; } #reel > div { position: absolute; left: 0; right: 0; min-height: 11vh; display: flex; align-items: center; gap: 8px 16px; padding: 10px 28px; background: var(--tinte0); color: #fff; font-weight: 700; } #reel > div:first-child { top: 0; justify-content: space-between; } #reel > div:last-child { bottom: 0; flex-wrap: wrap; }
+#reelkind { font: var(--fett); font-size: 24px; } #reelname { font: var(--fett); font-size: 26px; padding: 9px 16px 11px; } #reelhow { display: flex; flex-wrap: wrap; gap: 4px; } #reelhow span { background: var(--flaeche); color: var(--tinte0); padding: 5px 12px 6px; }
+#hud.reel :is(#top, #belt, #target, #dead, #banner, #flow, #points, #badges, #tip, #boss, #pain, #hurts, #streaks) { display: none !important; } #hud.reel #feed { top: calc(11vh + 14px); }
+@media (max-height: 560px), (max-width: 820px) { #reel > div { padding: 6px 14px; min-height: 46px; } #reelkind { font-size: 16px; } #reelname { font-size: 17px; padding: 6px 11px 7px; } #reelhow span { padding: 3px 8px 4px; font-size: 14px; } #hud.reel #feed { top: 60px; } }
+@media (pointer: coarse) { #reel > div:first-child { padding-left: 100px; } #hud.reel #touch button:not([data-btn=menu], [data-btn=JUMP]) { display: none; } }
 /* ---- Konto ---- */
 #accbtn { background: var(--tinte0); color: #fff; font-weight: 700; padding: 10px 14px 11px; } #accbtn[aria-expanded=true] { color: var(--tinte); } #accbtn:hover:not([aria-expanded=true]) { background: var(--tief); } #name:read-only { background: none; box-shadow: none; }
 #account form { display: grid; gap: 12px; } #account button { font-weight: 700; padding: 9px 14px 11px; } #account > button, #account .acts button { justify-self: start; align-self: start; background: var(--hell); } #account > button:hover, #account .acts button:hover { background: #fff; }

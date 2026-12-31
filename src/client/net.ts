@@ -1,11 +1,12 @@
 import { SERVER_HZ } from '../shared/constants';
 import type { MapId } from '../shared/maps';
 import type { ModeId } from '../shared/modes';
+import { decodeClip, isClip, type Clip } from '../shared/replay';
 import { decodeSnap, type ServerMsg, type Snapshot } from '../shared/protocol';
 import { Room } from '../shared/room';
 
 export interface Conn {
-  onMsg: (m: ServerMsg) => void; onSnap: (s: Snapshot) => void; onClose: (why: string) => void;
+  onMsg: (m: ServerMsg) => void; onSnap: (s: Snapshot) => void; /** Killcam oder bester Abschuss */ onClip: (c: Clip) => void; onClose: (why: string) => void;
   /** Text, solange neu verbunden wird; null = wieder da */ onStatus: (t: string | null) => void;
   /** Es gibt eine neue Version, die Seite muss neu laden */ onUpdate: () => void;
   send(d: string | ArrayBuffer): void;
@@ -15,7 +16,7 @@ export interface Conn {
   /** nur im Übungsmodus, für automatische Tests */
   room?: Room;
 }
-const base = () => ({ onMsg: () => {}, onSnap: () => {}, onClose: () => {}, onStatus: () => {}, onUpdate: () => {} });
+const base = () => ({ onMsg: () => {}, onSnap: () => {}, onClip: () => {}, onClose: () => {}, onStatus: () => {}, onUpdate: () => {} });
 
 /** Übungsmodus: derselbe Server-Code läuft direkt im Browser. */
 export function localConn(name: string, primary: number, map: MapId, mode: ModeId, skill: number, bots: number, look = 0, kits: number[] = []): Conn {
@@ -28,7 +29,7 @@ export function localConn(name: string, primary: number, map: MapId, mode: ModeI
       if (!id) id = room.join(name, primary, null, (d) => inbox.push(d), null, look, '', kits).id;
       acc = Math.min(acc + dt, 0.2);
       while (acc >= 1 / SERVER_HZ) { acc -= 1 / SERVER_HZ; room.step(); }
-      for (let d; (d = inbox.shift()); ) if (typeof d === 'string') c.onMsg(JSON.parse(d)); else c.onSnap(decodeSnap(d));
+      for (let d; (d = inbox.shift()); ) if (typeof d === 'string') c.onMsg(JSON.parse(d)); else if (isClip(d)) c.onClip(decodeClip(d)); else c.onSnap(decodeSnap(d));
     },
     close() { room.leave(id); },
   };
@@ -78,7 +79,7 @@ export async function onlineConn(j: Join): Promise<Conn> {
     s.onopen = () => s.send(JSON.stringify({ t: 'join', name: j.name, primary: j.primary, token: j.token, look: j.look, seat, kits: j.kits }));
     s.onmessage = (e) => {
       heard = performance.now(); if (s !== ws || closed) return;
-      if (typeof e.data !== 'string') { if (ready) c.onSnap(decodeSnap(e.data)); return; }
+      if (typeof e.data !== 'string') { if (ready) { if (isClip(e.data)) c.onClip(decodeClip(e.data)); else c.onSnap(decodeSnap(e.data)); } return; }
       const m: ServerMsg = JSON.parse(e.data);
       if (m.t === 'pong') { c.ping = Math.round(performance.now() - m.at); return; }
       if (ready) c.onMsg(m); else early.push(m); if (m.t === 'welcome') { in_ = true; clearTimeout(t); ok(); }
