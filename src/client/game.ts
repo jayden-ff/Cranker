@@ -7,7 +7,7 @@ import { eyeOf, Fx, newMove, stepMove, Trick, TRICK_NAMES, type MoveState } from
 import { encodeCmds, type GameEvent, type PlayerInfo, type RemoteState, type ServerMsg, type Snapshot } from '../shared/protocol';
 import { hitFigure, shotDirs } from '../shared/room';
 import { LADDER, magOf, newGun, NO_PERKS, recoilPush, stepGun, WEAPONS, type GunState, type Perks } from '../shared/weapons';
-import { BOSS, isMob, scaleOf } from '../shared/zombies';
+import { isBoss, isMob, KINDS, scaleOf } from '../shared/zombies';
 import type { Sound } from './audio';
 import type { Feats } from './feats';
 import type { Hud } from './hud';
@@ -84,6 +84,10 @@ export class Game {
       const d = Math.hypot(e.x - this.move.x, e.y - this.move.y, e.z - this.move.z); this.shake = Math.max(this.shake, clamp(1 - d / 14, 0, 1) * Math.min(0.7, e.r * 0.2));
     } else if (e.e === 'hole') { this.view.fx.hole(e.x, e.y, e.z, e.r, e.t); const [n, pan] = this.hear(e.x, e.z); this.sound.hole(n, pan);
     } else if (e.e === 'rise') { this.view.fx.energy.rise(e.x, e.y, e.z, e.r); const [n, pan] = this.hear(e.x, e.z); this.sound.growl(n, pan, e.r);
+    } else if (e.e === 'aura') {
+      const [n, pan] = this.hear(e.x, e.z); this.view.fx.energy.aura(e.k, e.x, e.y, e.z, e.r);
+      if (e.k === 'scream') { this.sound.scream(n, pan); this.view.fx.wave(e.x, e.y + 1.4, e.z, 0, 1, 0, e.r, 0.12, 0.6, 2); } else if (e.k === 'blink') this.sound.zap(n, pan); else if (e.k === 'break') { this.sound.clink(n, pan); this.view.fx.burst(e.x, e.y + 1, e.z, 14, 0x6b7680, 5, 0.12, 0.9); } else this.sound.growl(n, pan, 1.6);
+    } else if (e.e === 'heal') { this.view.fx.energy.heal(e.p);
     } else if (e.e === 'stomp') {
       this.view.fx.energy.stomp(e.x, e.y, e.z, e.r); this.view.fx.wave(e.x, e.y + 0.06, e.z, 0, 1, 0, e.r, 0.1, 0.45, 2); this.view.fx.burst(e.x, e.y + 0.1, e.z, 16, 0xcbb894, 5, 0.14, 0.7); const [n, pan] = this.hear(e.x, e.z); this.sound.stamp(1, n, pan); this.sound.boom(n * 0.6, pan);
       this.shake = Math.max(this.shake, clamp(1 - Math.hypot(e.x - this.move.x, e.z - this.move.z) / 16, 0, 1) * 0.6);
@@ -98,7 +102,7 @@ export class Game {
       // Zombies: nur das Nötigste, sonst deckt eine Welle den Bildschirm zu
       const look = this.info.get(e.id)!.look!, k = scaleOf(look), mine = e.by === this.id, from = mine ? this.move : this.views.find((p) => p.id === e.by), [n, pan] = this.hear(e.x, e.z), c = col(e.id); this.sound.splat(n, pan, k);
       this.view.fx.burst(e.x, e.y + 0.9 * k, e.z, 14 * k, c, 5, 0.15 * k, 1.1, from ? (e.x - from.x) * 0.05 : 0, 0.6, from ? (e.z - from.z) * 0.05 : 0); this.view.fx.burst(e.x, e.y + k, e.z, 7, 0x8c2f2a, 4.5, 0.1 * k, 1, 0, 0.5, 0); this.view.fx.energy.dissolve(ENERGY[e.w] ? e.w : 26, e.x, e.y + 0.9 * k, e.z);
-      if (mine) { const boss = (look & 7) === BOSS; this.sound.kill(this.feats.mob(boss), e.head); this.hud.killed(name(e.id), e.head, c, this.s.flash, !boss); this.punch -= 0.02; this.buzz(20); }
+      if (mine) { const boss = isBoss(look); this.sound.kill(this.feats.mob(boss), e.head); this.hud.killed(name(e.id), e.head, c, this.s.flash, !boss); this.punch -= 0.02; this.buzz(20); }
     } else if (e.e === 'kill') {
       const w = WEAPONS[e.w], slot = this.gun.weapons.indexOf(e.w), chain = this.feats.kill(e, this.id, { dist: Math.hypot(e.x - this.move.x, e.y - this.move.y, e.z - this.move.z), air: !this.move.grounded, slide: this.move.sliding,
         hp: this.alive ? this.hp : 0, life: (performance.now() - this.bornAt) / 1000, dry: !!w && !w.melee && !w.proj && w.mag > 2 && slot >= 0 && this.gun.ammo[slot] === 0, pair: gone.indexOf(e.id) === 1 });
@@ -148,7 +152,8 @@ export class Game {
     if (e.k === 'gold') { this.hud.note(me ? 'Du hast die Krone: renn!' : `${name(e.id)} hat die Krone`); if (me) this.sound.stage(); else this.sound.clink(1, 0); }
     else if (e.k === 'infected') { this.hud.note(me ? 'Du bist infiziert! Steck alle an' : `${name(e.id)} ist infiziert: Abstand halten`, 2.6); this.sound.bell(); }
     else if (e.k === 'wave') { this.hud.note(`Welle ${e.n}`, 2.4); this.sound.horn(false); }
-    else if (e.k === 'boss') { this.hud.note(`Welle ${e.n}: Der Koloss kommt`, 3.4); this.sound.horn(true); }
+    else if (e.k === 'boss') { this.hud.note(`Welle ${e.n}: ${KINDS[e.id]?.boss ?? 'Ein Boss kommt'}`, 3.4); this.sound.horn(true); }
+    else if (e.k === 'only') { this.hud.note(`Welle ${e.n}: Nur ${KINDS[e.id]?.many ?? KINDS[e.id]?.name}`, 3.4); this.sound.horn(false); }
     else if (e.k === 'rest') { this.hud.note(`Welle ${e.n} geschafft`, 2.4); this.sound.finish(true); }
     else if (e.k === 'second') { this.hud.note(me ? 'Zweite Chance!' : `${name(e.id)} steht wieder auf`, 2); this.sound.release(); }
     else if (e.k === 'last') { this.hud.note(me ? 'Nur du bist noch gesund!' : `Nur ${name(e.id)} ist noch gesund`, 2.6); this.sound.bell(); }
@@ -287,7 +292,7 @@ export class Game {
       if (q) { const dx = q.x - d.x, dz = q.z - d.z, y = Math.atan2(-dx, -dz), p = Math.atan2(q.y + 1 - cam.position.y, Math.hypot(dx, dz)); this.input.yaw += wrapAngle(y - this.input.yaw) * Math.min(1, dt * 6); this.input.pitch += (p - this.input.pitch) * Math.min(1, dt * 6); } cam.rotation.set(this.input.pitch, this.input.yaw, 0); }
     }
     v.gun.sleeve = this.info.get(this.id)?.color ?? 0x3aa6a6; v.gun.update(dt, { weapon: w.id, aim, speed, grounded: m.grounded, sliding: m.sliding, reload: this.gun.reload > 0 ? this.gun.reload / w.reload * this.perks.reload : 0, dx: this.input.dx, dy: this.input.dy, vy: m.vy, visible: this.alive, scoped }); this.input.dx = this.input.dy = 0;
-    const st = this.state, boss = st?.wave ? list.find((p) => p.alive && ((this.info.get(p.id)?.look ?? 0) >= 4096) && (this.info.get(p.id)!.look! & 7) === BOSS) : undefined;
+    const st = this.state, boss = st?.wave ? list.find((p) => p.alive && isBoss(this.info.get(p.id)?.look)) : undefined;
     this.hud.update(dt, {
       maxHp: this.maxHp, boss: boss ? boss.hp : -1, bossName: boss ? this.info.get(boss.id)!.name : '', lv: this.lv,
       hp: this.hp, alive: this.alive, respawn: this.respawn, killer: this.killer && this.killer !== this.id ? this.info.get(this.killer)?.name ?? '' : '', ammo: this.gun.ammo[this.gun.slot], mag: magOf(w, this.perks), weapon: w, other: this.nextName(), reload: this.gun.reload > 0 ? 1 - this.gun.reload / w.reload * this.perks.reload : 0,
