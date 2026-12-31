@@ -1,3 +1,5 @@
+import type { Cue } from './render/viewmodel';
+
 /** Rauschen: 'h', Länge, Lautstärke, Filter von/bis, Güte, Typ. Ton: Wellenform, Länge, Lautstärke, Frequenz von/bis, Verzögerung. */
 type Layer = ['h', number, number, number, number, number, BiquadFilterType?] | [OscillatorType, number, number, number, number, number?];
 const SHOTS: Layer[][] = [
@@ -150,6 +152,20 @@ export class Sound {
   link(n: number) { if (!this.ctx) return; const f = 587 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16][Math.min(7, n - 1)] / 12); this.tone('triangle', 0.16, 0.11, f, f, 0); }
   hot() { if (!this.ctx) return; this.hiss(0.4, 0.3, 500, 5000, 1, 0); [587, 880, 1175, 1480].forEach((f, i) => this.tone('triangle', 0.4, 0.13, f, f, 0, 0.12 + i * 0.045)); }
   reload(done: boolean) { if (!this.ctx) return; if (done) { this.tone('square', 0.04, 0.13, 900, 500, 0); return; } this.hiss(0.06, 0.2, 1800, 900, 1.6, 0); this.tone('square', 0.035, 0.09, 420, 260, 0, 0.02); this.tone('square', 0.03, 0.09, 700, 420, 0, 0.42); }
+  /** Handgriffe an der Waffe, passend zur Animation */
+  gear(c: Cue) {
+    if (!this.ctx) return; const v = 0.94 + Math.random() * 0.12, click = (f: number, g: number, d = 0) => { this.tone('square', 0.022, g, f * v, f * 0.55 * v, 0, d); this.tone('triangle', 0.045, g * 0.9, f * 2.3 * v, f * 1.9 * v, 0, d); };
+    if (c === 'out') { click(620, 0.08); this.hiss(0.13, 0.2, 2600, 1100, 1.6, 0); }
+    else if (c === 'in') { this.hiss(0.05, 0.3, 1500, 600, 1.1, 0); click(410, 0.15); this.tone('sine', 0.07, 0.24, 170, 80, 0); click(900, 0.06, 0.05); }
+    else if (c === 'cell') { click(520, 0.12); this.tone('sine', 0.09, 0.2, 180, 90, 0); this.tone('sine', 0.34, 0.1, 330, 990, 0, 0.05); this.tone('triangle', 0.3, 0.04, 660, 1980, 0, 0.06); }
+    else if (c === 'bolt') { this.hiss(0.07, 0.24, 2300, 3400, 1.8, 0); click(700, 0.1); click(480, 0.15, 0.1); this.tone('sine', 0.05, 0.16, 210, 110, 0, 0.1); }
+    else if (c === 'pump') { this.hiss(0.09, 0.32, 1500, 800, 1.2, 0); click(360, 0.15); click(520, 0.17, 0.15); this.tone('sine', 0.07, 0.22, 160, 75, 0, 0.15); }
+    else if (c === 'shell') { this.hiss(0.04, 0.16, 2100, 1300, 1.6, 0); click(760, 0.1, 0.02); }
+    else if (c === 'open') { click(560, 0.12); this.hiss(0.08, 0.2, 1700, 900, 1.3, 0); }
+    else if (c === 'close') { this.tone('sine', 0.08, 0.28, 180, 75, 0); click(430, 0.17); this.hiss(0.04, 0.26, 2600, 1200, 1.2, 0); }
+    else if (c === 'raise') { this.hiss(0.14, 0.09, 700, 1500, 0.9, 0); click(880, 0.035, 0.11); }
+    else if (c === 'look') this.hiss(0.2, 0.07, 600, 1200, 0.9, 0);
+  }
   empty() { if (this.ctx) this.tone('square', 0.03, 0.08, 1500, 1100, 0); }
   bell() { if (!this.ctx) return; for (const f of [523, 1307, 2090]) this.tone('sine', 1.4, 0.16, f, f * 0.998, 0); }
 }

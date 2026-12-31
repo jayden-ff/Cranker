@@ -451,17 +451,6 @@ export function looseHelmet() {
 }
 /** Kurze Waffen und das Messer: beide Hände am Griff */
 export const short = (weapon: number) => MUZZLE[weapon] < 0.45 || !!WEAPONS[weapon].melee;
-/** Hände und Ärmel für die Ich-Ansicht: rechte Faust am Griff, linke unter dem Lauf */
-export function gloves(color: number, near = false) {
-  const t = tint(color), out = new Parts();
-  // Lage der Faust und wohin der Unterarm von ihr aus zeigt
-  for (const [k, x, y, z, dx, dy, dz] of [[1, 0, -0.06, 0.06, 0.28, -0.62, 0.78], near ? [-1, -0.055, -0.085, 0.03, -0.6, -0.6, 0.55] : [-1, -0.02, -0.03, -0.285, -0.55, -0.72, 0.5]]) {
-    const s = new Skin(); fist(s, BLACK, 0, 0, 0, k); s.tube(DARK, KNIT, [[0.03, 0.05, 0.054], [0.055, 0.056, 0.06], [0.085, 0.052, 0.056]]).tube(t.main, CLOTH, [[0.07, 0.056, 0.06], [0.14, 0.068, 0.072], [0.26, 0.074, 0.08], [0.42, 0.085, 0.09]]).tube(LIGHT, CLOTH, [[0.1, 0.066, 0.07], [0.26, 0.078, 0.084], [0.42, 0.089, 0.094]], k * 1.57 - 0.25, k * 1.57 + 0.25);
-    const g = s.build(); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); g.translate(0, 0.055, 0); out.merge(g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx, dy, dz).normalize()), new THREE.Vector3(1.15, 1.15, 1.15))));
-  }
-  return out.build();
-}
-
 // ---- Bewegung ----
 const v = () => new THREE.Vector3(), q = () => new THREE.Quaternion();
 const e = new THREE.Euler(0, 0, 0, 'YXZ'), hipQ = q(), chestQ = q(), headQ = q(), gunQ = q(), tq = q(), basis = new THREE.Matrix4();
@@ -580,7 +569,7 @@ export class Figure {
     if (this.weapon !== r.weapon) { this.weapon = r.weapon; this.gun.geometry = gunGeometry(r.weapon); }
     // Hände: rechts am Griff, links unter dem Lauf oder bei kurzen Waffen an der anderen Hand
     pole.set(0.75, -0.7, 0.35); S.set(SX, SY - 1, 0).applyQuaternion(chestQ).add(chest); T.set(0.012, -0.06, 0.075).applyQuaternion(gunQ).add(gun); this.limb(B.ARM_R, B.FORE_R, ARM, FORE);
-    pole.set(-0.6, -0.85, 0.1); S.set(-SX, SY - 1, 0).applyQuaternion(chestQ).add(chest); if (small) T.set(-0.05, -0.09, 0.045); else T.set(-0.035, -0.035, -Math.min(0.36, len * 0.48)); T.applyQuaternion(gunQ).add(gun); this.limb(B.ARM_L, B.FORE_L, ARM, FORE);
+    pole.set(-0.6, -0.85, 0.1); S.set(-SX, SY - 1, 0).applyQuaternion(chestQ).add(chest); if (small) T.set(-0.05, -0.09, 0.045); else T.set(-0.03, -0.014, -Math.min(0.36, len * 0.48)); T.applyQuaternion(gunQ).add(gun); this.limb(B.ARM_L, B.FORE_L, ARM, FORE);
 
     // Flügel klappen in der Luft auf
     this.flap += (Math.max(air, slide * 0.4, r.hot ? 0.8 : 0) - this.flap) * ease(9); const w = this.flap * (0.95 + Math.sin(this.t * 13) * 0.12 * air) + 0.06 + breath * 0.02;
