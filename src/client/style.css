@@ -22,7 +22,8 @@ h1, h2 { font: var(--fett); font-weight: 400; }
 h1 { position: absolute; left: 0; top: 0; font-size: 30px; letter-spacing: -0.02em; padding: 14px 26px 15px 40px; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%); }
 #modes { display: grid; justify-items: start; gap: 5px; pointer-events: none; }
 #modes button { pointer-events: auto; text-align: left; margin-left: -34px; padding: clamp(6px, 1.2vh, 13px) 40px clamp(8px, 1.5vh, 16px) 74px; clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%); transition: transform 0.16s cubic-bezier(0.2, 1.5, 0.5, 1); }
-#modes b { display: block; font: var(--fett); font-size: clamp(20px, min(3.2vw, 4.1vh), 48px); letter-spacing: -0.02em; }
+#groups { pointer-events: auto; width: min(400px, 100%); margin-bottom: 8px; }
+#modes b { display: block; font: var(--fett); font-size: clamp(18px, min(3.2vw, 31vh / var(--n, 8)), 48px); letter-spacing: -0.02em; }
 #modes span { display: block; max-width: 440px; margin-top: 9px; font-weight: 700; font-size: 16px; }
 #modes [aria-checked=false] span { display: none; }
 #modes button:hover { transform: translateX(10px); } #modes [aria-checked=true], #modes [aria-checked=true]:hover { transform: translateX(34px); }

@@ -165,7 +165,7 @@ function setSlope(s: Solid | null) {
   else if (s.ramp === 2) slope.z = -H * il; else slope.z = H * il;
 }
 
-export function stepMove(s: MoveState, cmd: Cmd, w: World, speedMul: number) {
+export function stepMove(s: MoveState, cmd: Cmd, w: World, speedMul: number, grav = 1) {
   const b = cmd.buttons, pressed = b & ~s.prev;
   s.prev = b; s.fx = 0;
   s.slideCd = Math.max(0, s.slideCd - DT);
@@ -314,7 +314,7 @@ export function stepMove(s: MoveState, cmd: Cmd, w: World, speedMul: number) {
     s.fx |= Fx.WALLJUMP; jumped = true; link(s, Trick.WALL);
   }
 
-  if (!s.grounded) s.vy = Math.max(-40, s.vy - Move.GRAVITY * DT);
+  if (!s.grounded) s.vy = Math.max(-40, s.vy - Move.GRAVITY * grav * DT);
   else s.vy = 0;
 
   const wasGrounded = s.grounded, fall = s.vy;

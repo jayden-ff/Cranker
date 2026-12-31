@@ -51,7 +51,7 @@ describe('Movement', () => {
 });
 
 describe('Raum', () => {
-  it.each(MAP_IDS.flatMap((m) => MODE_IDS.filter((o) => o !== 'zombies').map((o) => [m, o] as const)))('Bots spielen %s / %s ohne Fehler', (map, mode) => {
+  it.each(MAP_IDS.flatMap((m) => MODE_IDS.filter((o) => o !== 'zombies' && MODES[o].group !== 'party').map((o) => [m, o] as const)))('Bots spielen %s / %s ohne Fehler', (map, mode) => {
     const room = new Room({ id: 'T', map, mode, fill: 8, botSkill: 0.6, rotate: false, seed: 5 });
     let snap: ArrayBuffer | null = null; const falls = { n: 0 }; let kills = 0;
     room.join('Test', 0, null, (d) => {

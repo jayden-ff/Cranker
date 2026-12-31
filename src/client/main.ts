@@ -4,7 +4,7 @@ import '@fontsource/barlow/latin-700.css';
 import './style.css';
 import { World } from '../shared/collision';
 import { getMap, isMap, MAP_IDS, type MapId } from '../shared/maps';
-import { isMode, MODES, MODE_IDS, type ModeId } from '../shared/modes';
+import { GROUPS, isMode, MODES, MODE_IDS, type ModeGroup, type ModeId } from '../shared/modes';
 import { PRIMARIES, WEAPONS, type Weapon } from '../shared/weapons';
 import { Sound } from './audio';
 import { badgeArt, BADGES } from './badges';
@@ -99,7 +99,14 @@ function where() {
   const z = pick.mode === 'zombies'; $('botfield').hidden = z; $('where').querySelector('[data-v=local]')!.textContent = z ? 'Allein' : 'Übung mit Bots';
   $('localopt').hidden = pick.online; $('onlineopt').hidden = !pick.online; $('maps').dataset.note = pick.online && !$<HTMLInputElement>('roomcode').value.trim() ? 'Online legt der Raum die Map fest' : getMap(pick.map).blurb; paintWhere();
 }
-radios($('modes'), MODE_IDS.map((m) => [m, MODES[m].name, MODES[m].blurb]), () => pick.mode, (v) => { pick.mode = v as ModeId; where(); });
+/** Immer nur eine Gruppe von Modi zeigen, sonst passt die Liste nicht auf den Bildschirm */
+let group: ModeGroup = MODES[pick.mode].group;
+function modeList() {
+  const l = MODE_IDS.filter((m) => MODES[m].group === group); $('modes').style.setProperty('--n', String(Math.max(6, l.length)));
+  radios($('modes'), l.map((m) => [m, MODES[m].name, MODES[m].blurb]), () => pick.mode, (v) => { pick.mode = v as ModeId; where(); });
+}
+modeList();
+const paintGroup = radios($('groups'), (Object.keys(GROUPS) as ModeGroup[]).map((g) => [g, GROUPS[g]]), () => group, (v) => { group = v as ModeGroup; if (MODES[pick.mode].group !== group) pick.mode = MODE_IDS.find((m) => MODES[m].group === group)!; modeList(); where(); crowdMarks(); });
 radios($('maps'), MAP_IDS.map((m) => [m, getMap(m).name]), () => pick.map, (v) => { pick.map = v as MapId; where(); if (!game && shown !== pick.map) backdrop(); });
 radios($('guns'), PRIMARIES.map((i) => [String(i), WEAPONS[i].name, WEAPONS[i].hint]), () => String(S.primary), (v) => { S.primary = Number(v); game?.loadout(S.primary, me.d.look); armName(); play(S.primary); });
 function armName() { $('armname').textContent = WEAPONS[S.primary].name; }
@@ -212,13 +219,15 @@ $('invite').onclick = () => {
 // Browser erlauben Ton erst nach der ersten Berührung
 addEventListener('pointerdown', () => { sound.start(); sound.music(!$('menu').hidden && !game); }, { once: true });
 addEventListener('pagehide', () => me.save());
-if (isMode(q.get('modus'))) pick.mode = q.get('modus') as ModeId;
+if (isMode(q.get('modus'))) { pick.mode = q.get('modus') as ModeId; group = MODES[pick.mode].group; modeList(); paintGroup(); }
 void onlineAvailable().then((ok) => { const b = $('where').querySelector<HTMLButtonElement>('[data-v=online]')!; b.disabled = !ok; $('netinfo').textContent = ok ? '' : 'Online geht, sobald das Spiel auf Cloudflare läuft.'; $('netinfo').hidden = ok; if (ok) { pick.online = true; void crowd(); } where(); });
 /** Zeigt an den Modi, wo gerade jemand spielt. Höchstens eine Anfrage pro Minute und nur im Menü. */
-let asked = 0;
+let asked = 0, online: Record<string, number> = {};
 async function crowd() {
-  asked = performance.now(); const n = await playing();
-  $('modes').querySelectorAll<HTMLElement>('button').forEach((b) => { const c = n[b.dataset.v!] ?? 0; b.dataset.n = c ? `${c} online` : ''; });
+  asked = performance.now(); online = await playing(); crowdMarks();
+}
+function crowdMarks() {
+  $('modes').querySelectorAll<HTMLElement>('button').forEach((b) => { const c = online[b.dataset.v!] ?? 0; b.dataset.n = c ? `${c} online` : ''; });
 }
 setInterval(() => { if (asked && !game && !document.hidden && performance.now() - asked > 60000) void crowd(); }, 5000);
 where();

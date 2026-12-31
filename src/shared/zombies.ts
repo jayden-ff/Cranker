@@ -1,4 +1,5 @@
 import { Btn, EYE, HEIGHT, SERVER_HZ, type Cmd } from './constants';
+import { sizeOf } from './looks';
 import { clamp } from './math';
 import { Fx, heightOf } from './movement';
 import type { Nav } from './nav';
@@ -31,12 +32,12 @@ export const KINDS: Kind[] = [
 const THEMED = [IMP, SPRINTER, LEAPER, SPLITTER, BLINKER, BOMBER, FROST];
 /** Aussehen eines Zombies im Netz: MOB + Art */
 export const MOB = 4096;
-export const isMob = (look = 0) => look >= MOB;
+export const isMob = (look = 0) => (look & MOB) !== 0;
 export const kindOf = (look: number) => KINDS[look & 15] ?? KINDS[RUNNER];
 export const isBoss = (look = 0) => isMob(look) && !!kindOf(look).boss;
 /** Bit im Aussehen: der Schild ist zerbrochen */
 export const BROKEN = 16;
-export const scaleOf = (look = 0) => (isMob(look) ? kindOf(look).scale : 1);
+export const scaleOf = (look = 0) => (isMob(look) ? kindOf(look).scale : sizeOf(look));
 /** Geschoss des Spuckers. Steht in der Waffenliste, ist aber nirgends wählbar */
 export const ACID = 26;
 const ALIVE = 22, STOMP_R = 7;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Move } from '../shared/movement';
 import { cardOf, UPGRADES } from '../shared/zombies';
 import type { Mode } from '../shared/modes';
+import { BY_BOMB } from '../shared/party';
 import type { PlayerInfo, ServerMsg } from '../shared/protocol';
 import { LADDER, WEAPONS, type Weapon } from '../shared/weapons';
 
@@ -18,7 +19,7 @@ function pale(c: number) { let k = 0, o = c; while (light(o) < 0.3 && k < 1) { k
 
 export interface HudData {
   hp: number; alive: boolean; respawn: number; killer: string; ammo: number; mag: number; weapon: Weapon; other: string; reload: number; spring: number; speed: number; scoped: boolean; aim: boolean; spread: number;
-  mode: Mode; state: Extract<ServerMsg, { t: 'state' }> | null; time: number; next: number; id: number; team: number; color: number; board: boolean; cam: THREE.PerspectiveCamera; zone: { x: number; y: number; z: number; text: string } | null; running: boolean; chain: number; hot: number; ping: number; room: string; target: string; maxHp: number; /** Leben des Bosses in Prozent, -1 = keiner da */ boss: number; bossName: string; /** Stufen der Upgrades */ lv: number[];
+  mode: Mode; state: Extract<ServerMsg, { t: 'state' }> | null; time: number; next: number; id: number; team: number; color: number; board: boolean; cam: THREE.PerspectiveCamera; zone: { x: number; y: number; z: number; text: string } | null; running: boolean; chain: number; hot: number; ping: number; room: string; target: string; maxHp: number; /** Leben des Bosses in Prozent, -1 = keiner da */ boss: number; bossName: string; /** Stufen der Upgrades */ lv: number[]; /** Zeile der Party-Modi unter der Uhr */ line: string | null;
 }
 
 const IDS = ['hp', 'hpfill', 'speed', 'spring', 'springfill', 'ammo', 'ammoslot', 'ammofill', 'gun', 'other', 'belt', 'cross', 'dot', 'scope', 'hitmark', 'killmark', 'target', 'banner', 'dead', 'deadby', 'deadin', 'clock', 'solo', 'tred', 'tblue', 'zonemark', 'zonedist', 'board', 'pain', 'streaks', 'numbers', 'hurts', 'feed', 'flow', 'flowname', 'cards', 'boss', 'bossname', 'bossfill'] as const;
@@ -57,7 +58,7 @@ export class Hud {
   /** last = dieser Treffer war der letzte: dann zeigt schon der Ring, was los ist */
   hit(id: number, head: boolean, dmg: number, x: number, y: number, z: number, last: boolean, numbers: boolean) {
     if (!last) { this.e.hitmark.classList.toggle('head', head); const s = 1.15 + Math.min(1, dmg / 60) * 0.7; this.pop('hitmark', [{ transform: `scale(${(s * 0.8).toFixed(2)})`, opacity: 1 }, { transform: `scale(${s.toFixed(2)})`, opacity: 1, offset: 0.25 }, { transform: 'scale(1)', opacity: 1, offset: 0.7 }, { transform: 'scale(0.9)', opacity: 0 }], 190); }
-    if (!numbers) return;
+    if (!numbers || !dmg) return;
     // Treffer auf denselben Gegner zählen in einer Zahl hoch, statt ihn mit Zahlen zuzudecken
     let n = this.nums.find((q) => q.t > 0 && q.id === id); if (!n) { n = this.nums.find((q) => q.t <= 0); if (!n) { if (this.nums.length > 14) return; n = { e: el('b', 'dmg'), p: new THREE.Vector3(), t: 0, id, sum: 0, bump: 0 }; this.e.numbers.append(n.e); this.nums.push(n); } n.id = id; n.sum = 0; }
     n.sum += dmg; n.t = 0.8; n.bump = 1; n.p.set(x, y + 0.25, z); n.e.textContent = String(n.sum); n.e.classList.toggle('head', head); n.e.hidden = false;
@@ -87,7 +88,7 @@ export class Hud {
   feed(by: string, who: string, w: number, head: boolean, c1: number, c2: number, mine: boolean) {
     const chip = (t: string, c: number) => { const b = el('b', '', t); b.style.background = hex(c); b.style.color = ink(c); return b; };
     const l = el('li', mine ? 'mine' : ''), z = chip(who, c2);
-    if (by && by !== who) l.append(chip(by, c1), el('span', '', `${WEAPONS[w]?.name ?? ''}${head ? ', Kopf' : ''}`), z); else l.append(z, el('span', '', w >= 0 ? 'hat sich selbst erwischt' : 'ist abgestürzt'));
+    if (by && by !== who) l.append(chip(by, c1), el('span', '', `${WEAPONS[w]?.name ?? ''}${head ? ', Kopf' : ''}`), z); else l.append(z, el('span', '', w >= 0 ? 'hat sich selbst erwischt' : w === BY_BOMB ? 'ist mit der Bombe hochgegangen' : 'ist abgestürzt'));
     const f = this.e.feed; f.prepend(l); while (f.children.length > 5) f.lastChild!.remove(); setTimeout(() => l.remove(), 5500);
   }
 
@@ -97,7 +98,7 @@ export class Hud {
     if (this.is('hpv', d.hp + '/' + d.maxHp)) { this.text('hp', d.hp); e.hpfill.style.transform = `translateX(${(d.hp / d.maxHp - 1) * 100}%)`; e.belt.classList.toggle('low', d.hp <= d.maxHp * 0.35); }
     this.show('boss', d.boss >= 0); if (d.boss >= 0 && this.is('bosshp', d.boss)) { this.text('bossname', d.bossName); e.bossfill.style.transform = `scaleX(${d.boss / 100})`; }
     // Bei großen Magazinen steht ein Loch für mehrere Schuss, sonst werden die Löcher zu fein
-    const per = Math.ceil(d.mag / this.holes), slots = Math.ceil(d.mag / per), full = d.reload > 0 ? Math.floor(d.reload * slots) : Math.ceil(d.ammo / per);
+    const per = Math.ceil(d.mag / this.holes), slots = Math.ceil(d.mag / per), full = d.reload > 0 ? Math.floor(d.reload * slots) : Math.ceil(Math.min(d.ammo, d.mag) / per);
     if (this.is('gunid', w.id)) { this.text('gun', w.name); e.belt.classList.toggle('melee', !!w.melee); e.ammoslot.style.setProperty('--n', String(slots)); }
     this.text('ammo', w.melee ? '' : d.ammo); this.text('other', d.mode.id === 'gungame' ? '' : d.other);
     if (this.is('full', full / slots)) e.ammofill.style.transform = `translateX(${(100 - full / slots * 100).toFixed(3)}%)`;
@@ -120,7 +121,7 @@ export class Hud {
     const s = d.state; if (!s) return;
     const t = Math.floor(d.time), run = s.wave && !s.wave.pause; if (run) { this.text('clock', `Welle ${s.wave!.n}`); this.last.sec = -1; } else if (this.is('sec', t)) this.text('clock', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
     // Platz und Punkte ändern sich nur mit einer neuen Nachricht vom Server
-    if (this.seen !== s || (s.gold === d.id && this.is('running', d.running))) { this.seen = s; this.score(d, s); }
+    if (this.seen !== s || (s.gold === d.id && this.is('running', d.running)) || this.is('line', d.line ?? '')) { this.seen = s; this.score(d, s); }
     this.show('zonemark', !!d.zone && d.alive);
     if (d.zone && d.alive) {
       const p = this.v.set(d.zone.x, d.zone.y + 2.4, d.zone.z).project(d.cam), back = p.z > 1; let x = back ? -p.x : p.x, y = back ? -0.9 : p.y; x = Math.max(-0.92, Math.min(0.92, back ? Math.sign(x || 1) * 0.92 : x)); y = Math.max(-0.7, Math.min(0.8, y));
@@ -136,6 +137,7 @@ export class Hud {
     const teams = d.mode.teams && !s.wave; this.show('tred', teams); this.show('tblue', teams);
     const me = s.players.find((p) => p.id === d.id);
     if (s.wave) { this.text('solo', s.wave.pause ? (s.wave.n ? `Welle ${s.wave.n} geschafft, gleich kommt ${s.wave.n + 1}` : 'Gleich geht es los') : s.wave.left === 1 ? 'Noch ein Zombie' : `Noch ${s.wave.left} Zombies`); return; }
+    if (d.line && !teams) { this.text('solo', d.line); return; }
     if (teams) {
       if (this.is('sides', d.mode.id)) (['tred', 'tblue'] as const).forEach((t, i) => { const c = d.mode.sides[i].color; this.e[t].style.background = hex(c); this.e[t].style.color = d.mode.id === 'infektion' ? ink(c) : ''; });
       this.text('tred', s.teams[0]); this.text('tblue', s.teams[1]);
@@ -143,7 +145,7 @@ export class Hud {
       this.text('solo', d.mode.id === 'infektion' ? (s.teams[0] === 0 ? 'Gleich ist einer infiziert' : d.team === 0 ? 'Infiziert: steck alle an' : 'Bleib gesund') : `bis ${d.mode.goal}, du bist ${side}${n ? `, ${n} ${n === 1 ? 'Marke' : 'Marken'} dabei` : ''}`); return;
     } if (!me) { this.text('solo', ''); return; }
     const rank = 1 + s.players.filter((p) => p.score > me.score).length;
-    this.text('solo', d.mode.id === 'gungame' ? `Platz ${rank}, Waffe ${Math.min(me.score + 1, d.mode.goal)} von ${d.mode.goal}, ${me.score + 1 < LADDER.length ? 'danach ' + WEAPONS[LADDER[me.score + 1]].name : 'letzte Waffe'}` : s.gold === d.id && !d.running ? 'Renn, sonst zählt es nicht' : `Platz ${rank}, ${me.score} von ${d.mode.goal}`);
+    this.text('solo', d.mode.id === 'gungame' ? `Platz ${rank}, Waffe ${Math.min(me.score + 1, d.mode.goal)} von ${d.mode.goal}, ${me.score + 1 < LADDER.length ? 'danach ' + WEAPONS[LADDER[me.score + 1]].name : 'letzte Waffe'}` : d.mode.id === 'krone' && s.gold === d.id && !d.running ? 'Renn, sonst zählt es nicht' : `Platz ${rank}, ${me.score} von ${d.mode.goal}`);
   }
 
   /** Jede Zeile ist ein Balken, der bis zum Punktestand farbig ist. Ganz rechts ist das Ziel. */

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { backOf, headOf, outfitOf } from '../../shared/looks';
+import { backOf, headOf, outfitOf, skullOf } from '../../shared/looks';
 import { BLINKER, BOMBER, BOSS, BROKEN, BRUTE, FROST, GUARD, HEALER, IMP, isMob, KINDS, LEAPER, QUEEN, SCREAMER, scaleOf, SPITTER, SPLITTER, SPRINTER } from '../../shared/zombies';
 import type { RemoteState } from '../../shared/protocol';
 import { WEAPONS } from '../../shared/weapons';
@@ -475,17 +475,18 @@ export class Figure {
 
   constructor(mat: THREE.Material, gunMat: THREE.Material, public color: number, shadow: boolean, public look = 0) {
     this.bones = REST.map(([x, y, z]) => { const b = new THREE.Bone(); b.position.set(x, y, z); return b; });
-    this.mesh = new THREE.SkinnedMesh(geometry(color, look, isFine()), mat); this.mesh.add(...this.bones); this.mesh.bind(new THREE.Skeleton(this.bones, INVERSES), new THREE.Matrix4());
+    this.mesh = new THREE.SkinnedMesh(geometry(color, look & 0xffff, isFine()), mat); this.mesh.add(...this.bones); this.mesh.bind(new THREE.Skeleton(this.bones, INVERSES), new THREE.Matrix4());
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.5);
     this.gun = new THREE.Mesh(gunGeometry(0), gunMat); this.gun.scale.setScalar(1.15);
     flame ??= new Parts().cyl(0xffffff, 0.004, 0.045, 0.3, 0.12, 0.09, 0.16, 1.15, 0, 0, 8).cyl(0xffffff, 0.004, 0.045, 0.3, -0.12, 0.09, 0.16, 1.15, 0, 0, 8).build();
     this.fire = new THREE.Mesh(flame, HOT); this.fire.visible = false;
-    if (isMob(look)) { this.mob = true; this.gun.visible = false; this.root.scale.setScalar(scaleOf(look)); this.tilt = (Math.random() - 0.5) * 0.5; }
+    this.root.scale.setScalar(scaleOf(look)); this.bones[B.HEAD].scale.setScalar(skullOf(look));
+    if (isMob(look)) { this.mob = true; this.gun.visible = false; this.tilt = (Math.random() - 0.5) * 0.5; }
     this.root.add(this.mesh, this.gun, this.fire);
     for (const o of [this.mesh, this.gun]) { o.castShadow = shadow; o.receiveShadow = shadow; if (shadow) o.layers.enable(MOVING); }
   }
   /** Abstand zur Kamera: weit weg genügt die einfache Form */
-  detail(d: number) { if (!isFine()) return; const k = this.mob ? 0.55 : 1, near = this.near ? d < 20 * k : d < 17 * k; if (near !== this.near) { this.near = near; this.mesh.geometry = geometry(this.color, this.look, near); } }
+  detail(d: number) { if (!isFine()) return; const k = this.mob ? 0.55 : 1, near = this.near ? d < 20 * k : d < 17 * k; if (near !== this.near) { this.near = near; this.mesh.geometry = geometry(this.color, this.look & 0xffff, near); } }
   private near = true; private mob = false; private strike = 0; private was2 = false; private tilt = 0;
   dispose() { this.root.removeFromParent(); this.mesh.skeleton.dispose(); }
 
