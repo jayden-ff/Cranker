@@ -69,8 +69,16 @@ input[type=checkbox] { appearance: none; width: 52px; height: 24px; justify-self
 .opts .row button { background: var(--hell); padding: 5px 8px 6px; font-weight: 700; } .opts .row button.wait { background: var(--akzent); color: var(--tinte); } .opts .note { padding-top: 12px; }
 
 /* Ein Strich pro Schuss: eine Sekunde Dauerfeuer */
-#guns { display: grid; gap: 4px; }
-#guns button { display: grid; grid-template-columns: 1fr 236px; column-gap: 16px; align-items: center; text-align: left; padding: 10px 12px 11px 14px; background: var(--hell); } #guns b { font: var(--fett); font-size: 21px; } #guns span { grid-row: 2; font-size: 14px; line-height: 1.25; }
+#bench { gap: 10px; }
+.rack { display: flex; flex-wrap: wrap; gap: 4px; } .rack button { flex: 1 0 auto; padding: 7px 11px 8px; font-weight: 700; background: var(--hell); } #sideguns button { font-size: 14px; padding: 5px 9px 6px; } .rack button:hover:not([aria-checked=true]), .parts button:hover, #skins button:hover { background: #fff; }
+#gunhead { display: grid; grid-template-columns: 1fr 200px; column-gap: 16px; align-items: center; margin-top: 10px; } #sheet #gunname { font-size: 30px; }
+.slotrow { display: grid; grid-template-columns: 84px 1fr; gap: 10px; padding: 5px 0; } #slots h4 { padding-top: 8px; font-size: 16px; } .parts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+.parts button { display: grid; align-content: start; text-align: left; padding: 7px 10px 9px; background: var(--hell); font-size: 14px; line-height: 1.25; } .parts b { font-size: 16px; } .parts .plus::before { content: "+ "; font-weight: 700; } .parts .minus::before { content: "\2212  "; font-weight: 700; }
+#bench em { font-style: normal; font-weight: 700; font-size: 13px; } #bench .zu { background: none; box-shadow: inset 0 0 0 2px var(--matt); color: #333d40; } #bench .probe { box-shadow: inset 0 0 0 3px var(--tinte0); }
+#skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 4px; } #skins button { display: grid; align-content: start; text-align: left; padding: 5px 5px 8px; background: var(--hell); line-height: 1.2; } #skins i { height: 44px; margin-bottom: 6px; } #skins b, #skins em { padding: 0 5px; } #skins .zu i { opacity: 0.55; }
+#values .row { min-height: 34px; } #values small { font-size: 14px; text-decoration: line-through; margin-right: 10px; } #values output { font-weight: 700; } #values .besser::after { content: " \25B2"; } #values .schlechter::after { content: " \25BC"; }
+#trial { position: sticky; bottom: -24px; margin: 0 -40px -24px; padding: 11px 40px 13px; background: var(--tinte0); color: #fff; font-weight: 700; }
+.shop #stage { cursor: grab; }
 .tape { grid-column: 2; grid-row: 1 / 3; position: relative; display: block; height: 40px; background: #eef1f0; } .tape i { position: absolute; bottom: 6px; width: 6px; background: var(--tinte0); }
 table { width: 100%; border-collapse: collapse; } th { font-size: 14px; font-weight: 700; } th, td { text-align: right; padding: 7px 8px; font-variant-numeric: tabular-nums; } th:first-child, td:first-child { text-align: left; } td { font-weight: 700; border-top: 1px solid var(--matt); }
 
@@ -145,7 +153,7 @@ table { width: 100%; border-collapse: collapse; } th { font-size: 14px; font-wei
   #menu nav { left: 0; right: 0; gap: 2px; } #menu nav button { flex: auto; padding: 10px 4px 11px; font-size: 14px; }
   #launch { top: auto; bottom: 148px; transform: none; gap: 2px; } #go svg { width: 60px; padding: 16px; } #go { margin-right: 10px; } #golabel { font-size: 27px; padding: 13px 18px 15px; } #nameplate, #quit, #error { margin-right: 10px; } #nameplate input { width: 150px; }
   #maps { left: 0; right: 0; gap: 2px; grid-template-columns: repeat(3, 1fr); } #maps::before { display: none; } #maps button { padding: 9px 8px 10px; font-size: 14px; }
-  #sheet { top: 48px; bottom: 170px; width: 100%; } #sheet header, #sheet section { padding-left: 20px; padding-right: 20px; } #sheet h2 { font-size: 28px; } #guns button { grid-template-columns: 1fr 120px; } .opts label, .opts .row { grid-template-columns: 1fr 160px; }
+  #sheet { top: 48px; bottom: 170px; width: 100%; } #sheet header, #sheet section { padding-left: 20px; padding-right: 20px; } #sheet h2 { font-size: 28px; } #gunhead { grid-template-columns: 1fr 120px; } .slotrow { grid-template-columns: 1fr; gap: 2px; } #trial { margin: 0 -20px -24px; padding: 9px 20px 11px; } .opts label, .opts .row { grid-template-columns: 1fr 160px; }
   #rows { grid-auto-flow: row; }
 }
 @media (max-width: 560px) and (pointer: coarse) { #belt { right: calc(50% - 141px); bottom: 310px; } }

@@ -312,7 +312,7 @@ export const RULES: Rule[] = [
 function chance(r: Room, _nav: Nav, rnd: () => number): Rules {
   let bag: number[] = [], now = -1, left = 0;
   const lot = () => newGun(LADDER[Math.floor(rnd() * (LADDER.length - 1))]);
-  const arm = (p: Player) => { const u = RULES[now]; return u?.gun !== undefined ? newGun(u.gun, -1) : u?.swap ? lot() : newGun(p.primary); };
+  const arm = (p: Player) => { const u = RULES[now]; return u?.gun !== undefined ? newGun(u.gun, -1) : u?.swap ? lot() : newGun(p.primary, undefined, p.kits); };
   const enter = (p: Player) => { const u = RULES[now]; r.rules(p, u?.perks ? { ...NO_PERKS, ...u.perks } : NO_PERKS); p.form = u?.form ?? 0; };
   const next = () => {
     if (!bag.length) bag = RULES.map((_, i) => i).filter((i) => i !== now);

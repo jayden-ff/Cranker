@@ -18,14 +18,14 @@ export interface Conn {
 const base = () => ({ onMsg: () => {}, onSnap: () => {}, onClose: () => {}, onStatus: () => {}, onUpdate: () => {} });
 
 /** Übungsmodus: derselbe Server-Code läuft direkt im Browser. */
-export function localConn(name: string, primary: number, map: MapId, mode: ModeId, skill: number, bots: number, look = 0): Conn {
+export function localConn(name: string, primary: number, map: MapId, mode: ModeId, skill: number, bots: number, look = 0, kits: number[] = []): Conn {
   const room = new Room({ id: 'LOKAL', map, mode, fill: bots + 1, botSkill: skill, rotate: true, seed: (Math.random() * 1e9) | 0 });
   let acc = 0, id = 0; const inbox: (string | ArrayBuffer)[] = [];
   const c: Conn = {
     ...base(), local: true, ping: 0, room,
     send: (d) => room.receive(id, d),
     update(dt) {
-      if (!id) id = room.join(name, primary, null, (d) => inbox.push(d), null, look).id;
+      if (!id) id = room.join(name, primary, null, (d) => inbox.push(d), null, look, '', kits).id;
       acc = Math.min(acc + dt, 0.2);
       while (acc >= 1 / SERVER_HZ) { acc -= 1 / SERVER_HZ; room.step(); }
       for (let d; (d = inbox.shift()); ) if (typeof d === 'string') c.onMsg(JSON.parse(d)); else c.onSnap(decodeSnap(d));
@@ -62,7 +62,7 @@ function seatKey(): string {
 const FINAL: Record<number, string> = { 4001: 'Du spielst in einem anderen Tab weiter.', 4002: 'Du warst 10 Minuten weg und hast Platz gemacht. Mit einem Klick bist du wieder drin.', 4003: 'Der Raum ist voll.' };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export interface Join { name: string; token: string; primary: number; look: number; room: string | null; mode: ModeId; map: MapId | null; fill: number; skill: number }
+export interface Join { name: string; token: string; primary: number; look: number; kits: number[]; room: string | null; mode: ModeId; map: MapId | null; fill: number; skill: number }
 
 /** Verbindung zu einem Raum. Reißt sie ab, verbindet sie sich von selbst neu; das Spiel merkt nur eine kurze Pause. */
 export async function onlineConn(j: Join): Promise<Conn> {
@@ -75,7 +75,7 @@ export async function onlineConn(j: Join): Promise<Conn> {
   const dial = () => new Promise<void>((ok, no) => {
     const s = new WebSocket(url); let in_ = false; ws = s; s.binaryType = 'arraybuffer';
     const t = setTimeout(() => { s.close(); no(new Error('Keine Antwort vom Server')); }, 8000);
-    s.onopen = () => s.send(JSON.stringify({ t: 'join', name: j.name, primary: j.primary, token: j.token, look: j.look, seat }));
+    s.onopen = () => s.send(JSON.stringify({ t: 'join', name: j.name, primary: j.primary, token: j.token, look: j.look, seat, kits: j.kits }));
     s.onmessage = (e) => {
       heard = performance.now(); if (s !== ws || closed) return;
       if (typeof e.data !== 'string') { if (ready) c.onSnap(decodeSnap(e.data)); return; }

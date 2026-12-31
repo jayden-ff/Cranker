@@ -1,3 +1,5 @@
+import { cleanKit, fit, SKIN_BITS } from './kits';
+
 export interface Weapon {
   id: number;
   key: string;
@@ -42,6 +44,8 @@ export interface Weapon {
   ramp?: number;
   /** so viel dicker als eine Kugel ist der Strahl, in Metern */
   wide?: number;
+  /** Schalldämpfer: leise und ohne Mündungsfeuer */
+  quiet?: boolean;
 }
 
 export const WEAPONS: Weapon[] = [
@@ -92,12 +96,26 @@ export interface GunState {
   prevFire: boolean;
   /** noch offene Schüsse einer Salve */
   burst: number;
+  /** Aufsätze und Skin der beiden Waffen, siehe kits.ts */
+  kits: [number, number];
 }
 
-/** second = -1: keine Zweitwaffe */
-export const newGun = (primary: number, second = SIDEARM): GunState => ({
-  slot: 0, weapons: [primary, second], ammo: [WEAPONS[primary].mag, second < 0 ? 0 : WEAPONS[second].mag], cooldown: 0, reload: 0, prevFire: false, burst: 0,
-});
+/** Zusammenstellung pro Waffe, nach Waffennummer */
+export type Kits = readonly number[];
+const BARE: Kits = [];
+export const cleanKits = (v: unknown): number[] => (Array.isArray(v) ? WEAPONS.map((w) => cleanKit(w, v[w.id])) : []);
+/** Waffe in der Hand samt Aufsätzen */
+export const held = (g: GunState, slot = g.slot): Weapon => fit(WEAPONS[g.weapons[slot]], g.kits[slot]);
+/** Vom Spiel gestellte Waffen (Gun Game, Party-Modi) tragen den eigenen Skin, aber keine Aufsätze */
+export function wear(g: GunState, kits: Kits) { for (let i = 0; i < 2; i++) if (!g.kits[i] && g.weapons[i] >= 0) g.kits[i] = (kits[g.weapons[i]] ?? 0) & SKIN_BITS; }
+/** Beide Magazine voll */
+export function topUp(g: GunState, k: Perks) { for (let i = 0; i < 2; i++) if (g.weapons[i] >= 0) g.ammo[i] = magOf(held(g, i), k); }
+
+/** second = -1: keine Zweitwaffe. kits nur mitgeben, wenn der Spieler die Waffe selbst ausgesucht hat */
+export function newGun(primary: number, second = SIDEARM, kits: Kits = BARE): GunState {
+  const g: GunState = { slot: 0, weapons: [primary, second], ammo: [0, 0], cooldown: 0, reload: 0, prevFire: false, burst: 0, kits: [kits[primary] ?? 0, kits[second] ?? 0] };
+  topUp(g, NO_PERKS); return g;
+}
 
 /** Rückstoß auf den Schützen. Gehört zur Vorhersage, deshalb auf beiden Seiten gleich. */
 export function recoilPush(m: { vx: number; vy: number; vz: number; grounded: boolean }, yaw: number, pitch: number, w: Weapon) {
@@ -109,7 +127,7 @@ export function recoilPush(m: { vx: number; vy: number; vz: number; grounded: bo
 
 /** Ein Abschuss füllt das halbe Magazin (part = 0.5). Läuft gerade das Nachladen dieser Waffe, ist es damit fertig. Gibt zurück, ob etwas dazukam. */
 export function rewind(g: GunState, weapon: number, part = 0.5, k = NO_PERKS): boolean {
-  const i = g.weapons.indexOf(weapon), w = WEAPONS[weapon], mag = magOf(w, k); if (i < 0 || w.melee || g.ammo[i] >= mag) return false;
+  const i = g.weapons.indexOf(weapon); if (i < 0) return false; const w = held(g, i), mag = magOf(w, k); if (w.melee || g.ammo[i] >= mag) return false;
   g.ammo[i] = Math.min(mag, g.ammo[i] + Math.ceil(mag * part)); if (g.slot === i) g.reload = 0; return true;
 }
 
@@ -119,7 +137,7 @@ export function stepGun(g: GunState, fire: boolean, reload: boolean, slot: numbe
   if (slot !== g.slot && (slot === 0 || slot === 1) && g.weapons[slot] >= 0) {
     g.slot = slot; g.reload = 0; g.burst = 0; g.cooldown = SWITCH_TIME; g.prevFire = fire;
   }
-  const w = WEAPONS[g.weapons[g.slot]], mag = magOf(w, k);
+  const w = held(g), mag = magOf(w, k);
   // Mit schnellerer Feuerrate zählt der angebrochene Schritt mit, sonst ginge das Upgrade bei schnellen Waffen im Raster unter
   g.cooldown = Math.max(k.rate === 1 ? 0 : -dt, g.cooldown - dt); const rest = Math.min(0, g.cooldown);
   if (g.reload > 0) {

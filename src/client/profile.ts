@@ -1,4 +1,5 @@
 import { backOf, BACKS, cleanLook, HEADS, headOf, OUTFITS, outfitOf, type Look } from '../shared/looks';
+import { cleanKit, GOLD_SKIN, PARTS, partOf, SKINS, skinOf, SLOTS, withPart, withSkin, type Skin } from '../shared/kits';
 import { getMap, isMap, MAP_IDS, type MapId } from '../shared/maps';
 import { DUCKS, DUCKS_PER_MAP } from '../shared/secrets';
 import { WEAPONS } from '../shared/weapons';
@@ -14,9 +15,11 @@ const JOBS: Job[] = [
 ];
 export const JOB_XP = 150, DUCK_XP = 60, NEST_XP = 200, PLACE_XP = 80;
 const bits = (n: number) => { let k = 0; for (; n; n &= n - 1) k++; return k; };
-interface Data { xp: number; look: number; rounds: number; wins: number; kills: number; deaths: number; heads: number; streak: number; shots: number; hits: number; jobs: [number, number][]; next: number; /** weiteste Zombie-Welle */ wave: number; taught: boolean; tricks: boolean; /** Abzeichen und wie oft */ badges: Record<string, number>; /** gefundene Enten pro Map, ein Bit je Ente */ ducks: Record<string, number>; /** entdeckte geheime Orte pro Map, ein Bit je Ort */ places: Record<string, number> }
+interface Data { xp: number; look: number; rounds: number; wins: number; kills: number; deaths: number; heads: number; streak: number; shots: number; hits: number; jobs: [number, number][]; next: number; /** weiteste Zombie-Welle */ wave: number; taught: boolean; tricks: boolean; /** Abzeichen und wie oft */ badges: Record<string, number>; /** gefundene Enten pro Map, ein Bit je Ente */ ducks: Record<string, number>; /** entdeckte geheime Orte pro Map, ein Bit je Ort */ places: Record<string, number>; /** Abschüsse und Kopftreffer pro Waffe */ guns: Record<string, [number, number]>; /** gewählte Aufsätze und Skins pro Waffe, siehe kits.ts */ kits: Record<string, number> }
 
 const KEY = 'cranker.profil';
+/** Die Säure des Zombies gehört keinem Spieler */
+const ACID = 26;
 /** Abzeichen, die früher anders hießen */
 const RENAMED: Record<string, string> = { Kettenreaktion: 'Fünferpack', 'Läuft wie geölt': '5er-Serie', Heißgelaufen: '10er-Serie', 'Nicht zu bremsen': '15er-Serie', 'Reif fürs Museum': '20er-Serie', 'Erster Schrott': 'Erster Abschuss', Retourkutsche: 'Rache', 'Sand im Getriebe': 'Serie beendet', 'Letzte Drehung': 'Knapp überlebt', Handarbeit: 'Nahkampf' };
 /** So viel Erfahrung braucht man insgesamt für ein Level. */
@@ -25,8 +28,8 @@ export const levelOf = (xp: number) => { let l = 1; while (xp >= xpFor(l + 1)) l
 
 /** Fortschritt des Spielers. Bleibt im Browser, kostet also weder Server noch Datenbank. */
 export class Profile {
-  d: Data = { xp: 0, look: 0, rounds: 0, wins: 0, kills: 0, deaths: 0, heads: 0, streak: 0, shots: 0, hits: 0, jobs: [[0, 0], [1, 0], [2, 0]], next: 3, wave: 0, taught: false, tricks: false, badges: {}, ducks: {}, places: {} };
-  onJob: (text: string) => void = () => {}; onLevel: (level: number, fresh: string[]) => void = () => {};
+  d: Data = { xp: 0, look: 0, rounds: 0, wins: 0, kills: 0, deaths: 0, heads: 0, streak: 0, shots: 0, hits: 0, jobs: [[0, 0], [1, 0], [2, 0]], next: 3, wave: 0, taught: false, tricks: false, badges: {}, ducks: {}, places: {}, guns: {}, kits: {} };
+  onJob: (text: string) => void = () => {}; onLevel: (level: number, fresh: string[]) => void = () => {}; onGun: (w: number, fresh: string[]) => void = () => {};
   constructor() {
     try {
       const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Data>;
@@ -35,6 +38,8 @@ export class Profile {
       for (const [k, n] of Object.entries(this.d.badges)) if (!Number.isInteger(n) || n < 1) delete this.d.badges[k]; else if (RENAMED[k]) { delete this.d.badges[k]; this.d.badges[RENAMED[k]] = (this.d.badges[RENAMED[k]] ?? 0) + n; }
       for (const [k, n] of Object.entries(this.d.ducks)) if (!isMap(k) || !Number.isInteger(n) || n < 1 || n >= 1 << DUCKS_PER_MAP) delete this.d.ducks[k];
       for (const [k, n] of Object.entries(this.d.places)) if (!isMap(k) || !Number.isInteger(n) || n < 1 || n >= 1 << (getMap(k).places?.length ?? 0)) delete this.d.places[k];
+      for (const [k, v] of Object.entries(this.d.guns)) if (!WEAPONS[Number(k)] || !Array.isArray(v) || v.length !== 2 || !v.every((n) => Number.isFinite(n) && n >= 0)) delete this.d.guns[k];
+      for (const [k, v] of Object.entries(this.d.kits)) { const w = WEAPONS[Number(k)], c = w ? this.owned(w.id, cleanKit(w, v)) : 0; if (c) this.d.kits[k] = c; else delete this.d.kits[k]; }
       this.d.look = cleanLook(this.d.look); if (!(this.d.xp >= 0)) this.d.xp = 0;
       if (![HEADS[headOf(this.d.look)], BACKS[backOf(this.d.look)], OUTFITS[outfitOf(this.d.look)]].every((l) => this.has(l))) this.d.look = 0;
     } catch { /* neu anfangen */ }
@@ -64,7 +69,33 @@ export class Profile {
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.d)); } catch { /* privater Modus */ } }
   add(xp: number) {
     const was = this.level; this.d.xp += xp; const now = this.level;
-    if (now > was) this.onLevel(now, [...HEADS, ...OUTFITS, ...BACKS].filter((l) => l.level > was && l.level <= now).map((l) => l.name));
+    if (now > was) this.onLevel(now, [...[...HEADS, ...OUTFITS, ...BACKS].filter((l) => l.level > was && l.level <= now).map((l) => l.name), ...SKINS.filter((s) => s.level && s.level > was && s.level <= now).map((s) => `Skin ${s.name}`)]);
+  }
+
+  // ---- Arsenal ----
+  /** Abschüsse und Kopftreffer mit einer Waffe */
+  gun(w: number): [number, number] { return this.d.guns[w] ?? [0, 0]; }
+  /** Waffen, mit denen man Gold geschafft hat */
+  get golds() { return Object.values(this.d.guns).filter((g) => g[0] >= SKINS[GOLD_SKIN].kills!).length; }
+  hasSkin(w: number, s: Skin) { const [k, h] = this.gun(w); return this.level >= (s.level ?? 0) && k >= (s.kills ?? 0) && h >= (s.heads ?? 0) && this.ducks() >= (s.ducks ?? 0) && this.golds >= (s.golds ?? 0); }
+  hasPart(w: number, slot: number, i: number) { return i === 0 || this.gun(w)[0] >= PARTS[slot][i - 1].kills; }
+  /** Nur was schon freigeschaltet ist */
+  private owned(w: number, kit: number) { if (!this.hasSkin(w, SKINS[skinOf(kit)])) kit = withSkin(kit, 0); SLOTS.forEach((_, s) => { if (!this.hasPart(w, s, partOf(kit, s))) kit = withPart(kit, s, 0); }); return kit; }
+  kit(w: number) { return this.d.kits[w] ?? 0; }
+  setKit(w: number, kit: number) { const k = this.owned(w, cleanKit(WEAPONS[w], kit)); if (k) this.d.kits[w] = k; else delete this.d.kits[w]; this.save(); }
+  get kits() { return WEAPONS.map((w) => this.kit(w.id)); }
+  /** Abschuss mit einer Waffe. part = so viel zählt er, Zombies zählen weniger */
+  gunKill(w: number, head: boolean, part = 1) {
+    if (!WEAPONS[w] || w === ACID) return;
+    const [k, h] = this.gun(w), n = k + part, m = h + (head ? part : 0), was = this.golds; this.d.guns[w] = [n, m];
+    const hit = (goal: number | undefined, a: number, b: number) => !!goal && a < goal && b >= goal, fresh = PARTS.flat().filter((p) => p.fits(WEAPONS[w]) && hit(p.kills, k, n)).map((p) => p.name);
+    for (const s of SKINS) if (hit(s.kills, k, n) || hit(s.heads, h, m)) fresh.push(`Skin ${s.name}`); else if (hit(s.golds, was, this.golds)) fresh.push(`Skin ${s.name} für alle Waffen`);
+    if (fresh.length) this.onGun(w, fresh);
+  }
+  /** Was es mit dieser Waffe als Nächstes gibt */
+  next(w: number): { name: string; at: number; from: number } | null {
+    const k = this.gun(w)[0], l = [...PARTS.flat().filter((p) => p.fits(WEAPONS[w])).map((p) => ({ name: p.name, at: p.kills })), ...SKINS.filter((s) => s.kills).map((s) => ({ name: `Skin ${s.name}`, at: s.kills! }))].sort((a, b) => a.at - b.at), i = l.findIndex((p) => p.at > k);
+    return i < 0 ? null : { ...l[i], from: l[i - 1]?.at ?? 0 };
   }
   badge(name: string) { this.d.badges[name] = (this.d.badges[name] ?? 0) + 1; }
   deed(d: Deed) {
