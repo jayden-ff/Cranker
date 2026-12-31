@@ -250,3 +250,12 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 #picreset { justify-self: start; align-self: start; padding: 7px 14px 8px; font-weight: 700; box-shadow: inset 0 0 0 2px var(--tinte0); } #picreset:hover { background: var(--hell); } .opts h3 { margin-top: 22px; } .opts h3:first-child { margin-top: 8px; }
 #stage.tint::after { content: ''; position: fixed; inset: 0; background: var(--tint); mix-blend-mode: multiply; pointer-events: none; }
 @media (max-height: 560px) { .chips button { padding: 6px 8px 7px; font-size: 14px; } }
+
+/* ---- Konto ---- */
+#accbtn { background: var(--tinte0); color: #fff; font-weight: 700; padding: 10px 14px 11px; } #accbtn[aria-expanded=true] { color: var(--tinte); } #accbtn:hover:not([aria-expanded=true]) { background: var(--tief); } #name:read-only { background: none; box-shadow: none; }
+#account form { display: grid; gap: 12px; } #account button { font-weight: 700; padding: 9px 14px 11px; } #account > button, #account .acts button { justify-self: start; align-self: start; background: var(--hell); } #account > button:hover, #account .acts button:hover { background: #fff; }
+#account .main { background: var(--akzent); color: var(--tinte); padding: 12px 18px 14px; font-size: 18px; } #account button:disabled { cursor: wait; opacity: 0.6; } #account [role=status] { font-weight: 700; }
+#account .who { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; } #account .who b { font: var(--fett); font-size: 28px; user-select: text; } #account .who span { font-weight: 700; font-size: 14px; }
+#account .ask { background: var(--hell); padding: 14px 16px 16px; display: grid; gap: 10px; font-weight: 700; } .acts { display: flex; gap: 4px; } #account .ask button { background: var(--tinte0); color: #fff; } #account .ask button:hover { background: var(--tief); }
+#account summary { font-weight: 700; padding: 8px 0; cursor: pointer; } #account details form { padding: 6px 0 12px; }
+@media (max-height: 560px) { #accbtn { padding: 7px 10px 8px; font-size: 13px; } }

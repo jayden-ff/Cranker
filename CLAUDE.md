@@ -8,4 +8,6 @@
 - Jeder Merge auf `main` startet alle laufenden Räume neu. `src/shared/lobby.ts` speichert dafür die Runde: neuer Zustand, der das überstehen soll, gehört in `Seat` oder `Saved` und muss reines JSON sein.
 - Ein Raum wechselt Modus und Map, ohne neu zu entstehen: `Room.load()` muss jeden Modus-Zustand zurücksetzen. `tests/raum.test.ts` geht alle Wechsel durch.
 - Kostenloser Cloudflare-Tarif: Durable Objects nur mit SQLite-Klassen, eingehende Nachrichten sparsam (Eingaben gebündelt, 15 Pakete/s; wer im Menü oder ausgeschaltet ist, schickt nichts).
+- Konten: `src/server/accounts.ts` und `src/client/account.ts`. Neue Felder in `Data` (`profile.ts`) brauchen eine Regel in `merge`, sonst gehen sie zwischen Geräten verloren.
+- Datenbank: neue Datei in `migrations`. Das Deployment führt sie nicht aus, sie muss vor dem Mergen auf der echten D1 laufen (und in `d1_migrations` stehen).
 - Vor dem Mergen: `npm run build && npm test`.
