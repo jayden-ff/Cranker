@@ -22,7 +22,7 @@ export class Input {
   yaw = 0; pitch = 0; slot = 0; dx = 0; dy = 0; locked = false; touch = matchMedia('(pointer: coarse)').matches; board = false; zoom = 1;
   private down = new Set<string>(); private mouse = 0; private tapped = 0; private tb = 0; private stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 }; private look = { id: -1, x: 0, y: 0 };
   get aiming() { return this.locked && ((this.mouse & 4) !== 0 || (this.tb & Btn.AIM) !== 0); }
-  onLock: (l: boolean) => void = () => {};
+  onLock: (l: boolean) => void = () => {}; /** Waffe ansehen */ onLook: () => void = () => {};
 
   constructor(private s: Settings) {
     addEventListener('keydown', (e) => {
@@ -31,7 +31,7 @@ export class Input {
       if (e.repeat) return;
       this.down.add(e.code); const k = this.s.keys;
       for (const [a, b] of Object.entries(MAP)) if (k[a as Action] === e.code) this.tapped |= b; if (this.spare(e.code)) this.tapped |= Btn.CROUCH;
-      if (e.code === k.waffe1) this.slot = 0; if (e.code === k.waffe2) this.slot = 1; if (e.code === k.tafel) this.board = true;
+      if (e.code === k.waffe1) this.slot = 0; if (e.code === k.waffe2) this.slot = 1; if (e.code === k.tafel) this.board = true; if (e.code === k.ansehen) this.onLook();
     });
     addEventListener('keyup', (e) => { this.down.delete(e.code); if (e.code === this.s.keys.tafel) this.board = false; });
     addEventListener('mousedown', (e) => { if (!this.locked) return; this.mouse |= 1 << e.button; if (e.button === 0) this.tapped |= Btn.FIRE; if (e.button > 2) { e.preventDefault(); this.tapped |= Btn.DASH; } });

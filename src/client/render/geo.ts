@@ -19,6 +19,8 @@ export class Parts {
   private pos: number[] = []; private nor: number[] = []; private col: number[] = []; private uv: number[] = []; private pbr: number[] = [];
   /** Metall und Rauheit für alles Folgende, statt sie an der Farbe abzulesen */
   stuff: [number, number] | null = null;
+  /** Skin-Fläche für alles Folgende: 0 bleibt, 1 Hauptfläche, 2 Akzent. Ohne Angabe gibt es das Attribut nicht. */
+  zone = -1; private zn: number[] = [];
   get count() { return this.pos.length / 3; }
   y(i: number) { return this.pos[i * 3 + 1]; }
 
@@ -30,7 +32,7 @@ export class Parts {
     s.applyMatrix4(tmp.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), new THREE.Vector3(sx, sy, sz)));
     const p = s.getAttribute('position'), n = s.getAttribute('normal'), c = new THREE.Color(color), k = this.stuff ?? PBR[color] ?? [0, this.leaf && c.g > c.r * 1.1 && c.g > c.b * 1.3 ? 0.88 : 0.4];
     for (let i = 0; i < p.count; i++) {
-      this.pos.push(p.getX(i), p.getY(i), p.getZ(i)); this.nor.push(n.getX(i), n.getY(i), n.getZ(i)); this.col.push(c.r, c.g, c.b); this.pbr.push(k[0], k[1]);
+      this.pos.push(p.getX(i), p.getY(i), p.getZ(i)); this.nor.push(n.getX(i), n.getY(i), n.getZ(i)); this.col.push(c.r, c.g, c.b); this.pbr.push(k[0], k[1]); if (this.zone >= 0) this.zn.push(this.zone);
       // einfache Weltprojektion für Texturen
       const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
       if (ay > ax && ay > az) this.uv.push(p.getX(i) / 4, p.getZ(i) / 4); else if (ax > az) this.uv.push(p.getZ(i) / 4, p.getY(i) / 4); else this.uv.push(p.getX(i) / 4, p.getY(i) / 4);
@@ -41,7 +43,7 @@ export class Parts {
   box(color: number, w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) { const e = Math.min(w, h, d); return this.add(fine && e > 0.012 && e < 0.3 ? new RoundedBoxGeometry(w, h, d, 1, Math.min(0.012, e * 0.22)) : new THREE.BoxGeometry(w, h, d), color, x, y, z, rx, ry, rz); }
   cyl(color: number, r0: number, r1: number, h: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, seg = 12) { return this.add(new THREE.CylinderGeometry(r0, r1, h, fine && seg > 8 ? Math.round(seg * 1.7) : seg), color, x, y, z, rx, ry, rz); }
   /** Fertige Geometrie aus einem anderen `Parts` übernehmen */
-  merge(g: THREE.BufferGeometry) { for (const [n, to] of [['position', this.pos], ['normal', this.nor], ['color', this.col], ['uv', this.uv], ['pbr', this.pbr]] as const) for (const x of g.getAttribute(n).array) to.push(x); g.dispose(); return this; }
+  merge(g: THREE.BufferGeometry) { const z = g.getAttribute('zone'); if (z) for (const x of z.array) this.zn.push(x); for (const [n, to] of [['position', this.pos], ['normal', this.nor], ['color', this.col], ['uv', this.uv], ['pbr', this.pbr]] as const) for (const x of g.getAttribute(n).array) to.push(x); g.dispose(); return this; }
   get empty() { return this.pos.length === 0; }
 
   build() {
@@ -51,6 +53,7 @@ export class Parts {
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('pbr', new THREE.Float32BufferAttribute(this.pbr, 2));
+    if (this.zn.length) g.setAttribute('zone', new THREE.Float32BufferAttribute(this.zn, 1));
     return g;
   }
 }

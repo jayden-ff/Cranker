@@ -2,10 +2,9 @@ import * as THREE from 'three';
 import { fit as fitted, partOf, skinOf, Slot } from '../../shared/kits';
 import { WEAPONS } from '../../shared/weapons';
 import { Parts } from './geo';
+import type { Fit, Kit } from './guns';
+import { paintSkin } from './skins';
 
-/** Ein Aufsatz mit dem Ursprung an seinem Platz. eye = Höhe der Ziellinie über der Schiene, len = so viel länger wird der Lauf */
-export interface Fit { geo: THREE.BufferGeometry; eye?: number; len?: number }
-export interface Kit { key: string; optic?: Fit; muzzle?: Fit; under?: Fit; mag?: Fit; skin: number }
 
 const BLACK = 0x23272b, METAL = 0x5a636a, STEEL = 0x7b868c, RUBBER = 0x1d2b30, LENS = 0x2a4b54, X = Math.PI / 2, RED = 0xff2a2a, GREEN = 0x4dff7a;
 /** Alles in f leuchtet */
@@ -35,7 +34,7 @@ const OPTIC: (() => Fit)[] = [
     const p = clamp(new Parts(), 0.13), y = 0.056, r = 0.019; for (const z of [-0.045, 0.045]) p.box(METAL, 0.018, 0.03, 0.02, 0, 0.026, z).cyl(METAL, r * 1.2, r * 1.2, 0.02, 0, y, z, X, 0, 0, 18);
     p.cyl(BLACK, r, r, 0.17, 0, y, 0, X, 0, 0, 18).cyl(BLACK, r * 1.6, r * 1.05, 0.06, 0, y, -0.11, X, 0, 0, 20).cyl(METAL, r * 1.64, r * 1.64, 0.008, 0, y, -0.138, X, 0, 0, 20).cyl(LENS, r * 1.45, r * 1.45, 0.004, 0, y, -0.1425, X, 0, 0, 20);
     p.cyl(BLACK, r * 1.05, r * 1.35, 0.05, 0, y, 0.105, X, 0, 0, 20).cyl(RUBBER, r * 1.38, r * 1.38, 0.012, 0, y, 0.128, X, 0, 0, 20).cyl(LENS, r * 1.15, r * 1.15, 0.004, 0, y, 0.135, X, 0, 0, 20).cyl(METAL, 0.011, 0.011, 0.022, 0, y + r + 0.008, 0).cyl(METAL, 0.011, 0.011, 0.022, r + 0.008, y, 0, 0, 0, X);
-    return { geo: p.build(), eye: y };
+    return { geo: p.build(), eye: y, scope: true };
   },
 ];
 const MUZZLES: (() => Fit)[] = [
@@ -48,7 +47,7 @@ const MUZZLES: (() => Fit)[] = [
 ];
 const MAGS: (() => Fit)[] = [
   // Großes Magazin: Verlängerung nach unten
-  () => { const p = new Parts().box(BLACK, 0.044, 0.075, 0.08, 0, -0.026, 0).box(METAL, 0.05, 0.012, 0.086, 0, -0.066, 0); for (const y of [-0.012, -0.03, -0.048]) p.box(METAL, 0.047, 0.005, 0.06, 0, y, 0); return { geo: p.build() }; },
+  () => { const p = new Parts(); p.zone = 2; p.box(BLACK, 0.044, 0.09, 0.08, 0, -0.018, 0); p.zone = 0; p.box(METAL, 0.05, 0.012, 0.086, 0, -0.066, 0); for (const y of [-0.012, -0.03, -0.048]) p.box(METAL, 0.047, 0.005, 0.06, 0, y, 0); return { geo: p.build() }; },
   // Schnelles Magazin: Zuglasche zum schnellen Greifen
   () => { const p = new Parts().box(0xdd9d26, 0.046, 0.024, 0.08, 0, 0.004, 0).box(RUBBER, 0.03, 0.01, 0.06, 0, -0.036, 0); for (const z of [-0.026, 0.026]) p.box(RUBBER, 0.03, 0.036, 0.009, 0, -0.022, z); return { geo: p.build() }; },
 ];
@@ -61,12 +60,13 @@ const UNDER: (() => Fit)[] = [
   () => { const p = new Parts().box(BLACK, 0.034, 0.01, 0.13, 0, -0.004, 0).box(RUBBER, 0.028, 0.012, 0.118, 0, -0.038, -0.006, -0.42).box(BLACK, 0.026, 0.055, 0.012, 0, -0.034, 0.052, 0.2); for (const z of [-0.028, 0.004]) p.box(METAL, 0.012, 0.024 + (z + 0.028) * 0.5, 0.007, 0, -0.018, z); return { geo: p.build() }; },
 ];
 
-const cache = new Map<string, Kit>();
+const cache = new Map<number, Kit>();
 /** Aus der Zahl vom Server die Formen: gleiche Zusammenstellungen teilen sich alles */
-export function kitShapes(id: number, n: number): Kit {
-  const w = WEAPONS[id], mods = fitted(w, n) === w ? 0 : n >> 6, key = `${id}.${mods}.${skinOf(n)}`; let k = cache.get(key); if (k) return k;
+export function kitShapes(id: number, n: number): Kit | undefined {
+  if (!n) return undefined; const at = id * 262144 + n; let k = cache.get(at); if (k) return k;
+  const w = WEAPONS[id], mods = fitted(w, n) === w ? 0 : n >> 6, skin = skinOf(n), shape = mods ? String(mods) : '';
   const get = (list: (() => Fit)[], slot: number) => (mods ? list[partOf(n, slot) - 1]?.() : undefined);
-  k = { key, optic: get(OPTIC, Slot.OPTIC), muzzle: get(MUZZLES, Slot.MUZZLE), mag: get(MAGS, Slot.MAG), under: get(UNDER, Slot.GRIP), skin: skinOf(n) }; cache.set(key, k); return k;
+  k = { key: `${shape}.${skin}`, shape, optic: get(OPTIC, Slot.OPTIC), muzzle: get(MUZZLES, Slot.MUZZLE), mag: get(MAGS, Slot.MAG), under: get(UNDER, Slot.GRIP), paint: skin ? (g) => { paintSkin(g, skin); } : undefined }; cache.set(at, k); return k;
 }
 /** Nach einem Wechsel der Formqualität neu bauen lassen */
 export function clearKits() { cache.clear(); }

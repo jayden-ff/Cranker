@@ -18,7 +18,6 @@ import { el, Hud, voteButtons } from './hud';
 import { canGuard, guardKeys, Input } from './input';
 import { leaderboard, localConn, onlineAvailable, onlineConn, outdated, peekRoom, playing, type RoomPeek } from './net';
 import { Profile } from './profile';
-import { MUZZLE } from './render/guns';
 import { View } from './render/view';
 import { ACTIONS, keyName, loadSettings, PRESETS, PRESET_NAMES, saveSettings, type Action, type Gfx, type Preset } from './settings';
 
@@ -87,13 +86,14 @@ function pose(dt: number) {
 }
 
 /** Die Waffe schwebt neben der Schublade. Von selbst schwenkt sie nur leicht, mit der Maus dreht man sie ganz herum. */
-let swing = 0, yaw = 0, tip = 0.12, spinning = false;
+let swing = 0, yaw = 0, tip = 0.12, spinning = false, long = 1;
 function bench(dt: number) {
   swing += dt; const s = stand, c = view.cam, w = $('sheet').offsetWidth, tall = w >= innerWidth * 0.9, part = tall ? 1 : 1 - w / innerWidth; if (!spinning) { yaw += (Math.sin(swing * 0.6) * 0.35 - yaw) * Math.min(1, dt * 2); tip += (0.12 - tip) * Math.min(1, dt * 2); }
-  const y = s.y + 1.5, fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), long = MUZZLE[arsenal.weapon] + 0.4, x = s.x + fx * 2.4, z = s.z + fz * 2.4;
-  c.fov = 36; c.updateProjectionMatrix(); const far = Math.min(tall ? 4 : 2.2, Math.max(0.5, long * 0.68 / (Math.tan(c.fov * Math.PI / 360) * c.aspect * part)));
-  c.position.set(x + fx * far, y, z + fz * far); c.lookAt(x, y, z); if (tall) c.rotateX(0.2); else c.rotateY(Math.atan((w / innerWidth) * Math.tan(c.fov * Math.PI / 360) * c.aspect));
-  view.showGun({ weapon: arsenal.weapon, kit: arsenal.kit, x, y, z, yaw: s.yaw - Math.PI / 2 + yaw, tip });
+  const y = s.y + 1.5, fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), x = s.x + fx * 2.4, z = s.z + fz * 2.4;
+  // Abstand nach der Länge der Waffe. Ist der Platz davor zu kurz, wird das Blickfeld weiter
+  const need = (long + 0.06) * 0.64 / (c.aspect * part), far = Math.min(tall ? 4 : 2.2, Math.max(0.5, need / Math.tan(Math.PI / 10))), t = Math.max(Math.tan(Math.PI / 10), need / far); c.fov = Math.atan(t) * 360 / Math.PI; c.updateProjectionMatrix();
+  c.position.set(x + fx * far, y, z + fz * far); c.lookAt(x, y, z); if (tall) c.rotateX(Math.atan(t * 0.62)); else c.rotateY(Math.atan((w / innerWidth) * t * c.aspect));
+  long = view.showGun({ weapon: arsenal.weapon, kit: arsenal.kit, x, y, z, yaw: s.yaw - Math.PI / 2 + yaw, tip });
 }
 $('stage').addEventListener('pointerdown', (e) => { if (tab !== 'arms' || game) return; spinning = true; $('stage').setPointerCapture(e.pointerId); });
 $('stage').addEventListener('pointermove', (e) => { if (!spinning) return; yaw += e.movementX * 0.011; tip = Math.max(-0.9, Math.min(0.9, tip + e.movementY * 0.008)); });

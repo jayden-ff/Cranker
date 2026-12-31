@@ -7,7 +7,7 @@ import type { PlayerInfo, RemoteState } from '../../shared/protocol';
 import type { Gfx } from '../settings';
 import { Effects } from './effects';
 import { Figure } from './fighter';
-import { clearShapes, ViewModel } from './figures';
+import { clearShapes } from './figures';
 import { grass } from './foliage';
 import { Items } from './items';
 import { Decoys } from './props';
@@ -17,6 +17,7 @@ import { painted } from './textures';
 import { Post } from './post';
 import { noiseMap, wearParts, type Mirror } from './realism';
 import { ShadowPatch, type Body } from './temporal';
+import { ViewModel } from './viewmodel';
 import { Snow } from './wetter';
 import { kitShapes } from './attachments';
 import { gunGeometry } from './guns';
@@ -98,7 +99,7 @@ export class View {
     }
     if (l.mist !== undefined) for (const [y, o] of [[-15.5, 1], [-11, 0.4], [-7.5, 0.22]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshBasicMaterial({ color: l.mist, transparent: o < 1, opacity: o, depthWrite: o === 1, fog: false })); m.rotation.x = -Math.PI / 2; m.position.y = y; sc.add(m); }
     this.fx = new Effects(g.particles, g.bloom, (x, y, z) => world.floor(x, y, z, 0.01), real ? { sun: new THREE.Color(l.sunColor), fog: sc.fog as THREE.Fog, vents: def.decor.filter((d) => d.kind === 'chimney').map((d) => [d.x, d.y + (d.h ?? 1) + 0.5, d.z, d.s ?? 1]) } : undefined); sc.add(this.fx.group); this.items = new Items(); sc.add(this.items.group);
-    this.gun = new ViewModel(this.figMat, this.figMat); this.cam.add(this.gun.root); sc.add(this.cam);
+    this.gun = new ViewModel(this.figMat, this.bodyMat); this.cam.add(this.gun.root); sc.add(this.cam);
     this.zone = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })); this.zone.visible = false; sc.add(this.zone);
     this.ring = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 72, 1, true), new THREE.MeshBasicMaterial({ color: 0xff4a2a, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false })); this.ring.visible = false; sc.add(this.ring);
     this.decoys = new Decoys(this.figMat, g.shadows > 0); sc.add(this.decoys.group);
@@ -131,14 +132,14 @@ export class View {
   }
 
   private piece: THREE.Mesh | null = null;
-  /** Waffe auf der Werkbank im Arsenal */
-  showGun(o: { weapon: number; kit: number; x: number; y: number; z: number; yaw: number; tip: number } | null) {
-    if (!o) { this.piece?.removeFromParent(); this.piece = null; return; }
+  /** Waffe auf der Werkbank im Arsenal. Gibt ihre Länge zurück */
+  showGun(o: { weapon: number; kit: number; x: number; y: number; z: number; yaw: number; tip: number } | null): number {
+    if (!o) { this.piece?.removeFromParent(); this.piece = null; return 0; }
     if (this.piece?.parent !== this.scene) { this.piece = new THREE.Mesh(undefined, this.figMat); this.piece.rotation.order = 'YXZ'; this.scene.add(this.piece); }
-    const p = this.piece!; p.geometry = gunGeometry(o.weapon, kitShapes(o.weapon, o.kit)); if (!p.geometry.boundingBox) p.geometry.computeBoundingBox(); const b = p.geometry.boundingBox!;
+    const p = this.piece!; p.geometry = gunGeometry(o.weapon, kitShapes(o.weapon, o.kit), this.gfx.material > 0); if (!p.geometry.boundingBox) p.geometry.computeBoundingBox(); const b = p.geometry.boundingBox!;
     // um die Mitte der Waffe drehen, nicht um den Griff
     p.rotation.set(0, o.yaw, 0); p.rotation.z = o.tip;
-    p.position.set(o.x, o.y, o.z).sub(new THREE.Vector3(0, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2).applyEuler(p.rotation));
+    p.position.set(o.x, o.y, o.z).sub(new THREE.Vector3(0, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2).applyEuler(p.rotation)); return b.max.z - b.min.z;
   }
 
   private lava!: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;

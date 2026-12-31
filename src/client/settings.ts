@@ -31,7 +31,7 @@ export const ACTIONS = {
   vor: ['KeyW', 'Vorwärts'], zurueck: ['KeyS', 'Rückwärts'], links: ['KeyA', 'Links'], rechts: ['KeyD', 'Rechts'],
   sprung: ['Space', 'Springen'], rutschen: ['ControlLeft', 'Rutschen / Ducken'], stoss: ['ShiftLeft', 'Dash'],
   lehnenL: ['KeyQ', 'Nach links lehnen'], lehnenR: ['KeyE', 'Nach rechts lehnen'],
-  laden: ['KeyR', 'Nachladen'], waffe1: ['Digit1', 'Hauptwaffe'], waffe2: ['Digit2', 'Zweitwaffe'], tafel: ['Tab', 'Punktetafel'],
+  laden: ['KeyR', 'Nachladen'], waffe1: ['Digit1', 'Hauptwaffe'], waffe2: ['Digit2', 'Zweitwaffe'], ansehen: ['KeyF', 'Waffe ansehen'], tafel: ['Tab', 'Punktetafel'],
 } as const;
 export type Action = keyof typeof ACTIONS;
 
@@ -52,6 +52,8 @@ export const keyName = (c: string) => (c ? c.replace(/^Key|^Digit/, '').replace(
 /** Alte Standardtasten auf die neuen umziehen. Was jemand selbst belegt hat, bleibt und hat Vorrang. */
 export function moveKeys(old: Partial<Record<Action, string>>, ver: number): Record<Action, string> {
   const keys = Object.fromEntries(Object.entries(ACTIONS).map(([k, v]) => [k, v[0]])) as Record<Action, string>;
+  // Wer die Taste schon anders belegt hat, behält sie
+  if (!old.ansehen && Object.values(old).includes(keys.ansehen)) keys.ansehen = '';
   if (ver >= KEY_VER) return { ...keys, ...old };
   const was: Partial<Record<Action, string>> = { rutschen: 'ShiftLeft', stoss: 'KeyE' }, out = { ...keys, ...old }, fresh: Action[] = ['rutschen', 'stoss', 'lehnenL', 'lehnenR'];
   const move = fresh.filter((a) => !old[a] || old[a] === was[a]), own = (Object.keys(out) as Action[]).filter((a) => !move.includes(a)).map((a) => out[a]);
