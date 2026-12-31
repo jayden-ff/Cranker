@@ -1,95 +1,9 @@
 import * as THREE from 'three';
-import { hatOf, keyOf } from '../../shared/looks';
-import type { RemoteState } from '../../shared/protocol';
-import { Parts } from './geo';
+import { clearFighters, gloves, short } from './fighter';
 import { clearGuns, gunGeometry, MUZZLE, SIGHT } from './guns';
-import { MOVING } from './temporal';
-
-const INK = 0x1d2b30, CREAM = 0xefe3c8, BRASS = 0xc9962f, STEEL = 0x7b868c, RED = 0xc8371f, PETROL = 0x1f5f66, WOOD = 0x9a6638, MUSTARD = 0xdd9d26, GREEN = 0x2f7d4f, X = Math.PI / 2;
 
 /** Nach einem Wechsel der Formqualität neu bauen lassen */
-export function clearShapes() { clearGuns(); shells.clear(); }
-
-interface Shell { body: THREE.BufferGeometry; leg: THREE.BufferGeometry; key: THREE.BufferGeometry }
-const shells = new Map<string, Shell>();
-
-/** Aufsätze sitzen auf der Kuppel (Oberkante bei 1,78) und gehören zum Körper, kosten also keinen eigenen Zeichenaufruf. */
-function hat(p: Parts, id: number, color: number): Parts {
-  const Y = 1.76, ball = (r: number) => new THREE.SphereGeometry(r, 12, 8);
-  switch (id) {
-    case 1: p.cyl(STEEL, 0.13, 0.17, 0.2, 0, Y + 0.08, 0, 0, 0, 0, 16).cyl(STEEL, 0.18, 0.18, 0.03, 0, Y - 0.01, 0, 0, 0, 0, 16); for (let i = 0; i < 3; i++) p.cyl(INK, 0.142 + i * 0.009, 0.142 + i * 0.009, 0.012, 0, Y + 0.15 - i * 0.045, 0, 0, 0, 0, 16); return p;
-    case 2: return p.cyl(BRASS, 0.035, 0.24, 0.2, 0, Y + 0.08, 0, 0, 0, 0, 18).cyl(BRASS, 0.03, 0.035, 0.18, 0, Y + 0.26, 0).cyl(BRASS, 0.25, 0.25, 0.02, 0, Y - 0.02, 0, 0, 0, 0, 18);
-    case 3: return p.cyl(STEEL, 0.015, 0.015, 0.16, 0, Y + 0.08, 0).add(ball(0.045), RED, 0, Y + 0.17, 0).box(MUSTARD, 0.3, 0.014, 0.09, 0.17, Y + 0.16, 0, 0.35).box(MUSTARD, 0.3, 0.014, 0.09, -0.17, Y + 0.16, 0, -0.35);
-    case 4: return p.add(ball(0.17), PETROL, 0, Y + 0.09, 0, 0, 0, 0, 1, 0.75, 1).cyl(CREAM, 0.1, 0.1, 0.02, 0, Y + 0.21, 0, 0, 0, 0, 14).add(ball(0.03), BRASS, 0, Y + 0.25, 0).cyl(PETROL, 0.02, 0.035, 0.2, 0, Y + 0.14, -0.19, -0.9).add(new THREE.TorusGeometry(0.13, 0.014, 6, 14, Math.PI), INK, 0, Y + 0.17, 0, 0, X);
-    case 5: return p.cyl(CREAM, 0.13, 0.29, 0.24, 0, Y + 0.09, 0, 0, 0, 0, 18).cyl(RED, 0.295, 0.295, 0.025, 0, Y - 0.03, 0, 0, 0, 0, 18).cyl(RED, 0.135, 0.135, 0.02, 0, Y + 0.21, 0, 0, 0, 0, 18).add(ball(0.03), BRASS, 0, Y + 0.24, 0);
-    case 6: return p.cyl(BRASS, 0.08, 0.08, 0.1, 0, Y + 0.03, 0).cyl(INK, 0.083, 0.083, 0.012, 0, Y + 0.04, 0).cyl(0xffe9a8, 0.1, 0.06, 0.08, 0, Y + 0.12, 0, 0, 0, 0, 14).add(ball(0.14), 0xffe9a8, 0, Y + 0.24, 0);
-    case 7: return p.add(new THREE.SphereGeometry(0.17, 16, 8, 0, 6.3, 0, 1.57), STEEL, 0, Y, 0, 0, 0, 0, 1, 0.85, 1).cyl(INK, 0.19, 0.19, 0.03, 0, Y - 0.005, 0, 0, 0, 0, 16).add(ball(0.035), BRASS, 0, Y + 0.155, 0).box(BRASS, 0.05, 0.02, 0.14, 0.17, Y + 0.02, -0.08, 0, 0.6);
-    case 8: p.cyl(BRASS, 0.23, 0.23, 0.07, 0, Y - 0.03, 0, 0, 0, 0, 18); for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; p.box(BRASS, 0.07, 0.13, 0.04, Math.sin(a) * 0.215, Y + 0.05, Math.cos(a) * 0.215, 0, a); } return p.add(ball(0.05), RED, 0, Y + 0.03, 0);
-    default: return p.cyl(color === BRASS ? STEEL : BRASS, 0.05, 0.05, 0.05, 0, 1.78, 0);
-  }
-}
-/** Der Schlüssel im Rücken, von hinten gut zu sehen */
-function windKey(id: number) {
-  const ring = (r: number, t: number) => new THREE.TorusGeometry(r, t, 6, 14), p = new Parts();
-  if (id === 1) return p.cyl(STEEL, 0.025, 0.025, 0.24, 0, 0, 0.11, X).box(STEEL, 0.05, 0.24, 0.03, 0, 0.1, 0.24).cyl(RED, 0.035, 0.035, 0.12, 0, 0.2, 0.31, X).build();
-  if (id === 2) { p.cyl(GREEN, 0.025, 0.025, 0.24, 0, 0, 0.11, X); for (let i = 0; i < 4; i++) { const a = (i + 0.5) * Math.PI / 2; p.add(ring(0.062, 0.026), GREEN, Math.sin(a) * 0.11, Math.cos(a) * 0.11, 0.24); } return p.build(); }
-  if (id === 3) { p.cyl(BRASS, 0.025, 0.025, 0.24, 0, 0, 0.11, X).add(ring(0.17, 0.028), RED, 0, 0, 0.24); for (let i = 0; i < 3; i++) p.box(RED, 0.32, 0.03, 0.025, 0, 0, 0.24, 0, 0, i * Math.PI / 3); return p.build(); }
-  if (id === 4) { p.cyl(STEEL, 0.05, 0.05, 0.2, 0, 0, 0.1, X).cyl(STEEL, 0.17, 0.17, 0.09, 0, 0, 0.24, X, 0, 0, 6).cyl(INK, 0.06, 0.06, 0.02, 0, 0, 0.285, X, 0, 0, 6); for (let i = 0; i < 3; i++) p.add(ring(0.052, 0.012), INK, 0, 0, 0.05 + i * 0.05); return p.build(); }
-  return p.cyl(BRASS, 0.025, 0.025, 0.22, 0, 0, 0.1, X).add(ring(0.09, 0.028), BRASS, -0.1, 0, 0.24).add(ring(0.09, 0.028), BRASS, 0.1, 0, 0.24).build();
-}
-
-/** Blechling: Fassbauch, Kuppelkopf mit Sehschlitz, Aufziehschlüssel im Rücken. */
-function shell(color: number, look: number): Shell {
-  let s = shells.get(color + '/' + look);
-  if (s) return s;
-  const dark = new THREE.Color(color).multiplyScalar(0.55).getHex(), pts = [[0.0, 0], [0.24, 0], [0.33, 0.12], [0.36, 0.32], [0.33, 0.55], [0.22, 0.66], [0, 0.68]].map(([a, b]) => new THREE.Vector2(a, b));
-  const body = hat(new Parts(), hatOf(look), color).add(new THREE.LatheGeometry(pts, 14), color, 0, 0.62, 0)
-    .cyl(CREAM, 0.37, 0.37, 0.07, 0, 0.94, 0, 0, 0, 0, 14).cyl(dark, 0.27, 0.3, 0.06, 0, 0.7, 0, 0, 0, 0, 14)
-    .cyl(dark, 0.12, 0.14, 0.12, 0, 1.33, 0).cyl(color, 0.25, 0.25, 0.22, 0, 1.48, 0, 0, 0, 0, 14).add(new THREE.SphereGeometry(0.25, 14, 7, 0, 6.3, 0, 1.57), color, 0, 1.59, 0, 0, 0, 0, 1, 0.75, 1)
-    .box(INK, 0.4, 0.13, 0.1, 0, 1.52, -0.19).cyl(0xffe9a8, 0.042, 0.042, 0.02, -0.085, 1.52, -0.245, Math.PI / 2).cyl(0xffe9a8, 0.042, 0.042, 0.02, 0.085, 1.52, -0.245, Math.PI / 2)
-    .cyl(dark, 0.075, 0.065, 0.36, 0.3, 1.06, -0.14, 1.1, 0, 0.35).cyl(dark, 0.075, 0.065, 0.42, -0.2, 1.04, -0.26, 1.35, 0, -0.75)
-    .add(new THREE.SphereGeometry(0.085, 8, 6), CREAM, 0.22, 1.0, -0.32).add(new THREE.SphereGeometry(0.085, 8, 6), CREAM, 0.05, 1.02, -0.48).build();
-  const leg = new Parts().cyl(dark, 0.085, 0.075, 0.42, 0, -0.24, 0).box(color, 0.19, 0.16, 0.32, 0, -0.53, -0.04).box(INK, 0.2, 0.05, 0.34, 0, -0.615, -0.04).build();
-  const key = windKey(keyOf(look));
-  shells.set(color + '/' + look, (s = { body, leg, key }));
-  return s;
-}
-
-export class Figure {
-  root = new THREE.Group();
-  private tilt = new THREE.Group(); private body: THREE.Mesh; private legs: THREE.Mesh[]; private key: THREE.Mesh; private gun: THREE.Mesh; private hand = new THREE.Group();
-  private phase = 0; private weapon = -1; private squash = 1; private px = 0; private pz = 0; private speed = 0;
-  private jolt = 0; private side = 1;
-  /** Getroffen: das Blech scheppert kurz */
-  hit(k: number) { this.jolt = Math.min(1, this.jolt * 0.5 + k); this.side = -this.side; }
-  tag: THREE.Sprite | null = null;
-  constructor(mat: THREE.Material, public color: number, shadow: boolean, public look = 0) {
-    const s = shell(color, look);
-    this.body = new THREE.Mesh(s.body, mat); this.key = new THREE.Mesh(s.key, mat); this.gun = new THREE.Mesh(gunGeometry(0), mat);
-    this.legs = [-1, 1].map((k) => { const m = new THREE.Mesh(s.leg, mat); m.position.set(k * 0.15, 0.64, 0); return m; });
-    this.key.position.set(0, 1.0, 0.34); this.hand.position.set(0.2, 1.05, -0.35); this.gun.scale.setScalar(1.25); this.hand.add(this.gun);
-    this.tilt.add(this.body, this.key, this.hand); this.root.add(this.tilt, ...this.legs);
-    this.root.traverse((o) => { o.castShadow = shadow; o.receiveShadow = shadow; if (shadow) o.layers.enable(MOVING); });
-  }
-  update(r: RemoteState, dt: number) {
-    const g = this.root; g.visible = r.alive; if (!r.alive) return;
-    const vx = (r.x - this.px) / dt, vz = (r.z - this.pz) / dt; this.px = r.x; this.pz = r.z;
-    const v = Math.min(20, Math.hypot(vx, vz)); this.speed += (v - this.speed) * Math.min(1, dt * 12);
-    g.position.set(r.x, r.y, r.z); g.rotation.y = r.yaw;
-    const fwd = -(vx * Math.sin(r.yaw) + vz * Math.cos(r.yaw)), run = Math.min(1, this.speed / 6);
-    this.phase += dt * this.speed * 1.55 * (fwd < -0.5 ? -1 : 1);
-    const want = r.sliding ? 0.62 : r.crouched ? 0.66 : 1; this.squash += (want - this.squash) * Math.min(1, dt * 14);
-    this.tilt.scale.y = this.squash; this.tilt.position.y = Math.abs(Math.sin(this.phase)) * 0.05 * run * (r.grounded ? 1 : 0);
-    this.tilt.rotation.x = r.sliding ? 0.35 : -0.1 * run * Math.sign(fwd || 1);
-    if (this.jolt > 0) { this.jolt = Math.max(0, this.jolt - dt * 6); this.tilt.rotation.z = Math.sin(this.jolt * 9) * this.jolt * 0.16 * this.side; }
-    this.hand.rotation.x = r.pitch; this.key.rotation.z += dt * (r.hot ? 26 : 1 + this.speed * 0.7);
-    this.legs.forEach((l, i) => {
-      l.position.y = 0.64 * this.squash; l.scale.y = this.squash;
-      l.rotation.x = r.sliding ? 1.2 - i * 0.35 : r.grounded ? Math.sin(this.phase + i * Math.PI) * 0.75 * run : 0.5 - i * 0.9;
-    });
-    if (this.weapon !== r.weapon) { this.weapon = r.weapon; this.gun.geometry = gunGeometry(r.weapon); }
-  }
-}
+export function clearShapes() { clearGuns(); clearFighters(); }
 
 /** Mündungsfeuer: gezackter Stern, dazu eine Flamme nach vorn */
 function flare() {
@@ -103,9 +17,13 @@ function flare() {
 export class ViewModel {
   root = new THREE.Group(); private gun: THREE.Mesh; private flash: THREE.Mesh; private hands: THREE.Mesh;
   private weapon = -1; private kick = 0; private kv = 0; private lean = 0; private lv = 0; private heat = 0; private last = 0; private draw = 0; private bob = 0; private sx = 0; private sy = 0; private aim = 0; private flashT = 0; private tilt = 0; private drop = 0; private swing = 0;
+  /** Ärmel in der eigenen Spielerfarbe */
+  set sleeve(c: number) { if (c !== this.color) this.dress(c, this.near); }
+  private color = 0x3aa6a6; private near = false;
+  private dress(c: number, near: boolean) { this.color = c; this.near = near; this.hands.geometry.dispose(); this.hands.geometry = gloves(c, near); }
   constructor(mat: THREE.Material, handMat: THREE.Material) {
     this.gun = new THREE.Mesh(gunGeometry(0), mat);
-    this.hands = new THREE.Mesh(new Parts().add(new THREE.SphereGeometry(0.055, 10, 8), CREAM, 0, -0.06, 0.05).add(new THREE.SphereGeometry(0.055, 10, 8), CREAM, -0.01, -0.01, -0.3).cyl(INK, 0.045, 0.06, 0.35, 0.07, -0.16, 0.22, 1.0, 0, 0.3).cyl(INK, 0.045, 0.06, 0.4, -0.12, -0.14, -0.14, 0.9, 0, -0.75).build(), handMat);
+    this.hands = new THREE.Mesh(gloves(this.color), handMat);
     this.flash = new THREE.Mesh(flare(), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2, 0.8), side: THREE.DoubleSide }));
     this.gun.add(this.hands, this.flash); this.root.add(this.gun); this.root.scale.setScalar(0.3); this.gun.scale.setScalar(0.8);
     this.root.traverse((o) => { o.castShadow = false; o.frustumCulled = false; });
@@ -118,7 +36,7 @@ export class ViewModel {
     this.flash.userData.s = 1.5 * (0.6 + Math.min(1, k / 0.05) * 0.8) * (0.4 + 0.6 * glow); (this.flash.material as THREE.MeshBasicMaterial).color.setRGB(3 - heat * 1.6, 2 + heat * 0.2, 0.8 + heat * 2.4).multiplyScalar(0.4 + 0.6 * glow);
   }
   update(dt: number, o: { weapon: number; aim: boolean; speed: number; grounded: boolean; sliding: boolean; reload: number; dx: number; dy: number; vy: number; visible: boolean; scoped: boolean }) {
-    if (o.weapon !== this.weapon) { this.weapon = o.weapon; this.gun.geometry = gunGeometry(o.weapon); this.draw = 1; this.flash.position.set(0, 0.075, -MUZZLE[o.weapon]); }
+    if (o.weapon !== this.weapon) { this.weapon = o.weapon; this.gun.geometry = gunGeometry(o.weapon); if (short(o.weapon) !== this.near) this.dress(this.color, !this.near); this.draw = 1; this.flash.position.set(0, 0.075, -MUZZLE[o.weapon]); }
     const k = Math.min(1, dt * 14);
     this.draw = Math.max(0, this.draw - dt * 6);
     for (let t = Math.min(dt, 0.1); t > 0; t -= 0.008) { const h = Math.min(t, 0.008); this.kv += (-1150 * this.kick - 38 * this.kv) * h; this.kick += this.kv * h; this.lv += (-900 * this.lean - 30 * this.lv) * h; this.lean += this.lv * h; }

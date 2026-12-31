@@ -100,9 +100,9 @@ export function wearMap(m: THREE.MeshStandardMaterial, kind: Mat, noise: THREE.T
 }
 
 /** Figuren, Waffen und Deko: Metall und Rauheit kommen pro Ecke aus `Parts`, dazu Kratzer und Schmutz. */
-export function wearParts(m: THREE.MeshStandardMaterial, noise: THREE.Texture, world: boolean) {
+export function wearParts(m: THREE.MeshStandardMaterial, noise: THREE.Texture, world: boolean, skin = false) {
   const coat = (m as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial;
-  m.customProgramCacheKey = () => 'teile' + world;
+  m.customProgramCacheKey = () => 'teile' + world + skin;
   m.onBeforeCompile = (s) => {
     s.uniforms.tN = { value: noise };
     s.vertexShader = VERT('attribute vec2 pbr; varying vec2 vP; varying vec3 vOp,vOn;', 'vP=pbr; vOp=position; vOn=normal;')(s.vertexShader);
@@ -111,14 +111,19 @@ export function wearParts(m: THREE.MeshStandardMaterial, noise: THREE.Texture, w
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 an=abs(vOn); vec3 op=vOp*${world ? '.16' : '.9'}; vec2 q=an.y>.6?op.xz:(an.x>an.z?op.zy:op.xy);
         vec4 n1=texture2D(tN,q+.2), n2=texture2D(tN,q*4.7+.6); float scr=smoothstep(.72,.8,texture2D(tN,vec2(q.x*9.+q.y*3.,q.y*.7)).b);
-        diffuseColor.rgb*=1.+((n1.r*.5+n2.g*.5)-.5)*${world ? '.8' : '.45'};
-        chip=smoothstep(.71,.76,n1.g*.45+n2.r*.55)*(1.-vP.x)*step(.2,vP.y);
-        diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.42,.36,.3),smoothstep(.5,.8,n2.a)*${world ? '.5' : '.3'}*step(.2,vP.y));
+        diffuseColor.rgb*=1.+((n1.r*.5+n2.g*.5)-.5)*${world ? '.8' : skin ? '.28' : '.45'};
+        chip=smoothstep(.71,.76,n1.g*.45+n2.r*.55)*(1.-max(vP.x,0.))*step(.2,vP.y)${skin ? '*step(vP.y,.4)*.6' : ''};
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.42,.36,.3),smoothstep(.5,.8,n2.a)*${world ? '.5' : skin ? '.12' : '.3'}*step(.2,vP.y));
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.3,.28,.26),chip*.7);
-        if(vP.y>.65&&vP.y<.75){ float gr=texture2D(tN,vec2(op.z*.35,op.y*3.1+op.x*2.3)).g*.65+texture2D(tN,vec2(op.z*.9,op.y*9.+op.x*7.)).b*.35; diffuseColor.rgb*=mix(.32,1.15,smoothstep(.25,.75,gr)); chip=0.; }`)
+        if(vP.y>.65&&vP.y<.75){ float gr=texture2D(tN,vec2(op.z*.35,op.y*3.1+op.x*2.3)).g*.65+texture2D(tN,vec2(op.z*.9,op.y*9.+op.x*7.)).b*.35; diffuseColor.rgb*=mix(.32,1.15,smoothstep(.25,.75,gr)); chip=0.; }
+        ${skin ? `if(vP.y>.83){ vec2 w=q*760.; float near=smoothstep(3.2,1.2,vViewPosition.z); diffuseColor.rgb*=1.+(sin(w.x+w.y)*sin(w.x-w.y))*.13*near; diffuseColor.rgb*=.84+.32*smoothstep(.3,.7,n1.b*.4+n1.a*.6); }` : ''}`)
+      // Falten im Stoff: das grobe Rauschen als Höhe gelesen
+      .replace('#include <normal_fragment_maps>', skin ? `#include <normal_fragment_maps>
+        if(vP.y>.55&&vP.x<.1){ vec2 fq=vec2(op.x+op.z*.8,op.y*1.6+op.z*.5); float fh=(texture2D(tN,fq*.6).g*.7+texture2D(tN,fq*1.1+.3).r*.4)*.03*smoothstep(.5,.85,vP.y+.12); vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition),r1=cross(py,normal),r2=cross(normal,px); float det=dot(px,r1); det=abs(det)<1e-9?1e-9:det; vec3 g=(r1*dFdx(fh)+r2*dFdy(fh))/det; normal=normalize(normal-g*min(1.,1.6/max(length(g),.01))*smoothstep(16.,7.,vViewPosition.z)); }` : '#include <normal_fragment_maps>')
+      .replace('#include <emissivemap_fragment>', skin ? 'if(vP.x<-.5) totalEmissiveRadiance+=vColor.rgb*2.1;' : '#include <emissivemap_fragment>')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(vP.y*(.75+.5*n2.g)+scr*.12*vP.x+chip*.2,.04,1.);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=max(vP.x,chip*.8);')
-      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n ${coat ? 'material.clearcoat*=(1.-vP.x)*(1.-chip)*step(vP.y,.6);' : ''}`)
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=max(max(vP.x,0.),chip*.8);')
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n ${coat ? 'material.clearcoat*=(1.-max(vP.x,0.))*(1.-chip)*step(vP.y,.6);' : ''}`)
       // Marke für das TAA: hier ist eine Figur, sie hat ihre eigene Bewegung
       .replace('#include <dithering_fragment>', world ? '#include <dithering_fragment>' : 'gl_FragColor.a=.5;');
   };

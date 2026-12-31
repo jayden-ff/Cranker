@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Parts } from './geo';
+import { looseHelmet } from './fighter';
+
 
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 0, 1), c = new THREE.Color(), eul = new THREE.Euler();
 const RINGS = 24;
@@ -45,18 +46,16 @@ export class Effects {
   private ballGeo = new THREE.SphereGeometry(0.14, 8, 6); private ballMats: THREE.MeshBasicMaterial[];
 
   private rings: THREE.InstancedMesh; private ring: { p: THREE.Vector3; n: THREE.Vector3; t: number; max: number; r0: number; r1: number; go: number }[] = []; private rh = 0;
-  /** Aufziehschlüssel mit Feder, die bei einem Abschuss herausspringen */
-  private keys: THREE.InstancedMesh | null = null; private fly: { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; t: number }[] = []; private kh = 0;
+  /** Helme, die bei einem Abschuss wegfliegen */
+  private helmets: THREE.InstancedMesh | null = null; private fly: { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; t: number }[] = []; private kh = 0;
 
   private smoke: Smoke | null = null; private vents: [number, number, number, number][] = []; private ventT = 0;
 
   constructor(private level: 0 | 1 | 2, glow: boolean, private floor: (x: number, y: number, z: number) => number, air?: { sun: THREE.Color; fog: THREE.Fog; vents: [number, number, number, number][] }) {
     if (air && level > 0) { this.smoke = new Smoke(level === 2 ? 260 : 120, air.sun, air.fog); this.vents = air.vents; this.group.add(this.smoke.mesh); }
     if (level > 0) {
-      const B = 0xe0ab3c, p = new Parts().cyl(B, 0.03, 0.03, 0.3, 0, 0, 0).add(new THREE.TorusGeometry(0.1, 0.034, 5, 12), B, -0.11, 0.2, 0).add(new THREE.TorusGeometry(0.1, 0.034, 5, 12), B, 0.11, 0.2, 0);
-      for (let i = 0; i < 5; i++) p.add(new THREE.TorusGeometry(0.09 - i * 0.006, 0.014, 4, 10), 0x9fb0b6, 0, -0.16 - i * 0.055, 0, 1.45);
-      this.keys = new THREE.InstancedMesh(p.build(), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x3a2c12 }), 6); this.keys.frustumCulled = false; this.keys.count = 0;
-      for (let i = 0; i < 6; i++) { this.keys.setMatrixAt(i, ZERO); this.fly.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, t: 0 }); } this.group.add(this.keys);
+      this.helmets = new THREE.InstancedMesh(looseHelmet(), new THREE.MeshLambertMaterial({ vertexColors: true }), 6); this.helmets.frustumCulled = false; this.helmets.count = 0;
+      for (let i = 0; i < 6; i++) { this.helmets.setMatrixAt(i, ZERO); this.helmets.setColorAt(i, c.set(0xffffff)); this.fly.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, t: 0 }); } this.group.add(this.helmets);
     }
     const n = [90, 320, 900][level];
     this.data = Array.from({ length: n }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, w: 0, life: 0, max: 1, size: 0, g: 0 }));
@@ -90,13 +89,13 @@ export class Effects {
     if (!this.level) return; const k = this.head, d = this.data[k]; this.head = (k + 1) % this.data.length;
     d.x = x; d.y = y; d.z = z; d.vx = vx; d.vy = vy; d.vz = vz; d.r = Math.random() * 6; d.w = 22; d.life = d.max = 0.8; d.size = size; d.g = 14; this.bits.setColorAt(k, c.set(color)); this.bits.instanceColor!.needsUpdate = true; this.active = 1;
   }
-  /** Ein Blechling fliegt in Schussrichtung auseinander. mine = eigener Abschuss, dann etwas mehr davon */
+  /** Eine Figur zerspringt in Schussrichtung in bunte Würfel. mine = eigener Abschuss, dann etwas mehr davon */
   wreck(x: number, y: number, z: number, color: number, dx: number, dz: number, head: boolean, mine: boolean) {
     const l = Math.hypot(dx, dz) || 1, nx = dx / l * 0.9, nz = dz / l * 0.9, k = mine ? 1.3 : 0.9;
-    this.burst(x, y, z, 18 * k, color, 5.5, 0.17, 1.5, nx, 0.7, nz); this.burst(x, y, z, 6, 0xc9962f, 6, 0.1, 1.5, nx, 1, nz); this.burst(x, y, z, 6, 0xefe3c8, 4.5, 0.13, 1.5, nx, 0.6, nz);
+    this.burst(x, y, z, 18 * k, color, 5.5, 0.17, 1.5, nx, 0.7, nz); this.burst(x, y, z, 6, 0x2a2f36, 6, 0.1, 1.5, nx, 1, nz); this.burst(x, y, z, 6, 0xefe3c8, 4.5, 0.13, 1.5, nx, 0.6, nz);
     if (mine) this.burst(x, y + (head ? 0.7 : 0), z, head ? 16 : 9, head ? 0xffe27a : 0xfff0c4, 9, 0.045, 0.35, 0, 0.4, 0, 6);
     if (this.smoke) for (let i = 0; i < 3; i++) this.smoke.puff(x, y, z, nx * 2 + Math.random() - 0.5, 0.6, nz * 2 + Math.random() - 0.5, 0.6, 0.55, 0.35, 0.6);
-    if (this.keys) { const f = this.fly[this.kh]; this.kh = (this.kh + 1) % 6; f.x = x; f.y = y + 0.5; f.z = z; f.vx = nx * 1.6; f.vy = mine ? 9 : 7; f.vz = nz * 1.6; f.r = 0; f.t = 1.3; this.keys.count = 6; }
+    if (this.helmets) { const f = this.fly[this.kh]; this.kh = (this.kh + 1) % 6; f.x = x; f.y = y + 0.5; f.z = z; f.vx = nx * 1.6; f.vy = mine ? 9 : 7; f.vz = nz * 1.6; f.r = 0; f.t = 1.3; this.helmets.setColorAt(this.fly.indexOf(f), c.set(color)); this.helmets.instanceColor!.needsUpdate = true; this.helmets.count = 6; }
   }
   /** Staubwolke am Einschlag */
   dust(x: number, y: number, z: number, nx: number, ny: number, nz: number, color: number) { const l = c.set(color); this.smoke?.puff(x, y, z, nx * 1.4, ny * 1.4 + 0.2, nz * 1.4, 0.7, 0.28, 0.4, 0.25 + (l.r + l.g + l.b) / 3 * 0.8); }
@@ -135,10 +134,10 @@ export class Effects {
       }
       this.bits.instanceMatrix.needsUpdate = true; this.active = any;
     }
-    if (this.keys?.count) {
+    if (this.helmets?.count) {
       let any = false;
-      this.fly.forEach((f, i) => { if (f.t <= 0) return; f.t -= dt; f.vy -= 15 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; f.r += dt * 17; any ||= f.t > 0; this.keys!.setMatrixAt(i, f.t <= 0 ? ZERO : m.compose(v.set(f.x, f.y, f.z), q.setFromEuler(eul.set(f.r * 0.35, f.r, 0)), s.setScalar(1.25 * Math.min(1, f.t * 5)))); });
-      this.keys.instanceMatrix.needsUpdate = true; if (!any) this.keys.count = 0;
+      this.fly.forEach((f, i) => { if (f.t <= 0) return; f.t -= dt; f.vy -= 15 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; f.r += dt * 17; any ||= f.t > 0; this.helmets!.setMatrixAt(i, f.t <= 0 ? ZERO : m.compose(v.set(f.x, f.y, f.z), q.setFromEuler(eul.set(f.r * 0.35, f.r, 0)), s.setScalar(1.1 * Math.min(1, f.t * 5)))); });
+      this.helmets.instanceMatrix.needsUpdate = true; if (!any) this.helmets.count = 0;
     }
     let moved = false;
     this.tr.forEach((t, i) => {

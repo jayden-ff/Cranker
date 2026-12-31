@@ -23,7 +23,7 @@ Der Server entscheidet über Bewegung, Treffer, Leben und Punkte. Der Client sch
 
 Movement-Tricks (Abpraller, Stampfer, Drehung, Turbo) stehen mit allen Stellschrauben in `src/shared/movement.ts`. Jede Map braucht `area`: die Innenseite der Außenmauern, darüber hinaus kommt keine Figur.
 
-Level, Aufträge und Aussehen liegen nur im Browser (`src/client/profile.ts`). Neue Aufsätze und Schlüssel: Name und Level in `src/shared/looks.ts`, Form in `src/client/render/figures.ts`.
+Level, Aufträge und Aussehen liegen nur im Browser (`src/client/profile.ts`). Neue Köpfe, Outfits und Sachen für den Rücken: Name und Level in `src/shared/looks.ts`, Form in `src/client/render/fighter.ts`.
 
 ## Auf Cloudflare
 
