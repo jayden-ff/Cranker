@@ -77,6 +77,8 @@ export class Sound {
   private brush(t: number, g: number, len: number, f: number) { const c = this.ctx!, s = c.createBufferSource(), b = c.createBiquadFilter(), a = c.createGain(); s.buffer = this.noise; b.type = 'highpass'; b.frequency.value = f; a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(0.0005, t + len); s.connect(b).connect(a).connect(this.mus!); s.start(t, Math.random() * 0.8, len); }
   /** Abzeichen: Schlag und heller Ton, im Takt der Anzeige */
   stamps(n: number) { if (!this.ctx) return; for (let i = 0; i < n; i++) { const f = 784 * 2 ** ([0, 4, 7, 12][i] / 12), t = 0.12 + i * 0.085; this.tone('square', 0.03, 0.1, 420, 160, 0, t); this.tone('triangle', 0.22, 0.17, f, f, 0, t); this.tone('sine', 0.12, 0.06, f * 2.76, f * 2.74, 0, t); } }
+  /** Eine Ente in der Nähe. loud = gefunden */
+  quack(near: number, pan: number, loud = false) { if (!this.ctx || near < 0.03) return; const g = near * near; for (let i = 0; i < (loud ? 3 : 2); i++) { this.tone('sawtooth', 0.13, 0.13 * g, 520 - i * 30, 330, pan, i * 0.17); this.hiss(0.12, 0.2 * g, 1500, 900, 5, pan); } }
   level() { if (!this.ctx) return; [587, 740, 880, 1175].forEach((f, i) => this.tone('sine', 0.5, 0.16, f, f, 0, 0.05 + i * 0.09)); }
   finish(won: boolean) { if (!this.ctx) return; (won ? [587, 740, 880, 1175, 880, 1175, 1480] : [880, 740, 659, 587]).forEach((f, i) => { this.tone('sine', 0.7, 0.2, f, f, 0, 0.5 + i * (won ? 0.13 : 0.24)); this.tone('triangle', 0.2, 0.05, f * 3, f * 3, 0, 0.5 + i * (won ? 0.13 : 0.24)); }); }
   volume(v: number) { this.vol = v; if (this.ctx) this.out.gain.value = v; }

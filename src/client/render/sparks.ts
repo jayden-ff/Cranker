@@ -131,6 +131,8 @@ export class EnergyFx {
     else if (k === 'brood') { s.nova(x, y + 0.2, z, 60, 0xff5a8a, r, 0.7, 0.07, 0.1); s.spray(x, y + 1, z, 30, 0xff9ab8, 4, 0.8, 0.06); }
     else s.spray(x, y + 1, z, 26, 0xffd890, 6, 0.5, 0.04);
   }
+  /** Entdeckung */
+  found(x: number, y: number, z: number) { const s = this.s; s.nova(x, y, z, 50, 0xffd23f, 1.4, 0.7, 0.06); s.spray(x, y, z, 40, 0xfff0a0, 3, 1.1, 0.05, 0, 1, 0, 5); }
   /** Heilstrahlen: immer zwei Punkte */
   heal(p: number[]) { for (let i = 0; i + 5 < p.length; i += 6) { const q = p.slice(i, i + 6) as [number, number, number, number, number, number]; this.s.ray(...q, 0x5dff8a, 0.06, 0.45, 0, 0.12, 3); this.s.spray(q[3], q[4], q[5], 10, 0x9dffb4, 1.4, 0.8, 0.05, 0, 0.8, 0, -2); } }
   /** Druckwelle am Boden */

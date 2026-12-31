@@ -16,6 +16,8 @@ export interface Solid {
   ramp?: RampDir;
   /** unsichtbar, nur Kollision */
   clip?: boolean;
+  /** Sprungfeld: wer darauf tritt, fliegt mit diesem Tempo los */
+  pad?: [number, number, number];
   mark?: number;
 }
 

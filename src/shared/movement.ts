@@ -200,6 +200,8 @@ export function stepMove(s: MoveState, cmd: Cmd, w: World, speedMul: number, gra
     }
   }
   setSlope(ground);
+  // Sprungfeld: der Flug gehört ganz dem Feld, bis man selbst lenkt
+  if (ground?.pad) { [s.vx, s.vy, s.vz] = ground.pad; s.grounded = false; s.coyote = 0; s.jumpBuf = 0; s.sliding = false; s.fx |= Fx.RELEASE; }
 
   // Ducken und Rutschen
   let speed = Math.hypot(s.vx, s.vz);

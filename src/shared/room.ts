@@ -4,6 +4,7 @@ import { Btn, DT, EYE, HALF_W, HEAD_H, LEAN_OUT, MAX_HP, REGEN_DELAY, REGEN_RATE
 import { getMap, MAP_IDS, type MapDef, type MapId, type Zone } from './maps';
 import { anyLook, cleanLook, skullOf } from './looks';
 import { Lobby, type Saved } from './lobby';
+import { LootBox } from './loot';
 import { clamp, dirFrom, lerp, rng } from './math';
 import { GOLD, GOLD_SPEED, keyPoints, MAX_KEYS, MODES, INFECT_DELAY, INFECT_HP, INFECT_RESPAWN, MIX, ZONE_TIME, type ModeId } from './modes';
 import { eyeOf, Fx, heightOf, newMove, stepMove, type MoveState } from './movement';
@@ -73,7 +74,7 @@ export class Room {
   map!: MapDef; world!: World; mode: ModeId;
   time = 0; teams: [number, number] = [0, 0]; over: string | null = null; next = 0;
   zone = -1; holder = -1; items: (Item & { life: number })[] = []; gold = 0;
-  horde: Horde | null = null; readonly lobby = new Lobby(this); private was: ModeId | null = null; private party: Rules | null = null; private turn = -1; private nav!: Nav; private projectiles: Projectile[] = []; private pid = 0; private nextId = 1;
+  horde: Horde | null = null; readonly lobby = new Lobby(this); private was: ModeId | null = null; private party: Rules | null = null; private loot: LootBox | null = null; private turn = -1; private nav!: Nav; private projectiles: Projectile[] = []; private pid = 0; private nextId = 1;
   private rnd: () => number; private zoneT = 0; private events: GameEvent[] = []; private dirty = true;
   private itemId = 0; private goldAt = { x: 0, y: 0, z: 0 }; private lastOne = false;
 
@@ -110,6 +111,8 @@ export class Room {
     this.party = null; this.lobby.reset(); if (this.was && this.was !== this.mode) this.regroup(); this.was = this.mode; if (this.humans) this.fillBots();
     if (this.horde) for (const p of this.players.values()) this.horde.enter(p); else for (const p of this.players.values()) { p.form = 0; this.rules(p, NO_PERKS); }
     this.party = rulesFor(this, this.nav, this.rnd);
+    // In den Party-Modi hat jeder Treffer eigene Regeln, da würden Extras nur stören
+    this.loot = this.map.loot && !this.party ? new LootBox(this, this.map.loot) : null;
     for (const p of this.players.values()) { p.kills = p.deaths = p.score = p.streak = p.stage = p.carry = 0; this.spawn(p); }
     this.dirty = true;
   }
@@ -224,6 +227,8 @@ export class Room {
         near = Math.min(near, d);
         if (d < 45 && this.world.sees(s.x, s.y + EYE, s.z, o.move.x, o.move.y + EYE, o.move.z)) seen += 18;
       }
+      // Auf riesigen Maps nicht ans andere Ende, sonst läuft man nur noch
+      if (this.map.big && near < 60) near = Math.min(near, 34) - Math.max(0, near - 44);
       const score = near - seen + this.rnd() * 14;
       if (score > bs) { bs = score; best = s; }
     }
@@ -289,6 +294,7 @@ export class Room {
       if (p.hist.length > HISTORY) p.hist.shift();
     }
     this.stepProjectiles(dt);
+    if (!this.over) this.loot?.step(dt);
     this.stepRound(dt);
     this.broadcast();
   }
@@ -472,6 +478,7 @@ export class Room {
       if (d === 0 && o !== by) by.events.push({ e: 'hit', id: o.id, dmg: 0, head: false, x: r2(x), y: r2(y), z: r2(z) });
       if (d <= 0) return;
     }
+    if (this.loot && o !== by) d *= this.loot.power(by);
     if (this.mode === 'krone' && o.id === this.gold) d *= 0.65; // die Krone fängt etwas ab
     if (this.horde) d = o.mob ? this.horde.boost(o, by, d, head, x, y, z, w) : d * this.horde.hurtBy(by);
     if (!o.alive) return;
@@ -662,7 +669,7 @@ export class Room {
     let state: string | null = null;
     if (this.dirty || this.tick % SERVER_HZ === 0) {
       const players: PlayerInfo[] = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: teams ? p.team : -1, bot: !!p.bot, idle: p.idle || undefined, kills: p.kills, deaths: p.deaths, score: Math.floor(p.score), drone: p.run?.lv[U.DRONE] || undefined, color: teams && !this.horde ? sides[p.team].color : p.id === this.gold ? (this.mode === 'bombe' ? BOMB_RED : GOLD) : p.color, carry: p.carry, look: this.shape(p) }));
-      state = JSON.stringify({ t: 'state', players, time: Math.max(0, this.time), teams: [Math.floor(this.teams[0]), Math.floor(this.teams[1])], zone: this.zone, holder: this.holder, over: this.over, tick: this.tick, next: this.next, items: this.items.map(({ id, kind, x, y, z }) => ({ id, kind, x, y, z })), gold: this.gold, wave: this.horde ? { n: this.horde.wave, left: this.horde.left, pause: this.horde.pause > 0 } : undefined, party: this.party?.state?.() } satisfies ServerMsg);
+      state = JSON.stringify({ t: 'state', players, time: Math.max(0, this.time), teams: [Math.floor(this.teams[0]), Math.floor(this.teams[1])], zone: this.zone, holder: this.holder, over: this.over, tick: this.tick, next: this.next, items: this.items.map(({ id, kind, x, y, z }) => ({ id, kind, x, y, z })), loot: this.loot?.bits ?? 0, gold: this.gold, wave: this.horde ? { n: this.horde.wave, left: this.horde.left, pause: this.horde.pause > 0 } : undefined, party: this.party?.state?.() } satisfies ServerMsg);
       this.dirty = false;
     }
     const lobby = this.lobby.dirty ? JSON.stringify({ t: 'room', ...this.lobby.info() } satisfies ServerMsg) : null; this.lobby.dirty = false;
