@@ -237,7 +237,8 @@ export class Game {
     if (this.idle === this.input.locked) { this.idle = !this.input.locked; this.out = []; this.say({ t: 'pause', on: this.idle }); }
     // Wer raus ist, Pause macht oder die Tafel ansieht, schickt nichts. Das schont das Kontingent
     if (this.idle || this.away || !this.alive || this.state?.over) { this.out = []; this.pending = []; this.prev.x = m.x; this.prev.y = m.y; this.prev.z = m.z; return; }
-    this.out.push(c); if (this.out.length >= (this.local ? 2 : CMDS_PER_PACKET)) { this.conn.send(encodeCmds(this.out)); this.out = []; }
+    // Volle Räume schicken etwas seltener, damit das Tageskontingent auch für einen langen Abend reicht
+    this.out.push(c); if (this.out.length >= (this.local ? 2 : (this.folk?.size ?? 0) > 6 ? CMDS_PER_PACKET + 1 : CMDS_PER_PACKET)) { this.conn.send(encodeCmds(this.out)); this.out = []; }
     this.pending.push(c); if (this.pending.length > 90) this.pending.shift();
     this.prev.x = m.x; this.prev.y = m.y; this.prev.z = m.z;
     const y = m.y, press = m.press, g = this.gun, rel = g.reload, w0 = WEAPONS[g.weapons[g.slot]];
