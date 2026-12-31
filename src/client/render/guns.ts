@@ -15,15 +15,15 @@ const main = (c: number, rough = 0.46, metal = 0): Mat => [c, metal, rough, 1], 
 const BLADE: Mat = [L[0], L[1], L[2], 1], TAN = main(0xa48c66), OLIVE = main(0x57623f), WHITE = main(0xd9dee0, 0.36), GUN = main(0x4a5259, 0.38, 0.55), STEEL = main(0x7b868c, 0.3, 0.9), YELLOW = main(0xdd9d26, 0.42), BLK = main(0x2a2f34, 0.5), A = acc(0x24282d), AD = acc(0x30363c, 0.42, 0.4);
 
 /** Bewegliche Teile. round = einzelne Patrone oder Rakete, nur beim Laden in der Hand zu sehen */
-export type PartName = 'body' | 'mag' | 'slide' | 'aux' | 'round';
-export const PART_NAMES: PartName[] = ['body', 'mag', 'slide', 'aux', 'round'];
-export type GunModel = Partial<Record<PartName, THREE.BufferGeometry>> & { body: THREE.BufferGeometry };
+export type PartName = 'body' | 'mag' | 'slide' | 'aux' | 'round' | 'charm';
+export const PART_NAMES: PartName[] = ['body', 'mag', 'slide', 'aux', 'round', 'charm'];
+export type GunModel = Partial<Record<PartName, THREE.BufferGeometry>> & { body: THREE.BufferGeometry; /** Öse des Anhängers */ hook?: V3 };
 type V3 = [number, number, number];
 
 /** Ein Aufsatz: Geometrie aus `Parts.build()`, ihr Ursprung liegt auf dem Platz aus MOUNTS */
 export interface Fit { geo: THREE.BufferGeometry; /** Ziellinie über dem Platz (optic) */ eye?: number; /** Zielfernrohr: beim Zielen ist nur das Bild durchs Glas zu sehen */ scope?: boolean; /** Verlängerung nach vorn (muzzle) */ len?: number }
 /** Ausrüstung einer Waffe. key muss für jede Zusammenstellung eindeutig sein, danach wird zwischengespeichert. */
-export interface Kit { key: string; /** wie key, aber ohne die Farbe */ shape?: string; optic?: Fit; muzzle?: Fit; under?: Fit; mag?: Fit; /** färbt die fertige Geometrie eines Teils um, siehe Attribut `zone` */ paint?: (g: THREE.BufferGeometry) => void }
+export interface Kit { key: string; /** wie key, aber ohne die Farbe */ shape?: string; optic?: Fit; muzzle?: Fit; under?: Fit; mag?: Fit; /** Anhänger, hängt links an der Waffe */ charm?: Fit; /** färbt die fertige Geometrie eines Teils um, siehe Attribut `zone` */ paint?: (g: THREE.BufferGeometry) => void }
 
 // ---- Bauteile ----
 const X = Math.PI / 2;
@@ -162,10 +162,19 @@ class Gun {
   /** Vordergriff unter dem Lauf */
   fore(m: Mat, f: number, y: number, h = 0.085) { this.prof(m, 0.034, [[f + 0.02, y], [f + 0.015, y - h * 0.5], [f + 0.02, y - h], [f - 0.018, y - h], [f - 0.016, y - h * 0.5], [f - 0.024, y]], 0.01, 0, [], 0.009); return this.fine((g) => { for (let i = 0; i < 4; i++) g.box(RUB, 0.036, 0.004, 0.03, 0, y - h * 0.3 - i * 0.014, f); }); }
 
+  /** Öse für den Anhänger: links am Gehäuse, etwas vor dem Abzug, wo die Waffe breit genug ist */
+  private hook(): V3 {
+    const a = this.p.body!.build().getAttribute('position'), side: [number, number][] = []; let x = 0, y = 0.05;
+    for (let i = 0; i < a.count; i++) { const z = a.getZ(i), h = a.getY(i); if (z > -0.18 && z < -0.02 && h > 0.02 && h < 0.11 && a.getX(i) < 0) { side.push([a.getX(i), h]); x = Math.min(x, a.getX(i)); } }
+    // so hoch wie möglich, sonst verschwindet er im eigenen Bild hinter der Anzeige
+    for (const [q, h] of side) if (q < x * 0.7) y = Math.max(y, h);
+    return [Math.max(-0.06, x) - 0.021, y - 0.004, -0.13];
+  }
   build(kit?: Kit, spec?: Spec): GunModel {
     const put = (n: PartName, f: Fit | undefined, at: V3 | null) => { if (f && at) { const g = f.geo.clone(); if (!g.getAttribute('zone')) g.setAttribute('zone', new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute('position').count), 1)); this.to(n); this.cur.merge(g.translate(...at)); } };
     if (kit && spec) { const m = mounts(spec); put('body', kit.optic, m.optic); put(this.p.aux && spec.reload === 'break' ? 'aux' : 'body', kit.muzzle, m.muzzle); put(spec.cycle === 'pump' ? 'slide' : spec.reload === 'break' ? 'aux' : 'body', kit.under, m.under); put(this.p.mag ? 'mag' : 'body', kit.mag, m.mag); }
-    const out: Partial<GunModel> = {}; for (const n of PART_NAMES) { const p = this.p[n]; if (p && !p.empty) { const g = p.build(); kit?.paint?.(g); out[n] = g; } } return out as GunModel;
+    const hook = kit?.charm && this.hook(); if (hook) put('charm', kit!.charm, hook);
+    const out: Partial<GunModel> = {}; if (hook) out.hook = hook; for (const n of PART_NAMES) { const p = this.p[n]; if (p && !p.empty) { const g = p.build(); kit?.paint?.(g); out[n] = g; } } return out as GunModel;
   }
 }
 
@@ -379,6 +388,13 @@ export function gunGeometry(id: number, kit?: Kit, hi = false): THREE.BufferGeom
   // Gleiche Form, andere Farbe: die Ecken nur einmal bauen und gemeinsam benutzen
   if (kit?.paint) { const b = gunGeometry(id, kit.shape ? { ...kit, key: kit.shape, paint: undefined } : undefined, hi); g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(b.attributes)) g.setAttribute(n, a); kit.paint(g); flat.set(k, g); return g; }
   const m = make(id, hi, kit), all = new Parts(); for (const n of PART_NAMES) { if (n === 'round' && SPECS[id].reload !== 'rocket') continue; const q = m[n]; if (q) all.merge(q); } flat.set(k, (g = all.build())); return g;
+}
+/** Ein Stück zum Anprobieren im Menü: wird umgefärbt statt für jede Farbe neu angelegt */
+export function tryOn(id: number, kit: Kit | undefined, hi: boolean) {
+  const shape = kit?.shape || undefined, b = gunGeometry(id, shape ? { ...kit!, key: shape, paint: undefined } : undefined, hi), k = `${id}/${shape ?? ''}/${hi}/probe`; let g = flat.get(k);
+  if (!g) { g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(b.attributes)) g.setAttribute(n, a); flat.set(k, g); g.userData.key = ''; }
+  const key = kit?.paint ? kit.key : ''; if (g.userData.key !== key) { if (kit?.paint) kit.paint(g); else (g.getAttribute('skin') as THREE.BufferAttribute | undefined)?.array.fill(0), g.getAttribute('skin') && (g.getAttribute('skin').needsUpdate = true); g.userData.key = key; }
+  return g;
 }
 /** Nach einem Wechsel der Formqualität neu bauen lassen */
 export function clearGuns() { models.clear(); flat.clear(); }

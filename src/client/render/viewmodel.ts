@@ -225,9 +225,16 @@ export class ViewModel {
     for (let h = 0; h < 2; h++) { if (melee && h) { this.hands.pos[1].set(-0.27 + b1 * 0.012 * bob, -0.3 - Math.abs(b1) * 0.012 * bob + this.bump.x, -0.5 + Math.sin(this.swing * Math.PI) * 0.05); this.hands.rot[1].copy(GUARD); } else { this.hands.pos[h].copy(this.hp[h]).applyMatrix4(g.matrix); this.hands.rot[h].copy(this.hq[h]).premultiply(g.quaternion); } this.hands.fingers(h, FINGER_POSES[this.fp[h]], ease(dt, h ? 20 : 34)); }
     this.elbow[0].set(0.34, -0.6, 0.12); this.elbow[1].set(-0.33, -0.62, -0.02); this.hands.apply(this.elbow);
 
+    // Anhänger: pendelt um die Öse, hängt immer nach unten und schwingt bei Ruck und Drehung mit
+    if (this.model.hook && m.charm.visible) {
+      const vx = (z - this.cz0) / dt, vy = (x - this.cx0) / dt; this.cz0 = z; this.cx0 = x;
+      const c = this.dangle, px = -rx, pz = -rz, ax = clamp((vx - c.vz) * 3.2 + (o.ahead - c.ahead) * 0.5, -9, 9), az = clamp((vy - c.vx) * -3.2 + o.dx * 0.03 + (o.side - c.side) * -0.4, -9, 9); c.vz = vx; c.vx = vy; c.ahead = o.ahead; c.side = o.side; c.sx += ax; c.sz += az;
+      for (let r = dt; r > 0; r -= 0.004) { const h = Math.min(r, 0.004); c.sx += ((px - c.x) * 95 - c.sx * 3.4) * h; c.sz += ((pz - c.z) * 95 - c.sz * 3.4) * h; c.x += c.sx * h; c.z += c.sz * h; }
+      c.x = clamp(c.x, px - 1.3, px + 1.3); c.z = clamp(c.z, -1.3, 0.35); m.charm.rotation.set(c.x, 0, c.z); const p0 = this.model.hook; m.charm.position.set(...p0).sub(P.set(...p0).applyEuler(m.charm.rotation));
+    }
     this.flashT -= dt; this.flash.visible = this.flashT > 0; if (this.flash.visible) { this.flash.rotation.z = Math.random() * 6; this.flash.scale.setScalar((this.flash.userData.s ?? 1) * (0.8 + Math.random() * 0.5) * (1 - a * 0.45)); }
   }
-  private fold = 0;
+  private fold = 0; private cx0 = 0; private cz0 = 0; private dangle = { x: 0, z: 0, sx: 0, sz: 0, vx: 0, vz: 0, ahead: 0, side: 0 };
 }
 const T = V(), O = V(), P = V(), XA = V(1, 0, 0), DOWN: [number, number, number] = [0, -1, 0], PUMP = 0.1, PORT = { p: V() };
 /** Hand mit Patrone: von unten, von der Seite, von hinten; an der Raketenspitze */
