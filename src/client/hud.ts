@@ -24,11 +24,12 @@ export function voteButtons(list: { mode: ModeId; map: MapId; n: number }[], min
 }
 
 export interface HudData {
+  /** Aufnahme läuft und zeigt die Sicht des Schützen / Hinweis dazu */ film: boolean; skip: string;
   hp: number; alive: boolean; respawn: number; killer: string; ammo: number; mag: number; weapon: Weapon; other: string; reload: number; spring: number; speed: number; scoped: boolean; aim: boolean; /** Visier mit eigenem Leuchtpunkt */ optic: boolean; spread: number;
   mode: Mode; state: Extract<ServerMsg, { t: 'state' }> | null; time: number; next: number; id: number; team: number; color: number; board: boolean; cam: THREE.PerspectiveCamera; zone: { x: number; y: number; z: number; text: string } | null; running: boolean; chain: number; hot: number; ping: number; room: string; target: string; maxHp: number; /** Leben des Bosses in Prozent, -1 = keiner da */ boss: number; bossName: string; /** Stufen der Upgrades */ lv: number[]; /** Zeile der Party-Modi unter der Uhr */ line: string | null; /** Sucher mit geschlossenen Augen */ blind: boolean; /** ohne Waffe, als Gegenstand */ calm: boolean;
 }
 
-const IDS = ['hp', 'hpfill', 'speed', 'spring', 'springfill', 'ammo', 'ammoslot', 'ammofill', 'gun', 'other', 'belt', 'cross', 'dot', 'scope', 'hitmark', 'killmark', 'target', 'banner', 'dead', 'deadby', 'deadin', 'clock', 'solo', 'tred', 'tblue', 'zonemark', 'zonedist', 'board', 'pain', 'streaks', 'numbers', 'hurts', 'feed', 'flow', 'flowname', 'cards', 'boss', 'bossname', 'bossfill'] as const;
+const IDS = ['hp', 'hpfill', 'speed', 'spring', 'springfill', 'ammo', 'ammoslot', 'ammofill', 'gun', 'other', 'belt', 'cross', 'dot', 'scope', 'hitmark', 'killmark', 'target', 'banner', 'dead', 'deadby', 'deadin', 'clock', 'solo', 'tred', 'tblue', 'zonemark', 'zonedist', 'board', 'pain', 'streaks', 'numbers', 'hurts', 'feed', 'flow', 'flowname', 'cards', 'boss', 'bossname', 'bossfill', 'reelskip'] as const;
 type Id = (typeof IDS)[number];
 
 /**
@@ -89,6 +90,12 @@ export class Hud {
     this.say(head ? `Kopftreffer: ${name}` : `${name} ausgeschaltet`, 1.5);
     this.e.banner.animate([{ transform: 'translateX(-50%) scale(1.18)' }, { transform: 'translateX(-50%)' }], { duration: 130, easing: 'ease-out' });
   }
+  /** Balken oben und unten: so ist klar, dass gerade eine Aufnahme läuft */
+  reel(o: { kind: string; name: string; color: number; how: string[] } | null) {
+    $('reel').hidden = !o; $('hud').classList.toggle('reel', !!o); if (!o) return;
+    const n = $('reelname'); n.textContent = o.name; n.style.background = hex(o.color); n.style.color = ink(o.color); $('reelkind').textContent = o.kind;
+    $('reelhow').replaceChildren(...o.how.filter(Boolean).map((t) => el('span', '', t)));
+  }
   /** Hinweis über allem, solange die Verbindung weg ist */
   link(t: string | null) { $('link').textContent = t ?? ''; $('link').hidden = !t; }
   /** Zeile in der Liste oben rechts, die nichts mit einem Abschuss zu tun hat */
@@ -137,7 +144,7 @@ export class Hud {
     if (this.is('hot', d.hot > 0)) e.flow.classList.toggle('hot', d.hot > 0);
     this.speedT -= dt; if (this.speedT <= 0) { this.speedT = 0.1; this.text('speed', d.speed.toFixed(0) + ' m/s'); }
     if (this.is('blind', d.blind)) $('hud').classList.toggle('blind', d.blind);
-    this.show('scope', d.scoped); this.show('cross', d.alive && !d.scoped && !(d.aim && w.pellets === 1)); this.show('dot', d.alive && d.aim && !d.scoped && !d.optic); this.text('target', d.alive ? d.target : '');
+    this.show('scope', d.scoped); this.text('reelskip', d.skip); this.show('cross', (d.alive || d.film) && !d.scoped && !(d.aim && w.pellets === 1)); this.show('dot', (d.alive || d.film) && d.aim && !d.scoped && !d.optic); this.text('target', d.alive ? d.target : '');
     const g = Math.round(Math.min(70, 3 + d.spread * 0.8)); if (this.is('gap', g)) this.arms.forEach((a, i) => { a.style.transform = i < 2 ? `translateY(${i ? g : -g}px)` : `translateX(${i > 2 ? g : -g}px)`; });
     if (this.bannerT > 0 && (this.bannerT -= dt) <= 0) this.show('banner', false);
     for (const n of this.nums) if (n.t > 0) { n.t -= dt; n.bump = Math.max(0, n.bump - dt * 9); if (n.t < 0.5) n.p.y += dt * 1.4; const p = this.v.copy(n.p).project(d.cam); if (n.t <= 0 || p.z > 1) { n.t = 0; n.e.hidden = true; } else { n.e.style.transform = `translate(${((p.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - p.y) / 2 * innerHeight).toFixed(1)}px) translate(30px,-30px) scale(${(1 + n.bump * 0.45).toFixed(2)})`; n.e.style.opacity = Math.min(1, n.t * 3).toFixed(2); } }

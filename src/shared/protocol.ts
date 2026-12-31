@@ -17,6 +17,9 @@ export type ClientMsg =
   /** Stimme für die nächste Runde */
   | { t: 'vote'; i: number }
   | { t: 'team' }
+  /** Killcam an oder aus; laufende Killcam überspringen */
+  | { t: 'cam'; on: boolean }
+  | { t: 'skip' }
   /** Nur vom Gastgeber: sofort eine neue Runde mit diesen Einstellungen */
   | { t: 'start'; mode: ModeId; map: MapId; fill: number; skill: number }
   | { t: 'ping'; at: number };
@@ -65,7 +68,7 @@ export interface Item { id: number; kind: number; x: number; y: number; z: numbe
 export type ServerMsg =
   | { t: 'welcome'; id: number; map: MapId; mode: ModeId; tick: number; room: string }
   | { t: 'round'; map: MapId; mode: ModeId }
-  | { t: 'state'; players: PlayerInfo[]; time: number; teams: [number, number]; zone: number; holder: number; over: string | null; tick: number; next: number; items: Item[]; /** Extras der Map, die gerade daliegen, ein Bit pro Stück */ loot: number; /** Träger der Krone, 0 = keiner */ gold: number; /** Zombie-Wellen: Nummer, übrige Zombies, gerade Pause */ wave?: { n: number; left: number; pause: boolean }; party?: PartyState }
+  | { t: 'state'; players: PlayerInfo[]; time: number; teams: [number, number]; zone: number; holder: number; over: string | null; tick: number; next: number; items: Item[]; /** Extras der Map, die gerade daliegen, ein Bit pro Stück */ loot: number; /** Träger der Krone, 0 = keiner */ gold: number; /** Zombie-Wellen: Nummer, übrige Zombies, gerade Pause */ wave?: { n: number; left: number; pause: boolean }; party?: PartyState; /** gleich kommt der beste Abschuss der Runde */ top?: boolean }
   /** Upgrades: Werte für die Vorhersage, Stufen, Karten zur Wahl und wie viele Runden danach noch kommen */
   | { t: 'perks'; k: Perks; maxHp: number; lv: number[]; offer: number[] | null; more: number }
   | { t: 'ev'; l: GameEvent[] }
