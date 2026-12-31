@@ -1,5 +1,5 @@
 export type ModeId = 'ffa' | 'team' | 'zone' | 'gungame' | 'marken' | 'krone' | 'infektion' | 'zombies'
-  | 'bombe' | 'einekugel' | 'zufall' | 'schubsen' | 'mix';
+  | 'bombe' | 'einekugel' | 'zufall' | 'schubsen' | 'lava' | 'riese' | 'eis' | 'mix';
 /** Wonach die Moduswahl sortiert: Party, das Übliche und zusammen gegen Gegner */
 export type ModeGroup = 'party' | 'klassisch' | 'koop';
 /** Namen der Gruppen in der Moduswahl */
@@ -25,6 +25,9 @@ export const MODES: Record<ModeId, Mode> = {
   einekugel: { id: 'einekugel', group: 'party', name: 'Eine Kugel', blurb: 'Jeder Treffer schaltet aus, aber du hast nur eine Kugel. Daneben? Dann bleibt das Messer. Jeder Abschuss gibt eine neue.', teams: false, goal: 15, time: 300, unit: 'Abschüsse', sides: RB },
   zufall: { id: 'zufall', group: 'party', name: 'Zufallsregeln', blurb: 'Alle 25 Sekunden gilt eine neue Regel für alle: Mondsprünge, Riesen, nur Messer, Raketen und mehr.', teams: false, goal: 25, time: 300, unit: 'Abschüsse', sides: RB },
   schubsen: { id: 'schubsen', group: 'party', name: 'Rausschubsen', blurb: 'Alle haben nur die Luftkanone. Bleib im Kreis und schubs die anderen raus. Allein im Kreis gibt es am meisten.', teams: false, goal: 40, time: 300, unit: 'Punkte', sides: RB },
+  lava: { id: 'lava', group: 'party', name: 'Boden ist Lava', blurb: 'Lava steigt aus dem Boden. Rette dich nach oben und schubs die anderen runter. Jede überlebte Flut gibt Punkte.', teams: false, goal: 12, time: 330, unit: 'Punkte', sides: RB },
+  riese: { id: 'riese', group: 'party', name: 'Riesenjagd', blurb: 'Einer ist ein Riese mit Raketenwerfer, alle anderen jagen ihn. Wer ihn fällt, wird selbst zum Riesen.', teams: false, goal: 60, time: 300, unit: 'Punkte', sides: RB },
+  eis: { id: 'eis', group: 'party', name: 'Einfrieren', blurb: 'Zwei Teams. Wer getroffen wird, friert ein, Mitspieler tauen ihn auf. Ist ein ganzes Team eingefroren, gibt es einen Punkt.', teams: true, goal: 5, time: 420, unit: 'Punkte', sides: RB },
 };
 export const MODE_IDS = Object.keys(MODES) as ModeId[];
 export const isMode = (v: unknown): v is ModeId => typeof v === 'string' && MODE_IDS.includes(v as ModeId);
@@ -42,4 +45,4 @@ export const INFECT_DELAY = 8;
 export const INFECT_HP = 50;
 export const INFECT_RESPAWN = 5;
 /** Reihenfolge im Party-Mix, eine Runde pro Modus */
-export const MIX: ModeId[] = ['bombe', 'einekugel', 'schubsen', 'zufall'];
+export const MIX: ModeId[] = ['bombe', 'lava', 'einekugel', 'riese', 'schubsen', 'eis', 'zufall'];

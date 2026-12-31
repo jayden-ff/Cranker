@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { backOf, headOf, outfitOf, skullOf } from '../../shared/looks';
+import { backOf, Form, formOf, headOf, outfitOf, skullOf } from '../../shared/looks';
 import { BLINKER, BOMBER, BOSS, BROKEN, BRUTE, FROST, GUARD, HEALER, IMP, isMob, KINDS, LEAPER, QUEEN, SCREAMER, scaleOf, SPITTER, SPLITTER, SPRINTER } from '../../shared/zombies';
 import type { RemoteState } from '../../shared/protocol';
 import { WEAPONS } from '../../shared/weapons';
@@ -463,6 +463,8 @@ const hip = v(), chest = v(), gun = v(), S = v(), T = v(), E = v(), D = v(), P =
 const HOT = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.7, 0.55, 0.08), transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false });
 let flame: THREE.BufferGeometry | null = null;
 
+/** Eisblock um Eingefrorene */
+const CUBE = new THREE.BoxGeometry(1.05, 2, 1.05), ICY = new THREE.MeshLambertMaterial({ color: 0x9fe6ff, emissive: 0x2a6f8c, transparent: true, opacity: 0.5, depthWrite: false });
 export class Figure {
   root = new THREE.Group(); tag: THREE.Sprite | null = null;
   private mesh: THREE.SkinnedMesh; private bones: THREE.Bone[]; private gun: THREE.Mesh; private fire: THREE.Mesh;
@@ -481,6 +483,7 @@ export class Figure {
     flame ??= new Parts().cyl(0xffffff, 0.004, 0.045, 0.3, 0.12, 0.09, 0.16, 1.15, 0, 0, 8).cyl(0xffffff, 0.004, 0.045, 0.3, -0.12, 0.09, 0.16, 1.15, 0, 0, 8).build();
     this.fire = new THREE.Mesh(flame, HOT); this.fire.visible = false;
     this.root.scale.setScalar(scaleOf(look)); this.bones[B.HEAD].scale.setScalar(skullOf(look));
+    if (formOf(look) === Form.ICE) { const c = new THREE.Mesh(CUBE, ICY); c.position.y = 0.98; c.rotation.y = 0.3; this.root.add(c); }
     if (isMob(look)) { this.mob = true; this.gun.visible = false; this.tilt = (Math.random() - 0.5) * 0.5; }
     this.root.add(this.mesh, this.gun, this.fire);
     for (const o of [this.mesh, this.gun]) { o.castShadow = shadow; o.receiveShadow = shadow; if (shadow) o.layers.enable(MOVING); }
