@@ -61,8 +61,9 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
   <div id="sheet" hidden>
     <header><h2 id="sheettitle"></h2><button data-tab="play">Zurück</button></header>
     <section data-panel="arms" id="bench" hidden>
-      <h3>Hauptwaffe</h3><div id="guns" class="rack" role="radiogroup" aria-label="Hauptwaffe"></div>
-      <h3>Pistole und Waffen aus den Modi</h3><div id="sideguns" class="rack" role="radiogroup" aria-label="Weitere Waffen"></div>
+      <div id="gunbar"><button id="gunprev" aria-label="Vorige Waffe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2L6 12l11 10z"/></svg></button><button id="gunswap" aria-controls="gunlist" aria-expanded="false">Andere Waffe</button><button id="gunnext" aria-label="Nächste Waffe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2l11 10L7 22z"/></svg></button></div>
+      <div id="gunlist" hidden><h3>Hauptwaffe</h3><div id="guns" class="rack" role="radiogroup" aria-label="Hauptwaffe"></div>
+      <h3>Pistole und Waffen aus den Modi</h3><div id="sideguns" class="rack" role="radiogroup" aria-label="Weitere Waffen"></div></div>
       <div id="gunhead"><h2 id="gunname"></h2><p id="gunhint" class="note"></p><div id="guntape" class="tape" title="Eine Sekunde Dauerfeuer: ein Strich pro Schuss, je höher, desto mehr Schaden"></div></div>
       <div id="gunxp" class="xpbar"><i></i><span></span><b></b></div><p id="guncount" class="note"></p>
       <div id="benchtabs" class="seg" role="radiogroup" aria-label="Was du ändern willst"></div>

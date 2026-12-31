@@ -162,18 +162,25 @@ class Gun {
   /** Vordergriff unter dem Lauf */
   fore(m: Mat, f: number, y: number, h = 0.085) { this.prof(m, 0.034, [[f + 0.02, y], [f + 0.015, y - h * 0.5], [f + 0.02, y - h], [f - 0.018, y - h], [f - 0.016, y - h * 0.5], [f - 0.024, y]], 0.01, 0, [], 0.009); return this.fine((g) => { for (let i = 0; i < 4; i++) g.box(RUB, 0.036, 0.004, 0.03, 0, y - h * 0.3 - i * 0.014, f); }); }
 
-  /** Öse für den Anhänger: links am Gehäuse, etwas vor dem Abzug, wo die Waffe breit genug ist */
-  private hook(): V3 {
-    const a = this.p.body!.build().getAttribute('position'), side: [number, number][] = []; let x = 0, y = 0.05;
-    for (let i = 0; i < a.count; i++) { const z = a.getZ(i), h = a.getY(i); if (z > -0.18 && z < -0.02 && h > 0.02 && h < 0.11 && a.getX(i) < 0) { side.push([a.getX(i), h]); x = Math.min(x, a.getX(i)); } }
-    // so hoch wie möglich, sonst verschwindet er im eigenen Bild hinter der Anzeige
-    for (const [q, h] of side) if (q < x * 0.7) y = Math.max(y, h);
-    return [Math.max(-0.06, x) - 0.021, y - 0.004, -0.13];
+  /** Öse für den Anhänger: links am Gehäuse, so hoch wie möglich, sonst verschwindet er im eigenen Bild hinter der Anzeige */
+  private hook(spec?: Spec): V3 {
+    const a = this.p.body!.build().getAttribute('position'), z = spec?.hand[3] === 'top' ? -0.02 : -0.13;
+    /** äußerste linke Fläche auf dieser Höhe: Dreiecke in der Seitenansicht abtasten */
+    const wall = (y: number) => {
+      let x = 0;
+      for (let i = 0; i < a.count; i += 3) {
+        const az = a.getZ(i), ay = a.getY(i), bz = a.getZ(i + 1) - az, by = a.getY(i + 1) - ay, cz = a.getZ(i + 2) - az, cy = a.getY(i + 2) - ay, d = bz * cy - cz * by; if (Math.abs(d) < 1e-9) continue;
+        const u = ((z - az) * cy - cz * (y - ay)) / d, v = (bz * (y - ay) - (z - az) * by) / d; if (u >= 0 && v >= 0 && u + v <= 1) x = Math.min(x, a.getX(i) * (1 - u - v) + a.getX(i + 1) * u + a.getX(i + 2) * v);
+      }
+      return x;
+    };
+    for (let y = 0.105; y > 0; y -= 0.0075) { const x = wall(y); if (x < -0.014) return [Math.max(-0.06, Math.min(x, wall(y - 0.03), wall(y - 0.05))) - 0.019, y - 0.004, z]; }
+    return [-0.036, 0.03, z];
   }
   build(kit?: Kit, spec?: Spec): GunModel {
     const put = (n: PartName, f: Fit | undefined, at: V3 | null) => { if (f && at) { const g = f.geo.clone(); if (!g.getAttribute('zone')) g.setAttribute('zone', new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute('position').count), 1)); this.to(n); this.cur.merge(g.translate(...at)); } };
     if (kit && spec) { const m = mounts(spec); put('body', kit.optic, m.optic); put(this.p.aux && spec.reload === 'break' ? 'aux' : 'body', kit.muzzle, m.muzzle); put(spec.cycle === 'pump' ? 'slide' : spec.reload === 'break' ? 'aux' : 'body', kit.under, m.under); put(this.p.mag ? 'mag' : 'body', kit.mag, m.mag); }
-    const hook = kit?.charm && this.hook(); if (hook) put('charm', kit!.charm, hook);
+    const hook = kit?.charm && this.hook(spec); if (hook) put('charm', kit!.charm, hook);
     const out: Partial<GunModel> = {}; if (hook) out.hook = hook; for (const n of PART_NAMES) { const p = this.p[n]; if (p && !p.empty) { const g = p.build(); kit?.paint?.(g); out[n] = g; } } return out as GunModel;
   }
 }
