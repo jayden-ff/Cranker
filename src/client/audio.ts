@@ -116,6 +116,8 @@ export class Sound {
   stage() { if (!this.ctx) return; [440, 554, 659, 880].forEach((f, i) => this.tone('square', 0.09, 0.09, f, f, 0, i * 0.055)); }
   /** Zündschnur der Bombe */
   tick(near: number, pan: number, hot: boolean) { if (!this.ctx) return; const g = near * near; this.tone('square', 0.035, 0.12 * g, hot ? 1760 : 1175, hot ? 1500 : 990, pan); this.hiss(0.025, 0.14 * g, 5200, 3600, 2, pan); }
+  /** Pfiff aus dem Versteck */
+  whistle(near: number, pan: number) { if (!this.ctx || near < 0.03) return; const g = Math.max(0.12, near * near); this.tone('sine', 0.16, 0.34 * g, 1500, 2350, pan); this.tone('sine', 0.3, 0.34 * g, 2500, 1350, pan, 0.2); }
   boom(near: number, pan: number) { if (!this.ctx) return; const g = near * near; this.hiss(0.7, 1.1 * g, 900, 50, 0.4, pan, 'lowpass'); this.tone('sine', 0.5, 0.7 * g, 110, 28, pan); for (let i = 0; i < 3; i++) this.tone('triangle', 0.15, 0.07 * g, 1500 + i * 730, 1300 + i * 600, pan, 0.08 + i * 0.07); }
   /** Eigener Schuss: kurzer Druck im Bauch dazu, je nach Wucht der Waffe */
   thump(kick: number) { if (!this.ctx) return; const k = Math.min(1, kick / 0.05); this.tone('sine', 0.07 + k * 0.09, 0.18 + k * 0.4, 130 + k * 30, 42, 0); }

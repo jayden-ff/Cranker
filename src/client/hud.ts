@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { Move } from '../shared/movement';
 import { cardOf, UPGRADES } from '../shared/zombies';
 import type { Mode } from '../shared/modes';
-import { BY_BOMB, BY_LAVA } from '../shared/party';
+import { BY_MISS } from '../shared/hide';
+import { BY_BOMB, BY_LAVA, BY_RING } from '../shared/party';
 import type { PlayerInfo, ServerMsg } from '../shared/protocol';
 import { LADDER, WEAPONS, type Weapon } from '../shared/weapons';
 
@@ -19,7 +20,7 @@ function pale(c: number) { let k = 0, o = c; while (light(o) < 0.3 && k < 1) { k
 
 export interface HudData {
   hp: number; alive: boolean; respawn: number; killer: string; ammo: number; mag: number; weapon: Weapon; other: string; reload: number; spring: number; speed: number; scoped: boolean; aim: boolean; spread: number;
-  mode: Mode; state: Extract<ServerMsg, { t: 'state' }> | null; time: number; next: number; id: number; team: number; color: number; board: boolean; cam: THREE.PerspectiveCamera; zone: { x: number; y: number; z: number; text: string } | null; running: boolean; chain: number; hot: number; ping: number; room: string; target: string; maxHp: number; /** Leben des Bosses in Prozent, -1 = keiner da */ boss: number; bossName: string; /** Stufen der Upgrades */ lv: number[]; /** Zeile der Party-Modi unter der Uhr */ line: string | null;
+  mode: Mode; state: Extract<ServerMsg, { t: 'state' }> | null; time: number; next: number; id: number; team: number; color: number; board: boolean; cam: THREE.PerspectiveCamera; zone: { x: number; y: number; z: number; text: string } | null; running: boolean; chain: number; hot: number; ping: number; room: string; target: string; maxHp: number; /** Leben des Bosses in Prozent, -1 = keiner da */ boss: number; bossName: string; /** Stufen der Upgrades */ lv: number[]; /** Zeile der Party-Modi unter der Uhr */ line: string | null; /** Sucher mit geschlossenen Augen */ blind: boolean; /** ohne Waffe, als Gegenstand */ calm: boolean;
 }
 
 const IDS = ['hp', 'hpfill', 'speed', 'spring', 'springfill', 'ammo', 'ammoslot', 'ammofill', 'gun', 'other', 'belt', 'cross', 'dot', 'scope', 'hitmark', 'killmark', 'target', 'banner', 'dead', 'deadby', 'deadin', 'clock', 'solo', 'tred', 'tblue', 'zonemark', 'zonedist', 'board', 'pain', 'streaks', 'numbers', 'hurts', 'feed', 'flow', 'flowname', 'cards', 'boss', 'bossname', 'bossfill'] as const;
@@ -88,7 +89,7 @@ export class Hud {
   feed(by: string, who: string, w: number, head: boolean, c1: number, c2: number, mine: boolean) {
     const chip = (t: string, c: number) => { const b = el('b', '', t); b.style.background = hex(c); b.style.color = ink(c); return b; };
     const l = el('li', mine ? 'mine' : ''), z = chip(who, c2);
-    if (by && by !== who) l.append(chip(by, c1), el('span', '', `${WEAPONS[w]?.name ?? ''}${head ? ', Kopf' : ''}`), z); else l.append(z, el('span', '', w >= 0 ? 'hat sich selbst erwischt' : w === BY_BOMB ? 'ist mit der Bombe hochgegangen' : w === BY_LAVA ? 'ist in der Lava gelandet' : 'ist abgestürzt'));
+    if (by && by !== who) l.append(chip(by, c1), el('span', '', `${WEAPONS[w]?.name ?? ''}${head ? ', Kopf' : ''}`), z); else l.append(z, el('span', '', w >= 0 ? 'hat sich selbst erwischt' : w === BY_BOMB ? 'ist mit der Bombe hochgegangen' : w === BY_RING ? 'war zu lange außerhalb' : w === BY_MISS ? 'hat zu oft danebengeschossen' : w === BY_LAVA ? 'ist in der Lava gelandet' : 'ist abgestürzt'));
     const f = this.e.feed; f.prepend(l); while (f.children.length > 5) f.lastChild!.remove(); setTimeout(() => l.remove(), 5500);
   }
 
@@ -99,8 +100,8 @@ export class Hud {
     this.show('boss', d.boss >= 0); if (d.boss >= 0 && this.is('bosshp', d.boss)) { this.text('bossname', d.bossName); e.bossfill.style.transform = `scaleX(${d.boss / 100})`; }
     // Bei großen Magazinen steht ein Loch für mehrere Schuss, sonst werden die Löcher zu fein
     const per = Math.ceil(d.mag / this.holes), slots = Math.ceil(d.mag / per), full = d.reload > 0 ? Math.floor(d.reload * slots) : Math.ceil(Math.min(d.ammo, d.mag) / per);
-    if (this.is('gunid', w.id)) { this.text('gun', w.name); e.belt.classList.toggle('melee', !!w.melee); e.ammoslot.style.setProperty('--n', String(slots)); }
-    this.text('ammo', w.melee ? '' : d.ammo); this.text('other', d.mode.id === 'gungame' ? '' : d.other);
+    if (this.is('gunid', d.calm ? -1 : w.id)) { this.text('gun', d.calm ? 'Schießen pfeift' : w.name); e.belt.classList.toggle('melee', !!w.melee || d.calm); e.ammoslot.style.setProperty('--n', String(slots)); }
+    this.text('ammo', w.melee || d.calm ? '' : d.ammo); this.text('other', d.calm ? 'Laden wechselt den Gegenstand' : d.mode.id === 'gungame' ? '' : d.other);
     if (this.is('full', full / slots)) e.ammofill.style.transform = `translateX(${(100 - full / slots * 100).toFixed(3)}%)`;
     if (this.is('reload', d.reload > 0)) e.ammoslot.classList.toggle('reload', d.reload > 0);
     const sp = Math.round(d.spring * 100);
@@ -112,12 +113,13 @@ export class Hud {
     if (this.is('steps', steps)) this.steps.forEach((t, i) => t.classList.toggle('on', i < steps));
     if (this.is('hot', d.hot > 0)) e.flow.classList.toggle('hot', d.hot > 0);
     this.speedT -= dt; if (this.speedT <= 0) { this.speedT = 0.1; this.text('speed', d.speed.toFixed(0) + ' m/s'); }
+    if (this.is('blind', d.blind)) $('hud').classList.toggle('blind', d.blind);
     this.show('scope', d.scoped); this.show('cross', d.alive && !d.scoped && !(d.aim && w.pellets === 1)); this.show('dot', d.alive && d.aim && !d.scoped); this.text('target', d.alive ? d.target : '');
     const g = Math.round(Math.min(70, 3 + d.spread * 0.8)); if (this.is('gap', g)) this.arms.forEach((a, i) => { a.style.transform = i < 2 ? `translateY(${i ? g : -g}px)` : `translateX(${i > 2 ? g : -g}px)`; });
     if (this.bannerT > 0 && (this.bannerT -= dt) <= 0) this.show('banner', false);
     for (const n of this.nums) if (n.t > 0) { n.t -= dt; n.bump = Math.max(0, n.bump - dt * 9); if (n.t < 0.5) n.p.y += dt * 1.4; const p = this.v.copy(n.p).project(d.cam); if (n.t <= 0 || p.z > 1) { n.t = 0; n.e.hidden = true; } else { n.e.style.transform = `translate(${((p.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - p.y) / 2 * innerHeight).toFixed(1)}px) translate(30px,-30px) scale(${(1 + n.bump * 0.45).toFixed(2)})`; n.e.style.opacity = Math.min(1, n.t * 3).toFixed(2); } }
     if (e.hurts.firstChild) { const yaw = d.cam.rotation.y; for (const a of Array.from(e.hurts.children) as HTMLElement[]) a.style.transform = `rotate(${(yaw - Number(a.dataset.a)).toFixed(3)}rad)`; }
-    this.show('dead', !d.alive && !d.state?.over); if (!d.alive) { this.text('deadby', d.killer ? `${d.killer} hat dich ausgeschaltet` : 'Du bist raus'); this.text('deadin', d.mode.id === 'zombies' ? 'Nach dieser Welle bist du wieder dabei' : `Weiter in ${Math.max(0, d.respawn).toFixed(1).replace('.', ',')} s`); }
+    this.show('dead', !d.alive && !d.state?.over); if (!d.alive) { this.text('deadby', d.killer ? `${d.killer} hat dich ausgeschaltet` : 'Du bist raus'); this.text('deadin', d.mode.id === 'zombies' ? 'Nach dieser Welle bist du wieder dabei' : d.mode.id === 'letzter' ? 'Weiter, sobald nur noch einer steht' : `Weiter in ${Math.max(0, d.respawn).toFixed(1).replace('.', ',')} s`); }
     const s = d.state; if (!s) return;
     const t = Math.floor(d.time), run = s.wave && !s.wave.pause; if (run) { this.text('clock', `Welle ${s.wave!.n}`); this.last.sec = -1; } else if (this.is('sec', t)) this.text('clock', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
     // Platz und Punkte ändern sich nur mit einer neuen Nachricht vom Server

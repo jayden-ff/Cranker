@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { backOf, Form, formOf, headOf, outfitOf, skullOf } from '../../shared/looks';
+import { propGeometry } from './props';
+import { propOf, backOf, Form, formOf, headOf, outfitOf, skullOf } from '../../shared/looks';
 import { BLINKER, BOMBER, BOSS, BROKEN, BRUTE, FROST, GUARD, HEALER, IMP, isMob, KINDS, LEAPER, QUEEN, SCREAMER, scaleOf, SPITTER, SPLITTER, SPRINTER } from '../../shared/zombies';
 import type { RemoteState } from '../../shared/protocol';
 import { WEAPONS } from '../../shared/weapons';
@@ -486,11 +487,12 @@ export class Figure {
     if (formOf(look) === Form.ICE) { const c = new THREE.Mesh(CUBE, ICY); c.position.y = 0.98; c.rotation.y = 0.3; this.root.add(c); }
     if (isMob(look)) { this.mob = true; this.gun.visible = false; this.tilt = (Math.random() - 0.5) * 0.5; }
     this.root.add(this.mesh, this.gun, this.fire);
-    for (const o of [this.mesh, this.gun]) { o.castShadow = shadow; o.receiveShadow = shadow; if (shadow) o.layers.enable(MOVING); }
+    if (propOf(look) >= 0) { this.prop = new THREE.Mesh(propGeometry(propOf(look)), gunMat); this.mesh.visible = this.gun.visible = false; this.root.add(this.prop); }
+    for (const o of this.prop ? [this.prop] : [this.mesh, this.gun]) { o.castShadow = shadow; o.receiveShadow = shadow; if (shadow) o.layers.enable(MOVING); }
   }
   /** Abstand zur Kamera: weit weg genügt die einfache Form */
   detail(d: number) { if (!isFine()) return; const k = this.mob ? 0.55 : 1, near = this.near ? d < 20 * k : d < 17 * k; if (near !== this.near) { this.near = near; this.mesh.geometry = geometry(this.color, this.look & 0xffff, near); } }
-  private near = true; private mob = false; private strike = 0; private was2 = false; private tilt = 0;
+  private prop: THREE.Mesh | null = null; private near = true; private mob = false; private strike = 0; private still = 0; private turned = false; private was2 = false; private tilt = 0;
   dispose() { this.root.removeFromParent(); this.mesh.skeleton.dispose(); }
 
   /** Zwei Knochen von S nach T, der Knick zeigt zu `pole` */
@@ -522,6 +524,8 @@ export class Figure {
     const ease = (k: number) => 1 - Math.exp(-dt * k), cx = Math.max(-20, Math.min(20, (r.x - this.px) / dt)), cz = Math.max(-20, Math.min(20, (r.z - this.pz) / dt)), cy = Math.max(-20, Math.min(20, (r.y - this.py) / dt)); this.px = r.x; this.py = r.y; this.pz = r.z;
     this.vx += (cx - this.vx) * ease(12); this.vz += (cz - this.vz) * ease(12);
     g.position.set(r.x, r.y, r.z); g.rotation.y = r.yaw;
+    // Gegenstände drehen sich nur beim Laufen, sonst würde jeder Mausschwenk einen verraten
+    if (this.prop) { if (!this.turned || Math.hypot(this.vx, this.vz) > 1) { this.still = r.yaw; this.turned = true; } g.rotation.y = this.still; return; }
     // Aufkommen federt in den Knien
     if (r.grounded && !this.was) this.dip = Math.min(1, Math.max(0, -this.vy) / 9); this.was = r.grounded; this.vy += (cy - this.vy) * ease(20); this.dip = Math.max(0, this.dip - dt * 4.5);
     const sin = Math.sin(r.yaw), cos = Math.cos(r.yaw), fwd = -(this.vx * sin + this.vz * cos), right = this.vx * cos - this.vz * sin, speed = Math.hypot(fwd, right);

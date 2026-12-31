@@ -74,7 +74,7 @@ export const WEAPONS: Weapon[] = [
   { id: 26, key: 'saeure', name: 'Säure', hint: 'Spuckt nur der Zombie', auto: false, rate: 1, damage: 16, head: 1, pellets: 1, spread: 0, aimSpread: 0, moveSpread: 0, near: 200, far: 201, min: 1, mag: 1, reload: 1, speed: 1, zoom: 1, kick: 0, proj: { speed: 19, radius: 1.7, push: 3, grav: 13 } },
 ];
 /** Was Upgrades an der Waffe und am Tempo ändern. Gehört zur Vorhersage, deshalb kennen es Server und Client. */
-export interface Perks { speed: number; rate: number; reload: number; mag: number; /** Schwerkraft, 1 = normal */ grav?: number; /** leer bleibt leer: kein Nachladen */ dry?: boolean; /** eingefroren: keine Taste wirkt */ still?: boolean }
+export interface Perks { speed: number; rate: number; reload: number; mag: number; /** Schwerkraft, 1 = normal */ grav?: number; /** leer bleibt leer: kein Nachladen */ dry?: boolean; /** eingefroren: keine Taste wirkt */ still?: boolean; /** ohne Waffe: Schießen und Laden bedeuten etwas anderes */ calm?: boolean }
 export const NO_PERKS: Perks = { speed: 1, rate: 1, reload: 1, mag: 1 };
 export const magOf = (w: Weapon, k: Perks) => (k.mag === 1 || w.melee ? w.mag : Math.min(250, Math.ceil(w.mag * k.mag)));
 export const PRIMARIES = [0, 1, 2, 3, 4, 20, 21, 22, 23, 24, 25, 16, 18];
@@ -115,6 +115,7 @@ export function rewind(g: GunState, weapon: number, part = 0.5, k = NO_PERKS): b
 
 /** Ein Schritt Waffenlogik, gleich auf Server und Client. true = in diesem Schritt fällt ein Schuss. */
 export function stepGun(g: GunState, fire: boolean, reload: boolean, slot: number, dt: number, k = NO_PERKS): boolean {
+  if (k.calm) return false;
   if (slot !== g.slot && (slot === 0 || slot === 1) && g.weapons[slot] >= 0) {
     g.slot = slot; g.reload = 0; g.burst = 0; g.cooldown = SWITCH_TIME; g.prevFire = fire;
   }

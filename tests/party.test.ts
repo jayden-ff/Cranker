@@ -5,6 +5,8 @@ import { MAP_IDS } from '../src/shared/maps';
 import { MIX, MODES, type ModeId } from '../src/shared/modes';
 import { AIR, BOMB, GIANT_HP, ICE, KNIFE, LAVA, lavaLevel, lavaY, MAX_BULLETS, RULE_TIME, RULES } from '../src/shared/party';
 import { encodeCmds, type ServerMsg } from '../src/shared/protocol';
+import { HIDE } from '../src/shared/hide';
+import { PROPS, propOf } from '../src/shared/looks';
 import { World } from '../src/shared/collision';
 import { getMap } from '../src/shared/maps';
 import { Nav } from '../src/shared/nav';
@@ -96,14 +98,45 @@ it('Einfrieren: Mitspieler tauen auf, ein ganzes eingefrorenes Team gibt einen P
   secs(1.5); hit(red[0]); hit(red[1]); secs(0.5); expect(room.teams).toEqual([0, 1]); secs(ICE.PAUSE + 0.2); expect(red.every((p) => p.form === 0 && p.hp === 100 && !p.perks.still)).toBe(true);
 });
 
+describe('Verstecken', () => {
+  it('Sucher werden ausgelost, Gefundene suchen mit, am Ende gewinnen die Sucher', () => {
+    const { room, all, secs, shoot, state, apart } = table('verstecken', 4); apart(); secs(1); expect(all.every((p) => propOf(room.shape(p)) >= 0 && p.team === 1)).toBe(true);
+    secs(HIDE.DRAW); const s = all.find((p) => p.team === 0)!, hid = all.filter((p) => p.team === 1); expect(hid.length).toBe(3); expect(s.form).toBe(0); expect(s.perks.still).toBe(true); expect(state().party!.decoys!.length).toBeGreaterThan(15);
+    const was = hid[0].form; shoot(hid[0], 1, Btn.RELOAD); room.step(); expect(hid[0].form).not.toBe(was); expect(hid[0].gun.reload).toBe(0);
+    room.damage(hid[0], s, 50, 5, false, 0, 0, 0); expect(hid[0].hp).toBe(100); secs(HIDE.SEEK); expect(s.perks.still).toBeFalsy();
+    const p = hid[0].score; shoot(hid[0], 2, 0); room.step(); shoot(hid[0], 3, Btn.FIRE); room.step(); expect(hid[0].score).toBeGreaterThan(p + 1.9); expect(hid[0].gun.ammo[0]).toBe(12);
+    for (const h of hid) { room.damage(h, s, 200, 5, false, 0, 0, 0); expect(h.team).toBe(0); expect(h.form).toBe(0); } secs(0.2); expect(room.over).toBe(MODES.verstecken.sides[0].wins); expect(room.teams).toEqual([4, 0]);
+  });
+  it('ein Schuss ins Leere kostet Leben, einer auf einen Gegenstand trifft', () => {
+    const { room, all, secs, shoot, apart } = table('verstecken', 2); apart(); secs(HIDE.SEEK + 1); const s = all.find((p) => p.team === 0)!, h = all.find((p) => p.team === 1)!;
+    shoot(s, 1); room.step(); expect(s.hp).toBeCloseTo(100 - HIDE.MISS); const q = { x: 0, y: 0, z: -5, crouched: false, lean: 0, yaw: 0, prop: 3 }; expect(hitFigure(0, 1.2, 0, 0, 0, -1, q, 0).t).toBe(Infinity); expect(hitFigure(0, 0.5, 0, 0, 0, -1, q, 0).t).toBeCloseTo(5 - PROPS[3].w); expect(h.alive).toBe(true);
+  });
+  it('wer übrig bleibt, gewinnt', () => { const { room, all, secs, apart } = table('verstecken', 3); apart(); secs(MODES.verstecken.time + 1); expect(room.over).toBe(MODES.verstecken.sides[1].wins); expect(all.filter((p) => p.team === 1).length).toBe(2); });
+});
+
+it('Letzter übrig: ein Leben, Kreis tut weh, der Letzte bekommt drei Punkte', () => {
+  const { room, all: [a, b, c], secs, state } = table('letzter'); secs(2); room.damage(b, a, 200, 0, false, 0, 0, 0); secs(4); expect(b.alive).toBe(false); expect(a.score).toBe(1);
+  const l = state().party!.ring!; Object.assign(a.move, { x: l.x, y: l.y + 0.1, z: l.z }); const spot = { ...room.map.spawns.sort((p, q) => Math.hypot(q.x - l.x, q.z - l.z) - Math.hypot(p.x - l.x, p.z - l.z))[0] };
+  secs(70, () => { if (c.alive) Object.assign(c.move, { x: spot.x, y: spot.y, z: spot.z }); }); expect(c.deaths).toBeGreaterThan(0); expect(a.score).toBeGreaterThanOrEqual(4); expect([a, b, c].every((p) => p.alive)).toBe(true);
+});
+
+it('Flagge klauen: nehmen, verlieren, zurückbringen, abgeben', () => {
+  const { room, all: [a, b], secs, state } = table('flagge', 2); room.step(); const s = () => state().party!, go = (p: Player, o: { x: number; y: number; z: number }) => Object.assign(p.move, { x: o.x, y: o.y, z: o.z, vx: 0, vy: 0, vz: 0 }), t = 1 - a.team, mid = room.map.zones[1];
+  go(b, mid); go(a, s().bases![t]); room.step(); room.step(); expect(s().flags![t].by).toBe(a.id); expect(a.perks.speed).toBeLessThan(1);
+  go(a, room.map.zones[2]); room.step(); room.kill(a, b, 0, false); room.step(); expect(s().flags![t]).toMatchObject({ by: 0, home: false }); expect(a.perks.speed).toBe(1); go(b, s().flags![t]); room.step(); room.step(); expect(s().flags![t].home).toBe(true);
+  secs(3); go(b, mid); go(a, s().bases![t]); room.step(); go(a, s().bases![a.team]); room.step(); room.step(); expect(room.teams[a.team]).toBe(1); expect(s().flags![t].home).toBe(true);
+  // liegt sie zu lange herum, geht sie von selbst zurück
+  go(a, s().bases![t]); room.step(); go(a, { ...mid, y: -60 }); room.step(); secs(19); expect(s().flags![t].home).toBe(true);
+});
+
 it('Party-Mix: jede Runde ein anderer Modus, danach ist alles zurückgesetzt', () => {
   const room = new Room({ id: 'T', map: MAP_IDS[0], mode: 'mix', fill: 4, botSkill: 0.3, rotate: true, seed: 2 }), rounds: string[] = []; const p = room.join('A', 0, null, (d) => { if (typeof d === 'string') { const m = JSON.parse(d) as ServerMsg; if (m.t === 'welcome' || m.t === 'round') rounds.push(m.mode); } });
-  for (let k = 0; k < MIX.length; k++) { for (let i = 0; i < 60; i++) room.step(); room.finish('x'); room.next = 0.05; room.step(); room.step(); room.step(); if (!['zufall', 'riese', 'einekugel'].includes(room.mode)) expect(p.perks).toEqual(NO_PERKS); if (room.mode !== 'zufall' && room.mode !== 'riese') expect(p.form).toBe(0); }
+  for (let k = 0; k < MIX.length; k++) { for (let i = 0; i < 60; i++) room.step(); room.finish('x'); room.next = 0.05; room.step(); room.step(); room.step(); if (!['zufall', 'riese', 'einekugel', 'verstecken'].includes(room.mode)) expect(p.perks).toEqual(NO_PERKS); if (!['zufall', 'riese', 'verstecken'].includes(room.mode)) expect(p.form).toBe(0); }
   expect(new Set(rounds.slice(0, MIX.length))).toEqual(new Set(MIX)); expect(rounds[MIX.length]).toBe(rounds[0]);
 });
 
 describe('Bots spielen ganze Runden', () => {
-  it.each(MIX.flatMap((m) => [MAP_IDS[2], MAP_IDS[7]].map((k) => [m, k] as const)))('%s auf %s', (mode, map) => {
-    const { room } = bots(mode, map, 425); expect(room.over).toBeTruthy(); expect(Math.max(...[...room.players.values()].map((p) => p.score))).toBeGreaterThanOrEqual(Math.min(4, MODES[mode].goal));
+  it.each([...MIX, 'flagge' as const].flatMap((m) => [MAP_IDS[2], MAP_IDS[7]].map((k) => [m, k] as const)))('%s auf %s', (mode, map) => {
+    const { room } = bots(mode, map, 485); expect(room.over).toBeTruthy(); expect(Math.max(...[...room.players.values()].map((p) => p.score))).toBeGreaterThanOrEqual(Math.min(4, MODES[mode].goal));
   });
 });
