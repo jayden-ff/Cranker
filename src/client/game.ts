@@ -65,7 +65,7 @@ export class Game {
   setView(v: View) { this.view = v; this.cues(); }
   /** Geräusche und Hülsen kommen genau dann, wenn die Hand es im Bild tut */
   private cues() {
-    this.view.gun.onCue = (c) => { this.sound.gear(c); if (c === 'open' && this.gun.weapons[this.gun.slot] === 8) for (const k of [-1, 1]) this.shell(k * 0.6, 0.02, 0xc8371f); else if (c === 'pump') this.shell(2.4, 0.02, 0xc8371f); else if (c === 'bolt' && this.gun.weapons[this.gun.slot] === 2) this.shell(2.2, 0.02); };
+    this.view.gun.onCue = (c) => { this.sound.gear(c); if (c === 'open' && this.gun.weapons[this.gun.slot] === 8) for (const k of [-1, 1]) this.shell(k * 0.6, 0.02, 0xc8371f); else if (c === 'pump' && this.gun.weapons[this.gun.slot] === 3) this.shell(2.4, 0.02, 0xc8371f); else if (c === 'lever') this.shell(1.8, 0.018); else if (c === 'open' && this.gun.weapons[this.gun.slot] === 27) for (let i = 0; i < 6; i++) this.shell(-0.6 + Math.random() * 0.8, 0.013); else if (c === 'bolt' && this.gun.weapons[this.gun.slot] === 2) this.shell(2.2, 0.02); };
   }
   /** Eine Hülse fliegt aus dem Auswurffenster */
   private shell(out: number, size: number, color = 0xd9a441) { const m = this.move, [ex, , ez] = dirFrom(this.input.yaw - Math.PI / 2, 0), p = this.view.gun.spot(this.spot, this.view.cam, true, 0.5); this.view.fx.eject(p.x, p.y, p.z, m.vx + ex * (out + Math.random() * 0.8), 2.2 + Math.random(), m.vz + ez * (out + Math.random() * 0.8), color, size); }
@@ -262,8 +262,9 @@ export class Game {
 
   private get viewTick() { return performance.now() / 1000 * SERVER_HZ + this.seenClock - (this.conn.local ? 1.6 : 3.2); }
 
+  private trig = 0;
   private tick() {
-    const m = this.move, keys = this.input.take(), buttons = this.perks.still ? 0 : keys;
+    const m = this.move, keys = this.input.take(), buttons = this.perks.still ? 0 : keys; this.trig = buttons;
     const c: Cmd = { seq: ++this.seq, buttons, yaw: this.input.yaw, pitch: clamp(this.input.pitch + this.recoil, -1.55, 1.55), slot: this.input.slot, viewTick: this.viewTick };
     if (this.idle === this.input.locked) { this.idle = !this.input.locked; this.out = []; this.say({ t: 'pause', on: this.idle }); }
     // Wer raus ist, Pause macht oder die Tafel ansieht, schickt nichts. Das schont das Kontingent
@@ -287,9 +288,9 @@ export class Game {
 
   private shoot(c: Cmd) {
     const m = this.move, w = inHand(this.gun), [ax, ey, az] = eyeOf(m, c.yaw), aim = (c.buttons & Btn.AIM) !== 0;
-    this.feats.shot(); this.sound.shot(w.id, w.quiet ? 0.45 : 1, 0, w.melee || w.mag < 4 ? 1 : this.gun.ammo[this.gun.slot] / magOf(w, this.perks)); this.sound.thump(w.kick); this.view.gun.shot(w.kick, w.melee, w.quiet ? 0 : this.s.flash, this.feats.heat, ENERGY[w.id]?.[0]); this.recoil += w.kick * (aim ? 0.7 : 1);
+    this.feats.shot(); this.sound.shot(w.id, w.quiet ? 0.45 : 1, 0, w.melee || w.mag < 4 ? 1 : this.gun.ammo[this.gun.slot] / magOf(w, this.perks)); this.sound.thump(w.kick); this.view.gun.shot(w.kick, w.melee, w.quiet || w.proj?.slice ? 0 : this.s.flash, this.feats.heat, ENERGY[w.id]?.[0]); this.recoil += w.kick * (aim ? 0.7 : 1);
     this.punch = Math.min(0.06, this.punch + w.kick * 0.55); this.twist += (Math.random() < 0.5 ? -1 : 1) * w.kick * 0.3;
-    if (!w.melee && !w.proj && !ENERGY[w.id] && ![2, 3, 8, 10, 13, 15].includes(w.id)) this.shell(2, 0.012 + w.kick * 0.2);
+    if (!w.melee && !w.proj && !ENERGY[w.id] && ![2, 3, 8, 10, 13, 15, 27, 28].includes(w.id)) this.shell(2, 0.012 + w.kick * 0.2, w.id === 29 ? 0xc8371f : undefined);
     // Leuchtspuren starten genau an der Mündung, die man sieht
     const [fx, fy, fz] = dirFrom(c.yaw, c.pitch), { x: mx, y: my, z: mz } = this.view.gun.spot(this.spot, this.view.cam);
     if (w.proj) { if (ENERGY[w.id]) this.view.fx.energy.muzzle(w.id, mx, my, mz, fx, fy, fz); return; }
@@ -358,7 +359,7 @@ export class Game {
     }
     this.gun.weapons.forEach((id, i) => { if (id >= 0) v.gun.kit(id, kitShapes(id, this.gun.kits[i]) ?? null); });
     v.gun.sleeve = this.info.get(this.id)?.color ?? 0x3aa6a6; const sin = Math.sin(this.input.yaw), cos = Math.cos(this.input.yaw), left = this.gun.reload - (this.gun.reload > 0 ? this.acc : 0);
-    v.gun.update(dt, { weapon: w.id, aim, speed, ahead: -(m.vx * sin + m.vz * cos), side: m.vx * cos - m.vz * sin, grounded: m.grounded, sliding: m.sliding, crouched: m.crouched, lean: this.lean, reload: this.gun.reload > 0 ? Math.max(0.0001, left / w.reload * this.perks.reload) : 0, ammo: this.gun.ammo[this.gun.slot], dx: this.input.dx, dy: this.input.dy, vy: m.vy, walk: this.walk - this.stride * (1 - k), fov: cam.fov, visible: this.alive && !thing }); this.input.dx = this.input.dy = 0;
+    v.gun.update(dt, { weapon: w.id, aim, speed, ahead: -(m.vx * sin + m.vz * cos), side: m.vx * cos - m.vz * sin, grounded: m.grounded, sliding: m.sliding, crouched: m.crouched, lean: this.lean, reload: this.gun.reload > 0 ? Math.max(0.0001, left / w.reload * this.perks.reload) : 0, ammo: this.gun.ammo[this.gun.slot], dx: this.input.dx, dy: this.input.dy, vy: m.vy, walk: this.walk - this.stride * (1 - k), fov: cam.fov, visible: this.alive && !thing, trigger: this.alive && !this.idle && (this.trig & Btn.FIRE) !== 0 }); this.input.dx = this.input.dy = 0;
     const st = this.state, boss = st?.wave ? list.find((p) => p.alive && isBoss(this.info.get(p.id)?.look)) : undefined;
     const big = this.mode === 'riese' && st?.gold !== this.id ? list.find((p) => p.alive && p.id === st?.gold) : undefined;
     this.hud.update(dt, {

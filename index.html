@@ -8,7 +8,7 @@
 // Während eines Updates kann die alte Seite auf eine Datei zeigen, die es nicht mehr gibt: dann einmal frisch laden
 addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; try { if (Date.now() - (sessionStorage.frisch || 0) < 20000) return; sessionStorage.frisch = Date.now(); } catch { return; } setTimeout(() => location.reload(), 3000); }, true);
 </script>
-<meta name="claude:search" content="Cranker, ein schneller 3D-Arena-Shooter im Browser. Viele verschiedene Maps, viele Modi mit Party-Modi, Gun Game über 26 Waffen, Zombie-Wellen mit Upgrades, Bots, Grafik von Potato bis Ultra, Maus und Tastatur oder Touch. Ego-Shooter, Multiplayer-FPS.">
+<meta name="claude:search" content="Cranker, ein schneller 3D-Arena-Shooter im Browser. Viele verschiedene Maps, viele Modi mit Party-Modi, Gun Game über 38 Waffen, Zombie-Wellen mit Upgrades, Bots, Grafik von Potato bis Ultra, Maus und Tastatur oder Touch. Ego-Shooter, Multiplayer-FPS.">
 <meta name="description" content="Schneller Arena-Shooter im Browser. Seite öffnen, Namen eingeben, losspielen.">
 <meta name="theme-color" content="#1b2224"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest">

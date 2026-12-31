@@ -84,7 +84,7 @@ export const UPGRADES: Upgrade[] = [
 export const U = { DAMAGE: 0, RATE: 1, RELOAD: 2, MAG: 3, HP: 4, SPEED: 5, HEAD: 6, CHAIN: 7, BLAST: 8, FROST: 9, BURN: 10, PIERCE: 11, LEECH: 12, CRIT: 13, SECOND: 14, DASH: 15, ENERGY: 16, DRONE: 17 } as const;
 /** Karten ab dieser Nummer sind eine neue Zweitwaffe */
 export const GUN_CARD = 100;
-const GUN_CARDS = [20, 21, 22, 23, 24, 25, 16, 18, 7, 10, 12, 17];
+const GUN_CARDS = [20, 21, 22, 23, 24, 25, 16, 18, 7, 10, 12, 17, 28, 29, 31, 35, 36, 37, 38];
 export const cardOf = (c: number) => (c >= GUN_CARD ? { name: WEAPONS[c - GUN_CARD].name, text: `Neue Zweitwaffe. ${WEAPONS[c - GUN_CARD].hint}`, gun: true } : { name: UPGRADES[c].name, text: UPGRADES[c].text, gun: false });
 
 /** Was ein Spieler in diesem Durchlauf gesammelt hat */

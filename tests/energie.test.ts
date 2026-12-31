@@ -36,8 +36,24 @@ describe('Energiewaffen', () => {
   });
   it('Teilchenkanone geht durch alle in der Reihe', () => { const { foes, step } = range(25, [[0, -6], [0.1, -10], [-0.1, -14]]); step(2, Btn.FIRE | Btn.AIM); expect(foes.every((p) => p.hp < 100)).toBe(true); });
   it('keine Waffe macht auf Dauer deutlich mehr Schaden als die alten', () => {
-    // Schaden pro Sekunde ohne Nachladen, Körpertreffer
-    const dps = (i: number) => { const w = WEAPONS[i], n = w.burst ? w.burst.n / (w.rate + (w.burst.n - 1) * w.burst.gap) : 1 / w.rate; return w.damage * w.pellets * n * (1 + (w.ramp ?? 0)); };
-    for (const i of [20, 21, 22, 23, 24, 25]) expect(dps(i), WEAPONS[i].name).toBeLessThan(dps(1) * 1.02);
+    // Schaden pro Sekunde ohne Nachladen, Körpertreffer. Mit nur einem Schuss gehört das Nachladen immer dazu
+    const dps = (i: number) => { const w = WEAPONS[i], n = w.burst ? w.burst.n / (w.rate + (w.burst.n - 1) * w.burst.gap) : 1 / (w.mag === 1 ? Math.max(w.rate, w.reload) : w.rate); return w.damage * w.pellets * n * (1 + (w.ramp ?? 0)); };
+    for (const i of [20, 21, 22, 23, 24, 25, 27, 28, 29, 30, 31, 32, 33, 36, 37, 38]) expect(dps(i), WEAPONS[i].name).toBeLessThan(dps(1) * 1.02);
+  });
+});
+
+describe('Besondere Waffen', () => {
+  it('Minigun läuft erst an und schießt dann durch', () => {
+    const { ev, step } = range(31, [[0, -8]]), shots = () => ev.filter((e) => e.e === 'shot').length, ticks = Math.ceil(WEAPONS[31].windup! * 30);
+    step(ticks - 3, Btn.FIRE | Btn.AIM); expect(shots()).toBe(0); step(20, Btn.FIRE | Btn.AIM); expect(shots()).toBeGreaterThan(5);
+  });
+  it('Haftbombe klebt an der Wand und zündet, sobald jemand vorbeikommt', () => {
+    const { room, foes, ev, step, put } = range(37, [[20, 20]]); room.world = new World([{ x0: -50, y0: -1, z0: -50, x1: 50, y1: 0, z1: 50, mat: 'beton', color: 0 }, { x0: -5, y0: 0, z0: -11, x1: 5, y1: 4, z1: -10, mat: 'beton', color: 0 }], 50, 50);
+    step(1, Btn.FIRE, 0); step(40); expect(room.projectiles[0]).toMatchObject({ stuck: true, vx: 0, vz: 0 }); expect(ev.some((e) => e.e === 'boom')).toBe(false);
+    put(foes[0], 0.5, -9); step(2); expect(ev.some((e) => e.e === 'boom')).toBe(true); expect(foes[0].hp).toBeLessThan(100); expect(room.projectiles).toHaveLength(0);
+  });
+  it('Sägeblatt schneidet durch mehrere, jeden pro Flug nur einmal', () => {
+    const { foes, ev, step } = range(36, [[0, -6], [0, -9]]); foes.forEach((p) => (p.hp = 1e4)); step(1, Btn.FIRE, 0); step(12);
+    for (const p of foes) expect(ev.filter((e) => e.e === 'hit' && e.id === p.id)).toHaveLength(1);
   });
 });

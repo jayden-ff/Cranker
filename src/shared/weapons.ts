@@ -25,6 +25,8 @@ export interface Weapon {
   /** Geschosse statt Sofort-Treffer. radius 0 = nur direkter Treffer, fuse = Zeitzünder */
   proj?: { speed: number; radius: number; push: number; grav: number; bounce?: number; fuse?: number;
     /** lenkt von selbst auf Gegner zu, Radiant pro Sekunde */ home?: number;
+    /** klebt an der Wand und zündet, sobald ein Gegner so nah kommt */ stick?: number;
+    /** schneidet durch Gegner durch, nach jedem Abprall wieder scharf */ slice?: boolean;
     /** öffnet beim Aufprall ein Loch, das Gegner ansaugt, und explodiert erst danach */ pull?: { r: number; time: number; force: number } };
   /** feste Salve pro Abzug */
   burst?: { n: number; gap: number };
@@ -44,10 +46,12 @@ export interface Weapon {
   ramp?: number;
   /** so viel dicker als eine Kugel ist der Strahl, in Metern */
   wide?: number;
+  /** Sekunden, die sie anläuft, bevor der erste Schuss fällt */
+  windup?: number;
+  /** Energiewaffe ohne normalen Lauf */
+  sci?: boolean;
   /** Schalldämpfer: leise und ohne Mündungsfeuer */
   quiet?: boolean;
-  /** Energiewaffe: keine Aufsätze auf der Mündung, eigener Strahl statt Leuchtspur */
-  sci?: boolean;
 }
 
 export const WEAPONS: Weapon[] = [
@@ -71,23 +75,35 @@ export const WEAPONS: Weapon[] = [
   { id: 17, key: 'kampfgewehr', name: 'Kampfgewehr', hint: 'Langsam, wuchtig, jeder Treffer zählt', auto: true, rate: 0.21, damage: 35, head: 1.5, pellets: 1, spread: 0.022, aimSpread: 0.005, moveSpread: 0.016, near: 30, far: 75, min: 0.7, mag: 16, reload: 1.45, speed: 0.95, zoom: 0.7, kick: 0.022 },
   { id: 18, key: 'plasmawerfer', name: 'Plasmawerfer', hint: 'Fliegt schnurgerade und prallt von Wänden ab', auto: false, rate: 0.6, damage: 74, head: 1, pellets: 1, spread: 0.004, aimSpread: 0.001, moveSpread: 0, near: 200, far: 201, min: 1, mag: 5, reload: 1.35, speed: 1.02, zoom: 0.8, kick: 0.025, proj: { speed: 30, radius: 1.8, push: 7, grav: 0, bounce: 4 } },
   { id: 19, key: 'messer', name: 'Messer', hint: 'Ganz nah ran, ein Treffer reicht', auto: true, rate: 0.5, damage: 110, head: 1, pellets: 3, spread: 0.16, aimSpread: 0.16, moveSpread: 0, near: 3, far: 4, min: 1, mag: 1, reload: 0.4, speed: 1.2, zoom: 1, kick: 0.02, range: 2.7, melee: true },
-  { id: 20, key: 'blitzgewehr', name: 'Blitzgewehr', hint: 'Der Blitz springt auf Gegner in der Nähe über', auto: true, rate: 0.17, damage: 25, head: 1.4, pellets: 1, spread: 0.018, aimSpread: 0.006, moveSpread: 0.008, near: 22, far: 45, min: 0.6, mag: 20, reload: 1.3, speed: 1.02, zoom: 0.78, kick: 0.012, range: 60, chain: { n: 2, r: 6, k: 0.6 } },
-  { id: 21, key: 'laserstrahler', name: 'Laserstrahler', hint: 'Dauerstrahl. Je länger du dranbleibst, desto heißer', auto: true, rate: 0.05, damage: 6.4, head: 1.4, pellets: 1, spread: 0.002, aimSpread: 0, moveSpread: 0.002, near: 30, far: 60, min: 0.6, mag: 70, reload: 1.5, speed: 0.98, zoom: 0.72, kick: 0.0015, range: 80, ramp: 0.6 },
-  { id: 22, key: 'froststrahler', name: 'Froststrahler', hint: 'Eissplitter, die Getroffene langsam machen', auto: true, rate: 0.08, damage: 12, head: 1.4, pellets: 1, spread: 0.026, aimSpread: 0.012, moveSpread: 0.006, near: 16, far: 34, min: 0.5, mag: 40, reload: 1.2, speed: 1.05, zoom: 0.82, kick: 0.006, range: 50, slow: 0.9 },
-  { id: 23, key: 'schwarmwerfer', name: 'Schwarmwerfer', hint: 'Vier kleine Raketen, die sich ihr Ziel selbst suchen', auto: false, rate: 0.75, damage: 27, head: 1, pellets: 1, spread: 0.09, aimSpread: 0.05, moveSpread: 0, near: 200, far: 201, min: 1, mag: 16, reload: 1.6, speed: 0.98, zoom: 0.8, kick: 0.012, burst: { n: 4, gap: 0.07 }, proj: { speed: 27, radius: 1.3, push: 3, grav: 0, home: 3.4 } },
-  { id: 24, key: 'schwerkraftwerfer', name: 'Schwerkraftwerfer', hint: 'Ein schwarzes Loch saugt alle an und platzt dann', auto: false, rate: 1, damage: 95, head: 1, pellets: 1, spread: 0.004, aimSpread: 0.001, moveSpread: 0, near: 200, far: 201, min: 1, mag: 2, reload: 2, speed: 0.96, zoom: 0.8, kick: 0.04, proj: { speed: 28, radius: 3.6, push: 10, grav: 5, pull: { r: 6.5, time: 1, force: 34 } } },
-  { id: 25, key: 'teilchenkanone', name: 'Teilchenkanone', hint: 'Dicker Strahl, quer durch alle Gegner', auto: false, rate: 1.1, damage: 80, head: 1.3, pellets: 1, spread: 0.01, aimSpread: 0, moveSpread: 0.008, near: 200, far: 201, min: 1, mag: 4, reload: 1.8, speed: 0.94, zoom: 0.65, kick: 0.05, pierce: true, wide: 0.22 },
+  { id: 20, key: 'blitzgewehr', name: 'Blitzgewehr', hint: 'Der Blitz springt auf Gegner in der Nähe über', auto: true, rate: 0.17, damage: 25, head: 1.4, pellets: 1, spread: 0.018, aimSpread: 0.006, moveSpread: 0.008, near: 22, far: 45, min: 0.6, mag: 20, reload: 1.3, speed: 1.02, zoom: 0.78, kick: 0.012, range: 60, chain: { n: 2, r: 6, k: 0.6 }, sci: true },
+  { id: 21, key: 'laserstrahler', name: 'Laserstrahler', hint: 'Dauerstrahl. Je länger du dranbleibst, desto heißer', auto: true, rate: 0.05, damage: 6.4, head: 1.4, pellets: 1, spread: 0.002, aimSpread: 0, moveSpread: 0.002, near: 30, far: 60, min: 0.6, mag: 70, reload: 1.5, speed: 0.98, zoom: 0.72, kick: 0.0015, range: 80, ramp: 0.6, sci: true },
+  { id: 22, key: 'froststrahler', name: 'Froststrahler', hint: 'Eissplitter, die Getroffene langsam machen', auto: true, rate: 0.08, damage: 12, head: 1.4, pellets: 1, spread: 0.026, aimSpread: 0.012, moveSpread: 0.006, near: 16, far: 34, min: 0.5, mag: 40, reload: 1.2, speed: 1.05, zoom: 0.82, kick: 0.006, range: 50, slow: 0.9, sci: true },
+  { id: 23, key: 'schwarmwerfer', name: 'Schwarmwerfer', hint: 'Vier kleine Raketen, die sich ihr Ziel selbst suchen', auto: false, rate: 0.75, damage: 27, head: 1, pellets: 1, spread: 0.09, aimSpread: 0.05, moveSpread: 0, near: 200, far: 201, min: 1, mag: 16, reload: 1.6, speed: 0.98, zoom: 0.8, kick: 0.012, burst: { n: 4, gap: 0.07 }, proj: { speed: 27, radius: 1.3, push: 3, grav: 0, home: 3.4 }, sci: true },
+  { id: 24, key: 'schwerkraftwerfer', name: 'Schwerkraftwerfer', hint: 'Ein schwarzes Loch saugt alle an und platzt dann', auto: false, rate: 1, damage: 95, head: 1, pellets: 1, spread: 0.004, aimSpread: 0.001, moveSpread: 0, near: 200, far: 201, min: 1, mag: 2, reload: 2, speed: 0.96, zoom: 0.8, kick: 0.04, proj: { speed: 28, radius: 3.6, push: 10, grav: 5, pull: { r: 6.5, time: 1, force: 34 } }, sci: true },
+  { id: 25, key: 'teilchenkanone', name: 'Teilchenkanone', hint: 'Dicker Strahl, quer durch alle Gegner', auto: false, rate: 1.1, damage: 80, head: 1.3, pellets: 1, spread: 0.01, aimSpread: 0, moveSpread: 0.008, near: 200, far: 201, min: 1, mag: 4, reload: 1.8, speed: 0.94, zoom: 0.65, kick: 0.05, pierce: true, wide: 0.22, sci: true },
   { id: 26, key: 'saeure', name: 'Säure', hint: 'Spuckt nur der Zombie', auto: false, rate: 1, damage: 16, head: 1, pellets: 1, spread: 0, aimSpread: 0, moveSpread: 0, near: 200, far: 201, min: 1, mag: 1, reload: 1, speed: 1, zoom: 1, kick: 0, proj: { speed: 19, radius: 1.7, push: 3, grav: 13 } },
+  { id: 27, key: 'revolver', name: 'Revolver', hint: 'Sechs schwere Kugeln, auf den Kopf sofort vorbei', auto: false, rate: 0.29, damage: 53, head: 1.9, pellets: 1, spread: 0.02, aimSpread: 0.003, moveSpread: 0.012, near: 22, far: 60, min: 0.6, mag: 6, reload: 1.45, speed: 1.06, zoom: 0.75, kick: 0.036 },
+  { id: 28, key: 'unterhebel', name: 'Unterhebelgewehr', hint: 'Nach jedem Schuss durchladen, dafür trifft es hart und weit', auto: false, rate: 0.44, damage: 62, head: 1.75, pellets: 1, spread: 0.026, aimSpread: 0.002, moveSpread: 0.014, near: 45, far: 100, min: 0.75, mag: 8, reload: 1.5, speed: 1.02, zoom: 0.6, kick: 0.032 },
+  { id: 29, key: 'autoflinte', name: 'Automatikflinte', hint: 'Schrot im Dauerfeuer, streut aber stark', auto: true, rate: 0.27, damage: 7.5, head: 1.2, pellets: 7, spread: 0.082, aimSpread: 0.062, moveSpread: 0.006, near: 7, far: 22, min: 0.2, mag: 12, reload: 1.8, speed: 0.98, zoom: 0.85, kick: 0.03 },
+  { id: 30, key: 'armbrust', name: 'Armbrust', hint: 'Fast lautlos. Ein Bolzen reicht, wenn er trifft', auto: false, rate: 0.3, damage: 100, head: 1, pellets: 1, spread: 0.012, aimSpread: 0, moveSpread: 0.006, near: 200, far: 201, min: 1, mag: 1, reload: 1.15, speed: 1.05, zoom: 0.55, kick: 0.014, quiet: true, proj: { speed: 78, radius: 0, push: 0, grav: 6 } },
+  { id: 31, key: 'minigun', name: 'Minigun', hint: 'Muss kurz anlaufen, dann hört sie nicht mehr auf', auto: true, rate: 0.05, damage: 10.5, head: 1.3, pellets: 1, spread: 0.044, aimSpread: 0.026, moveSpread: 0.018, near: 22, far: 60, min: 0.6, mag: 120, reload: 2.6, speed: 0.8, zoom: 0.85, kick: 0.006, windup: 0.4 },
+  { id: 32, key: 'kompaktmp', name: 'Kompakt-MP', hint: 'Winzig und rasend schnell, nur ganz nah gut', auto: true, rate: 0.05, damage: 10, head: 1.5, pellets: 1, spread: 0.04, aimSpread: 0.024, moveSpread: 0.004, near: 9, far: 28, min: 0.4, mag: 25, reload: 0.85, speed: 1.12, zoom: 0.85, kick: 0.009 },
+  { id: 33, key: 'bullpup', name: 'Bullpup-Gewehr', hint: 'Kurz und wendig, auch im Laufen genau', auto: true, rate: 0.085, damage: 16.5, head: 1.6, pellets: 1, spread: 0.02, aimSpread: 0.006, moveSpread: 0.005, near: 24, far: 65, min: 0.65, mag: 30, reload: 1.4, speed: 1.05, zoom: 0.7, kick: 0.009 },
+  { id: 34, key: 'schwert', name: 'Schwert', hint: 'Mehr Reichweite als das Messer, zwei Hiebe reichen', auto: true, rate: 0.38, damage: 75, head: 1, pellets: 5, spread: 0.2, aimSpread: 0.2, moveSpread: 0, near: 4, far: 5, min: 1, mag: 1, reload: 0.4, speed: 1.17, zoom: 1, kick: 0.02, range: 3.5, melee: true },
+  { id: 35, key: 'axt', name: 'Axt', hint: 'Langsamer Schwung, der fast jeden sofort umhaut', auto: true, rate: 0.8, damage: 160, head: 1, pellets: 5, spread: 0.18, aimSpread: 0.18, moveSpread: 0, near: 4, far: 5, min: 1, mag: 1, reload: 0.4, speed: 1.1, zoom: 1, kick: 0.035, range: 3.2, melee: true },
+  { id: 36, key: 'saegewerfer', name: 'Sägeblattwerfer', hint: 'Sägeblätter prallen ab und schneiden durch alle durch', auto: false, rate: 0.5, damage: 62, head: 1, pellets: 1, spread: 0.006, aimSpread: 0.001, moveSpread: 0, near: 200, far: 201, min: 1, mag: 6, reload: 1.5, speed: 1.02, zoom: 0.8, kick: 0.022, proj: { speed: 36, radius: 0, push: 0, grav: 0, bounce: 5, slice: true } },
+  { id: 37, key: 'haftbomben', name: 'Haftbombenwerfer', hint: 'Bomben kleben an der Wand und warten auf Gegner', auto: false, rate: 0.62, damage: 96, head: 1, pellets: 1, spread: 0.004, aimSpread: 0.001, moveSpread: 0, near: 200, far: 201, min: 1, mag: 4, reload: 1.6, speed: 1, zoom: 0.85, kick: 0.03, proj: { speed: 27, radius: 3.8, push: 12, grav: 14, fuse: 7, stick: 2.2 } },
+  { id: 38, key: 'pulsgewehr', name: 'Pulsgewehr', hint: 'Fünf Lichtpulse pro Abzug, fast ohne Streuung', auto: true, rate: 0.3, damage: 19, head: 1.5, pellets: 1, spread: 0.014, aimSpread: 0.002, moveSpread: 0.006, near: 30, far: 70, min: 0.65, mag: 35, reload: 1.4, speed: 1, zoom: 0.68, kick: 0.007, range: 120, burst: { n: 5, gap: 0.045 }, sci: true },
 ];
 /** Was Upgrades an der Waffe und am Tempo ändern. Gehört zur Vorhersage, deshalb kennen es Server und Client. */
 export interface Perks { speed: number; rate: number; reload: number; mag: number; /** Schwerkraft, 1 = normal */ grav?: number; /** leer bleibt leer: kein Nachladen */ dry?: boolean; /** eingefroren: keine Taste wirkt */ still?: boolean; /** ohne Waffe: Schießen und Laden bedeuten etwas anderes */ calm?: boolean }
 export const NO_PERKS: Perks = { speed: 1, rate: 1, reload: 1, mag: 1 };
 export const magOf = (w: Weapon, k: Perks) => (k.mag === 1 || w.melee ? w.mag : Math.min(250, Math.ceil(w.mag * k.mag)));
-export const PRIMARIES = [0, 1, 2, 3, 4, 20, 21, 22, 23, 24, 25, 16, 18];
+export const PRIMARIES = [0, 1, 2, 3, 4, 20, 21, 22, 23, 24, 25, 16, 18, 33, 28, 29, 30, 31, 36, 37, 38];
 export const SIDEARM = 5;
 export const SWITCH_TIME = 0.18;
 /** Reihenfolge im Gun Game: ein Abschuss pro Waffe, von handlich bis zum Messer. */
-export const LADDER = [0, 1, 20, 6, 17, 21, 7, 3, 8, 22, 10, 13, 9, 23, 5, 14, 4, 18, 24, 12, 11, 25, 16, 2, 15, 19];
+export const LADDER = [0, 1, 33, 20, 6, 17, 21, 31, 7, 38, 3, 29, 8, 22, 32, 10, 13, 9, 28, 23, 5, 14, 27, 4, 37, 18, 36, 24, 12, 11, 25, 16, 2, 30, 15, 35, 34, 19];
 
 export interface GunState {
   slot: number;
@@ -158,6 +174,8 @@ export function stepGun(g: GunState, fire: boolean, reload: boolean, slot: numbe
     g.burst = 0;
   }
   if (pull && g.cooldown <= 0 && g.reload <= 0 && g.ammo[g.slot] > 0) {
+    // Anlaufen: der erste Druck dreht nur die Läufe hoch
+    if (w.windup && !g.prevFire) { g.prevFire = true; g.cooldown = w.windup / k.rate; return false; }
     g.prevFire = true;
     if (!w.melee) g.ammo[g.slot]--;
     if (w.burst) { g.burst = w.burst.n - 1; g.cooldown = rest + w.burst.gap / k.rate; } else g.cooldown = rest + w.rate / k.rate;

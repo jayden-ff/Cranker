@@ -6,6 +6,8 @@ import { ENERGY, EnergyFx, Sparks } from './sparks';
 
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 0, 1), c = new THREE.Color(), eul = new THREE.Euler();
 /** Geschosse: welches Material und wie groß */
+/** eigene Form und ihre Größe */
+const FORMED = new Map([[30, 1.5], [36, 2.6], [37, 2.6]]);
 const BALLS: Record<number, [number, number]> = { 11: [1, 0.6], 12: [2, 1.5], 18: [3, 1.3], 23: [4, 0.55], 24: [3, 1.6], 26: [6, 1.2] };
 const RINGS = 24;
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -124,10 +126,15 @@ export class Effects {
     if (this.smoke) for (let i = 0; i < 12; i++) this.smoke.puff(x, y, z, (Math.random() - 0.5) * r * 2.4, Math.random() * r * 1.3, (Math.random() - 0.5) * r * 2.4, 1 + Math.random() * 0.8, r * 0.42, 0.5, 0.22 + Math.random() * 0.25);
     this.burst(x, y, z, 26, 0xf2b04a, 6, 0.12, 0.7); if (!this.smoke) this.burst(x, y, z, 18, 0x4a4540, 3.5, 0.26, 1.1, 0, 1, 0, 2);
   }
+  /** Geschosse mit eigener Form: Bolzen, Sägeblatt, Haftbombe. Der View setzt, woher Form und Material kommen */
+  shape: ((w: number) => THREE.BufferGeometry | undefined) | null = null; shapeMat: THREE.Material | null = null;
   hole(x: number, y: number, z: number, r: number, t: number) { this.holes.push({ x, y, z, r, t }); }
-  projectiles(l: { w: number; x: number; y: number; z: number }[], dt: number) {
+  projectiles(l: { id: number; w: number; x: number; y: number; z: number }[], dt: number) {
     while (this.balls.length < l.length) { const b = new THREE.Mesh(this.ballGeo, this.ballMats[0]); this.balls.push(b); this.group.add(b); }
-    this.balls.forEach((b, i) => { b.visible = i < l.length; if (b.visible) { const p = l[i], h = p.w === 24 ? this.holes.find((q) => Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 0.6) : null, [k, big] = h ? [5, 3.2 + Math.sin(h.t * 25) * 0.4] : BALLS[p.w] ?? [0, 1]; b.material = this.ballMats[k]; b.scale.setScalar(big); b.position.set(p.x, p.y, p.z);
+    this.balls.forEach((b, i) => { b.visible = i < l.length; if (b.visible) { const p = l[i], h = p.w === 24 ? this.holes.find((q) => Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 0.6) : null, [k, big] = h ? [5, 3.2 + Math.sin(h.t * 25) * 0.4] : BALLS[p.w] ?? [0, 1]; const own = FORMED.has(p.w) ? this.shape?.(p.w) : undefined, was = b.userData.id === p.id; b.geometry = own ?? this.ballGeo; b.material = own ? this.shapeMat! : this.ballMats[k]; b.scale.setScalar(own ? FORMED.get(p.w)! : big);
+      if (own) { const dx = p.x - b.position.x, dy = p.y - b.position.y, dz = p.z - b.position.z; if (was && dx * dx + dy * dy + dz * dz > 1e-5) { if (p.w === 36) b.rotation.set(0, b.rotation.y + dt * 34, 0); else b.lookAt(b.position.x - dx, b.position.y - dy, b.position.z - dz); } b.visible = was; }
+      b.userData.id = p.id; b.position.set(p.x, p.y, p.z);
+      if (own) { if (p.w === 30) { if (Math.random() < 0.7) this.burst(p.x, p.y, p.z, 1, 0xffffff, 0.1, 0.018, 0.22, 0, 0, 0, 0); } else if (p.w === 36 && Math.random() < 0.35) this.sparks.spray(p.x, p.y, p.z, 1, 0xffc46a, 1.2, 0.25, 0.025, 0, 0, 0, 5); return; }
       if (ENERGY[p.w]) { if (!h) this.energy.trail(p.w, p.x, p.y, p.z, dt); } else if (k !== 1 && Math.random() < 0.6) this.burst(l[i].x, l[i].y, l[i].z, 1, 0xd8cdb8, 0.4, 0.09, 0.4, 0, 0, 0, 0); } });
   }
   update(dt: number) {
@@ -175,5 +182,5 @@ export class Effects {
     }
     for (const b of this.booms) if (b.t > 0) { b.t -= dt; const f = 1 - b.t / 0.28; b.mesh.visible = b.t > 0; b.mesh.scale.setScalar(0.4 + b.r * 0.9 * Math.sqrt(Math.min(1, f))); (b.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - f) * 0.7; }
   }
-  dispose() { this.group.traverse((o) => { const k = o as THREE.Mesh; if (k.isMesh) { k.geometry.dispose(); (k.material as THREE.Material).dispose(); } }); this.ballGeo.dispose(); this.ballMats.forEach((q) => q.dispose()); }
+  dispose() { this.group.traverse((o) => { const k = o as THREE.Mesh; if (k.isMesh) { k.geometry.dispose(); (k.material as THREE.Material).dispose(); } }); this.balls.forEach((b) => (b.geometry = this.ballGeo)); this.ballGeo.dispose(); this.ballMats.forEach((q) => q.dispose()); }
 }
