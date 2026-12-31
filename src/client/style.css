@@ -70,6 +70,7 @@ input[type=checkbox] { appearance: none; width: 52px; height: 24px; justify-self
 
 /* Ein Strich pro Schuss: eine Sekunde Dauerfeuer */
 #bench { gap: 10px; }
+#gunbar { display: grid; grid-template-columns: 52px 1fr 52px; gap: 4px; } #gunbar button { background: var(--hell); font-weight: 700; padding: 10px 12px 11px; } #gunbar button:hover:not([aria-expanded=true]) { background: #fff; } #gunbar svg { width: 16px; height: 16px; fill: currentColor; display: block; margin: 0 auto; } #gunlist { display: grid; gap: 10px; } #gunlist[hidden] { display: none; }
 .rack { display: flex; flex-wrap: wrap; gap: 4px; } .rack button { flex: 1 0 auto; padding: 7px 11px 8px; font-weight: 700; background: var(--hell); } #sideguns button { font-size: 14px; padding: 5px 9px 6px; } .rack button:hover:not([aria-checked=true]), .parts button:hover:not([aria-checked=true]), #skins button:hover:not([aria-checked=true]) { background: #fff; }
 #gunhead { display: grid; grid-template-columns: 1fr 200px; column-gap: 16px; align-items: center; margin-top: 10px; } #sheet #gunname { font-size: 30px; }
 .slotrow { display: grid; grid-template-columns: 84px 1fr; gap: 10px; padding: 5px 0; } #slots h4 { padding-top: 8px; font-size: 16px; } .parts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }

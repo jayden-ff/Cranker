@@ -69,13 +69,14 @@ export class Arsenal {
   /** So sieht die Waffe gerade aus, auch wenn man etwas nur anprobiert */
   get kit() { return this.look ?? this.me.kit(this.weapon); }
 
-  open() { this.weapon = this.primary(); this.look = null; this.hint = ''; this.paint(); }
+  open() { this.weapon = this.primary(); this.look = null; this.hint = ''; this.list = false; this.paint(); }
 
   private need(w: number, s: Need) {
     const [k, h] = this.me.gun(w), left = (n: number, of: number) => Math.max(1, Math.ceil(of - n));
     if (s.level) return `ab Level ${s.level}`; if (s.kills) return `noch ${left(k, s.kills)} Abschüsse`; if (s.heads) return `noch ${left(h, s.heads)} Kopftreffer`;
     if (s.ducks) return `${s.ducks} goldene Enten`; if (s.wins) return `noch ${left(this.me.d.wins, s.wins)} Siege`; if (s.total) return `noch ${left(this.me.d.kills, s.total)} Abschüsse insgesamt`; return `Gold auf ${s.golds} Waffen, du hast ${this.me.golds}`;
   }
+  private take(i: number) { this.weapon = i; this.look = null; this.hint = ''; if (PRIMARIES.includes(i)) this.choose(i); this.play(i); this.paint(); }
   private set(kit: number, open: boolean, why: string) {
     if (open) { this.look = null; this.hint = ''; this.me.setKit(this.weapon, kit); this.changed(); } else { this.look = kit; this.hint = why; }
     this.click(); this.paint();
@@ -91,6 +92,7 @@ export class Arsenal {
     for (const w of WEAPONS) { if (!this.guns.includes(w.id)) continue; const own = this.me.kit(w.id), k = this.me.owned(w.id, cleanKit(w, own - looksOf(own) + look)); if (skinOf(k) !== skinOf(look)) miss++; this.me.setKit(w.id, k); }
     this.look = null; this.hint = miss ? `Übernommen. ${miss} Waffen haben den Skin ${SKINS[skinOf(look)].name} noch nicht und bekommen nur Farben und Anhänger.` : 'Alle Waffen sehen jetzt so aus.'; this.changed(); this.click(); this.paint();
   }
+  /** Ist die Waffenliste aufgeklappt? */ private list = false;
   private get guns() { return [...PRIMARIES, SIDEARM, ...REST]; }
   /** Nach dem Neuzeichnen soll die Tastatur dort weitermachen, wo sie war */
   private keep(run: () => void) { const a = document.activeElement as HTMLElement | null, k = a?.dataset.k; run(); if (k) $('bench').querySelector<HTMLElement>(`[data-k="${k}"]`)?.focus({ preventScroll: true }); }
@@ -100,8 +102,10 @@ export class Arsenal {
     const id = this.weapon, base = WEAPONS[id], kit = this.kit, w = fit(base, kit), own = this.me.kit(id);
     const racks = (box: string, list: number[]) => $(box).replaceChildren(...list.map((i) => {
       const b = el('button', '', WEAPONS[i].name) as HTMLButtonElement; b.dataset.k = `w${i}`; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(i === id));
-      b.onclick = () => { this.weapon = i; this.look = null; this.hint = ''; if (PRIMARIES.includes(i)) this.choose(i); this.play(i); this.paint(); }; return b;
+      b.onclick = () => { this.list = false; this.take(i); $('gunswap').focus({ preventScroll: true }); }; return b;
     }));
+    $('gunlist').hidden = !this.list; const swap = $('gunswap'); swap.setAttribute('aria-expanded', String(this.list)); swap.textContent = this.list ? 'Liste schließen' : `Andere Waffe (${this.guns.length})`; swap.onclick = () => { this.list = !this.list; this.click(); this.paint(); };
+    for (const [b, d] of [['gunprev', -1], ['gunnext', 1]] as const) $(b).onclick = () => { const l = this.guns; this.take(l[(l.indexOf(this.weapon) + d + l.length) % l.length]); };
     racks('guns', PRIMARIES); racks('sideguns', [SIDEARM, ...REST]);
 
     $('gunname').textContent = base.name; $('gunhint').textContent = base.hint;
