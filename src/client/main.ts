@@ -4,7 +4,8 @@ import '@fontsource/barlow/latin-700.css';
 import './style.css';
 import { World } from '../shared/collision';
 import { getMap, isMap, MAP_IDS, type MapId } from '../shared/maps';
-import { isMode, MODES, MODE_IDS, type ModeId } from '../shared/modes';
+import { GROUPS, isMode, MODES, MODE_IDS, type ModeGroup, type ModeId } from '../shared/modes';
+import { isMob } from '../shared/zombies';
 import { PRIMARIES, WEAPONS, type Weapon } from '../shared/weapons';
 import { Sound } from './audio';
 import { badgeArt, BADGES } from './badges';
@@ -113,7 +114,14 @@ function where() {
   $('maps').dataset.note = w === 'public' ? 'Öffentlich legt der Raum die Map fest' : getMap(pick.map).blurb; goLabel(); paintWhere();
 }
 function goLabel() { $('golabel').textContent = game ? 'Weiter' : pick.where !== 'friends' ? 'Spielen' : code() && (!peek || peek.mode) ? 'Beitreten' : 'Raum öffnen'; }
-radios($('modes'), MODE_IDS.map((m) => [m, MODES[m].name, MODES[m].blurb]), () => pick.mode, (v) => { pick.mode = v as ModeId; where(); });
+/** Immer nur eine Gruppe von Modi zeigen, sonst passt die Liste nicht auf den Bildschirm */
+let group: ModeGroup = MODES[pick.mode].group;
+function modeList() {
+  const l = MODE_IDS.filter((m) => MODES[m].group === group); $('modes').style.setProperty('--n', String(Math.max(6, l.length)));
+  radios($('modes'), l.map((m) => [m, MODES[m].name, MODES[m].blurb]), () => pick.mode, (v) => { pick.mode = v as ModeId; where(); });
+}
+modeList();
+const paintGroup = radios($('groups'), (Object.keys(GROUPS) as ModeGroup[]).map((g) => [g, GROUPS[g]]), () => group, (v) => { group = v as ModeGroup; if (MODES[pick.mode].group !== group) pick.mode = MODE_IDS.find((m) => MODES[m].group === group)!; modeList(); where(); crowdMarks(); });
 radios($('maps'), MAP_IDS.map((m) => [m, getMap(m).name]), () => pick.map, (v) => { pick.map = v as MapId; where(); if (!game && shown !== pick.map) backdrop(); });
 radios($('guns'), PRIMARIES.map((i) => [String(i), WEAPONS[i].name, WEAPONS[i].hint]), () => String(S.primary), (v) => { S.primary = Number(v); game?.loadout(S.primary, me.d.look); armName(); play(S.primary); });
 function armName() { $('armname').textContent = WEAPONS[S.primary].name; }
@@ -205,7 +213,7 @@ async function start() {
   const friends = pick.where === 'friends';
   if (!game && friends && !S.name) { error('Gib dir noch einen Namen, damit deine Freunde dich erkennen.'); name.focus(); return; }
   if (!game && friends && code() && code().length < 4) { error('Der Raum-Code braucht mindestens 4 Zeichen.'); codeBox.focus(); return; }
-  let fresh = false; if (!game && friends && !code()) { fresh = true; codeBox.value = Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join(''); void navigator.clipboard?.writeText(link(codeBox.value)).catch(() => {}); }
+  let fresh = false, copied = false; if (!game && friends && !code()) { fresh = true; codeBox.value = Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join(''); void navigator.clipboard?.writeText(link(codeBox.value)).then(() => (copied = true), () => {}); }
   if (input.touch) void document.documentElement.requestFullscreen?.().then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.('landscape')).catch(() => {});
   // Erst die Maus, dann das Vollbild: das Vollbild verbraucht den Klick, danach gäbe der Browser die Maus nicht mehr her
   const locked = input.lock(document.body).then(async (ok) => { if (ok && !input.touch && S.full) await guardKeys(); return ok; });
@@ -216,7 +224,7 @@ async function start() {
       const conn = pick.where !== 'local' ? await onlineConn({ name: S.name, token: S.token, primary: S.primary, look: me.d.look, room: friends ? code() : null, mode: pick.mode, map: friends ? pick.map : null, fill: Math.min(10, pick.bots + 1), skill: pick.skill }) : localConn(S.name || 'Du', S.primary, pick.map, pick.mode, pick.skill, pick.bots, me.d.look);
       game = new Game(conn, view, input, hud, sound, S, new Feats(me, sound, S, input.touch)); game.onEnd = (w) => leave(w); game.onRoom = () => { if (!$('menu').hidden) roomPanel(); };
       const g = game; g.onUpdate = () => reload(g.room);
-      if (friends) { history.replaceState(null, '', `?raum=${code()}`); if (fresh) hud.note(`Raum ${code()} ist offen. Der Link für deine Freunde ist kopiert, mit Esc siehst du ihn wieder`, 7); }
+      if (friends) { history.replaceState(null, '', `?raum=${code()}`); if (fresh) hud.note(copied ? 'Raum offen. Der Link für deine Freunde ist kopiert' : `Raum ${code()} ist offen. ${input.touch ? 'Im Menü' : 'Mit Esc'} kannst du den Link kopieren`, 7); }
       if (!input.locked) showMenu(true);
     } catch (e) { if (fresh) codeBox.value = ''; input.unlock(); error(e instanceof Error ? e.message : 'Das hat nicht geklappt'); showMenu(true); b.disabled = false; return; }
     b.disabled = false;
@@ -239,7 +247,7 @@ $('invite').onclick = () => {
 const next = { mode: 'ffa' as ModeId, map: MAP_IDS[0] as MapId, fill: 6, skill: 0.3 }; let built = '';
 function roomPanel() {
   const g = game, r = g?.lobby, st = g?.state; if (!g || !r || !st) { $('room').hidden = true; return; } $('room').hidden = $('menu').hidden;
-  const boss = r.host === g.id, folk = st.players.filter((p) => !p.bot && (p.look ?? 0) < 4096), host = folk.find((p) => p.id === r.host), mine = st.players.find((p) => p.id === g.id), sides = MODES[g.mode].teams && MODES[g.mode].sides[0].name === 'Rot';
+  const boss = r.host === g.id, folk = st.players.filter((p) => !p.bot && !isMob(p.look)), host = folk.find((p) => p.id === r.host), mine = st.players.find((p) => p.id === g.id), sides = MODES[g.mode].teams && MODES[g.mode].sides[0].name === 'Rot';
   $('roomname').textContent = g.local ? MODES[g.mode].name : r.open ? 'Öffentlicher Raum' : `Raum ${g.room}`; $('invite').hidden = g.local; $('crew').hidden = g.local;
   $('crew').replaceChildren(...folk.map((p) => { const l = el('li', p.id === g.id ? 'me' : '', p.name), t = [p.id === r.host ? 'Gastgeber' : '', p.idle && p.id !== g.id ? 'im Menü' : ''].filter(Boolean).join(', '); if (sides) l.style.borderColor = '#' + p.color.toString(16).padStart(6, '0'); if (t) l.append(el('span', '', t)); return l; }));
   $('swap').hidden = !sides || !!st.over || !mine; if (mine) $('swap').textContent = `Zu ${MODES[g.mode].sides[1 - mine.team]?.name ?? ''} wechseln`;
@@ -250,9 +258,11 @@ function roomPanel() {
   const key = [boss, r.mode, r.map, r.fill, r.skill, g.room].join(); if (!boss || key === built) return; built = key;
   Object.assign(next, { mode: r.mode, map: r.map, fill: r.fill, skill: r.skill });
   $('hostopts').replaceChildren(
-    select('Modus', MODE_IDS.map((m) => [m, MODES[m].name]), next.mode, (v) => (next.mode = v as ModeId)), select('Map', MAP_IDS.map((m) => [m, getMap(m).name]), next.map, (v) => (next.map = v as MapId)),
+    modeSelect(), select('Map', MAP_IDS.map((m) => [m, getMap(m).name]), next.map, (v) => (next.map = v as MapId)),
     range('Mit Bots auffüllen', 1, g.local ? 12 : 10, 1, next.fill, (v) => (v === 1 ? 'aus' : `bis ${v}`), (v) => (next.fill = v)), range('Stärke der Bots', 0, 1, 0.05, next.skill, pc, (v) => (next.skill = v)));
 }
+/** Modi nach Gruppen sortiert, so findet man in der langen Liste etwas */
+function modeSelect() { const l = select('Modus', [], '', (v) => (next.mode = v as ModeId)), s = l.querySelector('select')!; for (const g of Object.keys(GROUPS) as ModeGroup[]) { const o = document.createElement('optgroup'); o.label = GROUPS[g]; for (const m of MODE_IDS) if (MODES[m].group === g) o.append(new Option(MODES[m].name, m)); s.append(o); } s.value = next.mode; return l; }
 $('restart').onclick = () => { game?.say({ t: 'start', ...next }); void start(); };
 $('swap').onclick = () => { game?.say({ t: 'team' }); void start(); };
 // Browser erlauben Ton erst nach der ersten Berührung
@@ -260,13 +270,15 @@ addEventListener('pointerdown', () => { sound.start(); sound.music(!$('menu').hi
 addEventListener('pagehide', () => me.save());
 const saidWhere = (localStorage.getItem('cranker.pick') ?? '').includes('"where"');
 try { if (sessionStorage.getItem('cranker.neu')) { sessionStorage.removeItem('cranker.neu'); error('Cranker wurde gerade erneuert. Ein Klick und du bist wieder dabei.'); } } catch { /* egal */ }
-if (isMode(q.get('modus'))) pick.mode = q.get('modus') as ModeId;
+if (isMode(q.get('modus'))) { pick.mode = q.get('modus') as ModeId; group = MODES[pick.mode].group; modeList(); paintGroup(); }
 void onlineAvailable().then((ok) => { const b = $('where').querySelectorAll<HTMLButtonElement>('[data-v=friends], [data-v=public]'); b.forEach((x) => (x.disabled = !ok)); $('netinfo').textContent = ok ? '' : 'Online geht, sobald das Spiel auf Cloudflare läuft.'; $('netinfo').hidden = ok; if (!ok) pick.where = 'local'; else { if (invite) pick.where = 'friends'; else if (!saidWhere) pick.where = 'public'; void crowd(); } if (ok && invite) lookUp(true); else where(); });
 /** Zeigt an den Modi, wo gerade jemand spielt. Höchstens eine Anfrage pro Minute und nur im Menü. */
-let asked = 0;
+let asked = 0, online: Record<string, number> = {};
 async function crowd() {
-  asked = performance.now(); const n = await playing();
-  $('modes').querySelectorAll<HTMLElement>('button').forEach((b) => { const c = n[b.dataset.v!] ?? 0; b.dataset.n = c ? `${c} online` : ''; });
+  asked = performance.now(); online = await playing(); crowdMarks();
+}
+function crowdMarks() {
+  $('modes').querySelectorAll<HTMLElement>('button').forEach((b) => { const c = online[b.dataset.v!] ?? 0; b.dataset.n = c ? `${c} online` : ''; });
 }
 setInterval(() => { if (asked && !game && !document.hidden && performance.now() - asked > 60000) void crowd(); }, 5000);
 where();

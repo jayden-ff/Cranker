@@ -11,7 +11,16 @@ export const BACKS: Look[] = [{ name: 'Rucksack', level: 1 }, { name: 'Schwert',
 export const packLook = (head: number, back: number, outfit = 0) => head | (back << 4) | (outfit << 7);
 export const headOf = (l: number) => l & 15;
 export const backOf = (l: number) => (l >> 4) & 7;
-export const outfitOf = (l: number) => l >> 7;
-export const cleanLook = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && headOf(v) < HEADS.length && backOf(v) < BACKS.length && outfitOf(v) < OUTFITS.length ? v : 0);
+export const outfitOf = (l: number) => (l >> 7) & 31;
+export const cleanLook = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 4096 && headOf(v) < HEADS.length && backOf(v) < BACKS.length && outfitOf(v) < OUTFITS.length ? v : 0);
 /** Für Bots: irgendein gültiges Aussehen */
 export const anyLook = (rnd: () => number) => packLook(Math.floor(rnd() * HEADS.length), Math.floor(rnd() * BACKS.length), Math.floor(rnd() * OUTFITS.length));
+
+// ---- Gestalt ----
+/** Manche Modi verändern die Figur. Das steht im Aussehen ab Bit 16 und kommt immer vom Server, nie vom Spieler. */
+export const Form = { NONE: 0, GIANT: 1, MINI: 2, HEAD: 3 } as const;
+const SIZES = [1, 1.7, 0.6, 1];
+export const formOf = (l = 0) => l >> 16;
+export const sizeOf = (l = 0) => SIZES[formOf(l)] ?? 1;
+/** So viel größer ist der Kopf */
+export const skullOf = (l = 0) => (formOf(l) === Form.HEAD ? 2 : 1);

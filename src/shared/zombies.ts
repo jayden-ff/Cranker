@@ -1,26 +1,43 @@
-import { Btn, EYE, SERVER_HZ, type Cmd } from './constants';
+import { Btn, EYE, HEIGHT, SERVER_HZ, type Cmd } from './constants';
+import { sizeOf } from './looks';
 import { clamp } from './math';
 import { Fx, heightOf } from './movement';
 import type { Nav } from './nav';
 import type { Player, Room } from './room';
+import type { Aura } from './protocol';
 import { magOf, newGun, NO_PERKS, WEAPONS, type Perks } from './weapons';
 
 // ---- Gegner ----
 
-export interface Kind { name: string; hp: number; /** Anteil vom Lauftempo der Spieler */ speed: number; damage: number; scale: number; reach: number; /** Sekunden vom Ausholen bis zum Schlag */ wind: number; cool: number; /** ab welcher Welle und wie häufig */ from: number; often: (wave: number) => number; colors: number[] }
-export const RUNNER = 0, SPRINTER = 1, BRUTE = 2, SPITTER = 3, BOMBER = 4, BOSS = 5;
+export interface Kind { name: string; hp: number; /** Anteil vom Lauftempo der Spieler */ speed: number; damage: number; scale: number; reach: number; /** Sekunden vom Ausholen bis zum Schlag */ wind: number; cool: number; /** ab welcher Welle und wie häufig */ from: number; often: (wave: number) => number; colors: number[]; /** so viele kommen auf einmal */ pack?: number; /** Abstand, den er zum Spieler hält */ keep?: number; /** Mehrzahl, wenn nur diese Sorte kommt */ many?: string; /** wirft einen beim Schlag um */ heavy?: boolean; /** Ansage. Wer eine hat, ist ein Boss */ boss?: string }
+export const RUNNER = 0, SPRINTER = 1, BRUTE = 2, SPITTER = 3, BOMBER = 4, BOSS = 5, IMP = 6, LEAPER = 7, GUARD = 8, HEALER = 9, SCREAMER = 10, SPLITTER = 11, BLINKER = 12, FROST = 13, QUEEN = 14;
 export const KINDS: Kind[] = [
   { name: 'Läufer', hp: 55, speed: 0.5, damage: 12, scale: 1, reach: 1.8, wind: 0.38, cool: 0.7, from: 1, often: () => 10, colors: [0x7da05a, 0x8fa86a] },
   { name: 'Sprinter', hp: 36, speed: 0.84, damage: 9, scale: 0.92, reach: 1.7, wind: 0.26, cool: 0.55, from: 2, often: (w) => 3 + w * 0.4, colors: [0xa8b08c, 0x9aa67a] },
-  { name: 'Brocken', hp: 300, speed: 0.4, damage: 30, scale: 1.35, reach: 2.5, wind: 0.65, cool: 0.9, from: 6, often: (w) => 1 + w * 0.12, colors: [0x5f7f4c, 0x6b8a50] },
-  { name: 'Spucker', hp: 60, speed: 0.48, damage: 16, scale: 1, reach: 22, wind: 0.6, cool: 2.4, from: 4, often: () => 2.5, colors: [0xb3c04a, 0xa5b83c] },
+  { name: 'Brocken', hp: 300, speed: 0.4, damage: 30, scale: 1.35, reach: 2.5, wind: 0.65, cool: 0.9, from: 6, often: (w) => 1 + w * 0.12, colors: [0x5f7f4c, 0x6b8a50], heavy: true },
+  { name: 'Spucker', hp: 60, speed: 0.48, damage: 16, scale: 1, reach: 22, wind: 0.6, cool: 2.4, keep: 13, from: 4, often: () => 2.5, colors: [0xb3c04a, 0xa5b83c] },
   { name: 'Platzer', hp: 45, speed: 0.7, damage: 40, scale: 1.12, reach: 2.2, wind: 0.6, cool: 1, from: 3, often: () => 2.5, colors: [0xc98a4a, 0xb87a44] },
-  { name: 'Koloss', hp: 1300, speed: 0.52, damage: 36, scale: 1.9, reach: 3.4, wind: 0.6, cool: 1, from: 99, often: () => 0, colors: [0x4f7a5c, 0x6a5f86] },
+  { name: 'Koloss', hp: 1300, speed: 0.52, damage: 36, scale: 1.9, reach: 3.4, wind: 0.6, cool: 1, from: 99, often: () => 0, colors: [0x4f7a5c, 0x6a5f86], heavy: true, boss: 'Der Koloss kommt' },
+  { name: 'Winzling', hp: 16, speed: 0.7, damage: 5, scale: 0.6, reach: 1.5, wind: 0.24, cool: 0.6, from: 4, often: () => 1.4, colors: [0xb98f7c], many: 'Winzlinge', pack: 3 },
+  { name: 'Springer', hp: 50, speed: 0.58, damage: 14, scale: 0.95, reach: 1.8, wind: 0.34, cool: 0.7, from: 7, often: () => 2.2, colors: [0x7f8fb0] },
+  { name: 'Schildträger', hp: 95, speed: 0.44, damage: 16, scale: 1.08, reach: 2, wind: 0.45, cool: 0.8, from: 9, often: () => 1.8, colors: [0x8a9474] },
+  { name: 'Heiler', hp: 70, speed: 0.5, damage: 8, scale: 1.05, reach: 1.7, wind: 0.4, cool: 0.9, from: 8, often: () => 0.9, colors: [0xcfd8c0], keep: 11 },
+  { name: 'Schreier', hp: 60, speed: 0.55, damage: 9, scale: 1.05, reach: 1.7, wind: 0.4, cool: 0.8, from: 11, often: () => 1, colors: [0xb5a3a8], keep: 9 },
+  { name: 'Teiler', hp: 120, speed: 0.42, damage: 16, scale: 1.15, reach: 2, wind: 0.45, cool: 0.8, from: 6, often: () => 1.6, colors: [0xb5707f] },
+  { name: 'Teleporter', hp: 55, speed: 0.5, damage: 13, scale: 1, reach: 1.8, wind: 0.36, cool: 0.7, from: 12, often: () => 1.6, colors: [0x7a5fa8], many: 'Teleporter' },
+  { name: 'Eiszombie', hp: 85, speed: 0.46, damage: 12, scale: 1.05, reach: 1.9, wind: 0.42, cool: 0.8, from: 10, often: () => 1.6, colors: [0x9fd0e0], many: 'Eiszombies' },
+  { name: 'Königin', hp: 1150, speed: 0.42, damage: 30, scale: 1.75, reach: 3.1, wind: 0.6, cool: 1, from: 99, often: () => 0, colors: [0x8a4058], heavy: true, boss: 'Die Königin kommt' },
 ];
+/** Wellen, in denen nur eine Sorte kommt. Winzlinge und Sprinter gibt es schon früh */
+const THEMED = [IMP, SPRINTER, LEAPER, SPLITTER, BLINKER, BOMBER, FROST];
 /** Aussehen eines Zombies im Netz: MOB + Art */
 export const MOB = 4096;
-export const isMob = (look = 0) => look >= MOB;
-export const scaleOf = (look = 0) => (look >= MOB ? KINDS[look & 7].scale : 1);
+export const isMob = (look = 0) => (look & MOB) !== 0;
+export const kindOf = (look: number) => KINDS[look & 15] ?? KINDS[RUNNER];
+export const isBoss = (look = 0) => isMob(look) && !!kindOf(look).boss;
+/** Bit im Aussehen: der Schild ist zerbrochen */
+export const BROKEN = 16;
+export const scaleOf = (look = 0) => (isMob(look) ? kindOf(look).scale : sizeOf(look));
 /** Geschoss des Spuckers. Steht in der Waffenliste, ist aber nirgends wählbar */
 export const ACID = 26;
 const ALIVE = 22, STOMP_R = 7;
@@ -31,7 +48,15 @@ export interface Mob {
   node: number; from: number; re: number; stuck: number; lx: number; lz: number; lt: number; veer: number;
   /** Brandmunition: wer, wie viel pro Sekunde, wie lange noch */
   burn: { by: Player; dps: number; t: number } | null; burnT: number;
+  /** Besondere Fähigkeit: läuft gerade, Sekunden bis zur nächsten, im Sprung */
+  trick: boolean; trickT: number; leap: boolean;
+  /** Was der Schild noch aushält, und wie lange ein Schrei ihn noch antreibt */
+  guard: number; rush: number;
 }
+export const newMob = (kind: number, max: number, speed: number, x: number, z: number): Mob => ({
+  kind, max, speed, pace: 1, target: null, sees: false, look: 0, wind: 0, cool: 0.4, stomp: false, stompT: 5, node: -1, from: -1, re: 0, stuck: 0, lx: x, lz: z, lt: 0, veer: 0, burn: null, burnT: 0,
+  trick: false, trickT: 1.5, leap: false, guard: kind === GUARD ? max * 1.6 : 0, rush: 0,
+});
 
 // ---- Upgrades ----
 
@@ -111,11 +136,11 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 export class Horde {
   wave = 0; pause = FIRST;
   private todo: number[] = []; private spawnT = 0; private flow: Flow; private flowT = 0; private mobs: Player[] = []; private busy = false;
-  private hp = 1; private dmg = 1; private quick = 1;
+  private births: { kind: number; x: number; y: number; z: number }[] = []; private hp = 1; private dmg = 1; private quick = 1;
 
   constructor(private room: Room, private nav: Nav, private rnd: () => number, private skill: number) { this.flow = new Flow(nav); }
 
-  get left() { return this.todo.length + this.mobs.filter((m) => m.alive).length; }
+  get left() { return this.todo.reduce((n, k) => n + (KINDS[k].pack ?? 1), 0) + this.births.length + this.mobs.filter((m) => m.alive).length; }
   private people() { return [...this.room.players.values()].filter((p) => !p.mob); }
 
   /** Jemand steigt ein. Wer später kommt, darf die verpassten Upgrades nachholen */
@@ -161,6 +186,8 @@ export class Horde {
     if (!folk.length) return;
     if (!alive.length && this.pause <= 0) { room.finish(`Welle ${this.wave} erreicht`); return; }
     this.flowT -= dt; if (this.flowT <= 0 && alive.length) { this.flowT = 0.35; this.flow.update(alive.map((p) => this.nav.nearest(p.move.x, p.move.y, p.move.z))); }
+    // Nachwuchs erst hier, damit ihn die Explosion, die ihn freisetzt, nicht gleich mit erwischt
+    for (const b of this.births.splice(0)) this.put(b.kind, b);
     if (this.pause > 0) {
       if (folk.every((p) => !p.run!.offer && p.run!.due <= 0)) this.pause = Math.min(this.pause, 3);
       if ((this.pause -= dt) <= 0) this.start(folk);
@@ -179,10 +206,13 @@ export class Horde {
     for (const p of folk) for (let i = 0; i < 12 && p.run!.offer; i++) this.pick(p, 0);
     this.hp = (1 + 0.11 * (n - 1)) * 1.06 ** Math.max(0, n - 10) * (0.65 + 0.7 * s); this.dmg = 0.55 + 0.8 * s + 0.025 * n; this.quick = 1 + Math.min(0.25, n * 0.012);
     const boss = n % 5 === 0 ? 1 + Math.floor(n / 15) : 0, size = Math.min(100, Math.round((5 + 2.4 * n) * (0.75 + 0.5 * s) * (1 + 0.6 * (crew - 1)) * (boss ? 0.6 : 1)));
-    const pool = KINDS.map((k, i) => [i, n >= k.from ? k.often(n) : 0] as const), sum = pool.reduce((a, [, w]) => a + w, 0);
+    const only = n >= 8 && n % 5 === 3 ? THEMED[Math.floor(this.rnd() * THEMED.length)] : -1, pool = KINDS.map((k, i) => [i, only >= 0 ? (i === only ? 1 : 0) : n >= k.from ? k.often(n) : 0] as const), sum = pool.reduce((a, [, w]) => a + w, 0);
     this.todo = Array.from({ length: size }, () => { let x = this.rnd() * sum; for (const [i, w] of pool) if ((x -= w) < 0) return i; return RUNNER; });
-    for (let i = 0; i < boss; i++) this.todo.splice(Math.floor(this.todo.length * 0.6), 0, BOSS);
-    this.spawnT = 0.5; this.room.news(boss ? 'boss' : 'wave', 0, n);
+    // Rudel zählen als mehrere, sonst wird die Welle zu voll
+    if (only >= 0 && KINDS[only].pack) this.todo.length = Math.ceil(this.todo.length / 2);
+    // Die Bosse wechseln sich ab, ab Welle 15 kommen beide
+    const chief = n % 10 === 0 ? QUEEN : BOSS; for (let i = 0; i < boss; i++) this.todo.splice(Math.floor(this.todo.length * 0.6), 0, i % 2 ? BOSS + QUEEN - chief : chief);
+    this.spawnT = 0.5; this.room.news(boss ? 'boss' : only >= 0 ? 'only' : 'wave', boss ? chief : Math.max(0, only), n);
   }
 
   /** Welle geschafft: alle heilen, Tote stehen auf, neue Karten */
@@ -207,15 +237,23 @@ export class Horde {
   }
 
   private raise(kind: number, alive: Player[]) {
-    const k = KINDS[kind], at = this.place(alive), crew = kind === BOSS ? 1 + 0.7 * (this.people().length - 1) : 1, max = k.hp * this.hp * crew;
-    const mob: Mob = { kind, max, speed: k.speed * this.quick * (0.92 + this.rnd() * 0.16), pace: 1, target: null, sees: false, look: 0, wind: 0, cool: 0.4, stomp: false, stompT: 5, node: -1, from: -1, re: 0, stuck: 0, lx: at.x, lz: at.z, lt: 0, veer: 0, burn: null, burnT: 0 };
-    this.mobs.push(this.room.addMob(k.name, mob, k.colors[Math.floor(this.rnd() * k.colors.length)], at.x, at.y, at.z));
+    const at = this.place(alive), n = KINDS[kind].pack ?? 1, w = this.room.world;
+    for (let i = 0; i < n; i++) this.put(kind, i ? this.beside(at, i * 2.1, 0.9, w) : at);
+  }
+  /** Freie Stelle neben einem Punkt, sonst der Punkt selbst */
+  private beside(at: { x: number; y: number; z: number }, a: number, r: number, w = this.room.world) {
+    const x = at.x + Math.cos(a) * r, z = at.z + Math.sin(a) * r, y = w.floor(x, at.y + 0.5, z); return Math.abs(y - at.y) < 0.6 && w.free(x, y + 0.02, z, HEIGHT) && w.sees(at.x, at.y + 0.6, at.z, x, y + 0.6, z) ? { x, y, z } : at;
+  }
+  private put(kind: number, at: { x: number; y: number; z: number }) {
+    const k = KINDS[kind], crew = k.boss ? 1 + 0.7 * (this.people().length - 1) : 1;
+    this.mobs.push(this.room.addMob(k.name, newMob(kind, k.hp * this.hp * crew, k.speed * this.quick * (0.92 + this.rnd() * 0.16), at.x, at.z), k.colors[Math.floor(this.rnd() * k.colors.length)], at.x, at.y, at.z));
   }
 
   // ---- Was die Upgrades im Kampf tun ----
 
   /** Schaden an einem Zombie: hier wirken die Upgrades des Schützen. Gibt den fertigen Schaden zurück */
-  boost(o: Player, by: Player, d: number, head: boolean, x: number, y: number, z: number): number {
+  boost(o: Player, by: Player, d: number, head: boolean, x: number, y: number, z: number, w = -1): number {
+    d = this.guard(o, by, d, head, w);
     const lv = by.run?.lv; if (!lv || this.busy) return d;
     d *= 1 + lv[U.DAMAGE] * 0.25; if (head) d *= 1 + lv[U.HEAD] * 0.4;
     if (lv[U.CRIT] && this.rnd() < lv[U.CRIT] * 0.08) d *= 3;
@@ -224,6 +262,14 @@ export class Horde {
     if (lv[U.CHAIN] && this.rnd() < lv[U.CHAIN] / 8) this.quietly(() => this.room.arc(o, by, d * 0.6, { n: 2, r: 7, k: 0.75 }, 20, [x, y, z]));
     return d;
   }
+  /** Der Schild fängt Schüsse von vorn ab. Kopf, Rücken und alles, was explodiert, gehen daran vorbei */
+  private guard(o: Player, by: Player, d: number, head: boolean, w: number) {
+    const b = o.mob!; if (b.guard <= 0 || head || this.busy || w < 0 || WEAPONS[w]?.proj) return d;
+    const dx = by.move.x - o.move.x, dz = by.move.z - o.move.z, l = Math.hypot(dx, dz) || 1; if ((-Math.sin(o.yaw) * dx - Math.cos(o.yaw) * dz) / l < 0.3) return d;
+    b.guard -= d; if (b.guard <= 0) { o.look |= BROKEN; this.room.touch(); this.aura('break', o.move, 1); }
+    return d * 0.1;
+  }
+  private aura(k: Aura, m: { x: number; y: number; z: number }, r: number) { this.room.emit({ e: 'aura', k, x: r2(m.x), y: r2(m.y), z: r2(m.z), r }); }
   /** Folgeschäden sollen nicht selbst wieder Upgrades auslösen */
   private quietly(f: () => void) { const was = this.busy; this.busy = true; f(); this.busy = was; }
 
@@ -238,6 +284,8 @@ export class Horde {
   died(o: Player, by: Player | null) {
     const m = o.mob!, { x, y, z } = o.move; o.respawn = 0.35;
     if (m.kind === BOMBER && by) this.blast(x, y + 0.8, z, 3.6, 70 * this.hp, by, o, false);
+    if (m.kind === SPLITTER) for (let i = 0; i < 3; i++) this.births.push({ kind: IMP, ...this.beside(o.move, i * 2.1 + 0.5, 0.8) });
+    if (m.kind === FROST) { this.aura('frost', o.move, 3); for (const p of this.people()) if (p.alive && Math.hypot(p.move.x - x, p.move.y - y, p.move.z - z) < 3) p.move.slow = Math.max(p.move.slow, 1); }
     const lv = by?.run?.lv; if (!lv || !by!.alive) return;
     if (lv[U.LEECH]) by!.hp = Math.min(by!.maxHp, by!.hp + lv[U.LEECH] * 3);
     if (lv[U.BLAST] && m.kind !== BOMBER && this.rnd() < lv[U.BLAST] * 0.25) this.blast(x, y + 0.8, z, 3.4, Math.min(m.max, 400 * this.hp) * 0.7, by, o, false);
@@ -292,21 +340,25 @@ export class Horde {
       b.sees = !!b.target && w.sees(m.x, m.y + EYE, m.z, b.target.move.x, b.target.move.y + 1.2, b.target.move.z);
     }
     const t = b.target; if (!t) { b.wind = 0; return c; }
-    const tx = t.move.x - m.x, ty = t.move.y - m.y, tz = t.move.z - m.z, d = Math.hypot(tx, tz), face = Math.atan2(-tx, -tz), boss = b.kind === BOSS, close = 0.62 * (1 + k.scale);
+    const tx = t.move.x - m.x, ty = t.move.y - m.y, tz = t.move.z - m.z, d = Math.hypot(tx, tz), face = Math.atan2(-tx, -tz), boss = b.kind === BOSS, keep = k.keep ?? 0, close = 0.62 * (1 + k.scale);
 
     // Ausholen, dann zuschlagen
     if (boss) b.stompT -= dt;
+    b.trickT -= dt; b.rush = Math.max(0, b.rush - dt);
+    // Mitten im Sprung: nur noch fliegen, beim Aufkommen gleich zuschlagen
+    if (b.leap) { c.yaw = face; if (!m.grounded) return c; b.leap = false; b.cool = 0; }
     if (b.wind > 0) {
-      b.wind -= dt; c.buttons |= Btn.AIM; c.yaw = face; b.pace = b.stomp || b.kind === BRUTE || b.kind === SPITTER ? 0.05 : 0.5;
+      b.wind -= dt; c.buttons |= Btn.AIM; c.yaw = face; b.pace = b.stomp || b.trick || b.kind === BRUTE || b.kind === SPITTER ? 0.05 : 0.5;
       if (b.wind <= 0) this.strike(p, t, d, ty); else if (d > close) c.buttons |= Btn.F;
       return c;
     }
-    b.pace = 1; b.stomp = false;
+    b.pace = b.rush > 0 ? 1.4 : 1; b.stomp = b.trick = false;
+    if (b.trickT <= 0 && this.trick(p, t, d, ty)) return c;
     if (b.cool <= 0 && b.sees) {
       if (boss && b.stompT <= 0 && d < STOMP_R + 1 && m.grounded) { b.stomp = true; b.wind = 1; }
       else if (d < k.reach && (b.kind === SPITTER || Math.abs(ty) < 1.9)) b.wind = k.wind;
     }
-    if (b.kind === SPITTER && b.sees && d < 13) { c.yaw = face; return c; }
+    if (keep && b.sees && d < keep && d > k.reach + (b.kind === SPITTER ? -99 : 1.5)) { c.yaw = face; if (b.kind !== SPITTER && d < keep * 0.6) c.buttons |= Btn.B; return c; }
 
     // Richtung: nah und mit freiem Blick direkt, sonst dem Feld nach
     let gx = tx, gz = tz, jump = false;
@@ -340,11 +392,59 @@ export class Horde {
     return c;
   }
 
+  /** Besondere Fähigkeiten. true = dieser Tick ist damit verbraucht */
+  private trick(p: Player, t: Player, d: number, ty: number): boolean {
+    const b = p.mob!, m = p.move, room = this.room, wind = (s: number) => { b.trick = true; b.wind = s; return true; };
+    b.trickT = 0.2;
+    switch (b.kind) {
+      case LEAPER: return b.sees && m.grounded && d > 4.5 && d < 14 && Math.abs(ty) < 5 && wind(0.5);
+      case SCREAMER: return b.sees && d < 20 && this.mobs.some((o) => o !== p && o.alive && Math.hypot(o.move.x - m.x, o.move.z - m.z) < 12) && wind(0.9);
+      case QUEEN: return b.sees && d < 24 && wind(0.9);
+      case HEALER: {
+        const path: number[] = [];
+        for (const o of this.mobs) {
+          if (o === p || !o.alive || o.hp >= o.maxHp || path.length >= 18 || Math.hypot(o.move.x - m.x, o.move.y - m.y, o.move.z - m.z) > 10) continue;
+          o.hp = Math.min(o.maxHp, o.hp + (isBoss(o.look) ? 0.02 : 0.15) * o.maxHp); path.push(m.x, m.y + 1.5, m.z, o.move.x, o.move.y + scaleOf(o.look), o.move.z);
+        }
+        if (path.length) { b.trickT = 1.6; room.emit({ e: 'heal', p: path.map(r2) }); } return false;
+      }
+      case BLINKER: {
+        if (d < 7 || d > 32) return false; const { nodes, main } = this.nav; let best = -1, bs = Infinity;
+        // Nah heran, aber nie direkt in den Rücken
+        for (let i = 0; i < 40; i++) { const k = main[Math.floor(this.rnd() * main.length)], n = nodes[k], l = Math.hypot(n.x - t.move.x, n.z - t.move.z); if (l < 4.5 || l > d - 2 || Math.abs(n.y - t.move.y) > 2) continue; const s = l + this.rnd() * 3; if (s < bs) { bs = s; best = k; } }
+        if (best < 0) return false; const n = nodes[best]; this.aura('blink', m, 1); Object.assign(m, { x: n.x, y: n.y, z: n.z, vx: 0, vy: 0, vz: 0, grounded: true }); this.aura('blink', m, 1);
+        b.node = -1; b.re = 0; b.stuck = 0; b.cool = 0.7; b.trickT = 4 + this.rnd() * 2; p.hist = []; return true;
+      }
+    }
+    b.trickT = 1e9; return false;
+  }
+
+  /** Das Ausholen ist vorbei, jetzt passiert es */
+  private perform(p: Player, t: Player, d: number, ty: number) {
+    const b = p.mob!, m = p.move; b.trick = false; b.cool = 0.5;
+    if (b.kind === LEAPER) {
+      const T = clamp(d / 13, 0.5, 1), g = 23; b.trickT = 3 + this.rnd() * 2; b.leap = true;
+      m.vx = (t.move.x - m.x) / d * Math.max(0, d - 1.2) / T; m.vz = (t.move.z - m.z) / d * Math.max(0, d - 1.2) / T; m.vy = ty / T + g * T / 2; m.grounded = false;
+    } else if (b.kind === SCREAMER) {
+      b.trickT = 8; this.aura('scream', m, 12); for (const o of this.mobs) if (o.alive && o !== p && Math.hypot(o.move.x - m.x, o.move.z - m.z) < 12) o.mob!.rush = 4;
+    } else if (b.kind === QUEEN) {
+      b.trickT = 5.5; b.stomp = false;
+      // Abwechselnd Nachwuchs und ein Fächer aus Säure
+      if (this.rnd() < 0.5 && this.mobs.length < ALIVE - 2) { this.aura('brood', m, 2.5); for (let i = 0; i < 4; i++) this.births.push({ kind: IMP, ...this.beside(m, i * 1.57, 2) }); }
+      else for (let i = -2; i <= 2; i++) this.spit(p, t, d, i * 0.2);
+    }
+  }
+  private spit(p: Player, t: Player, d: number, turn = 0) {
+    const m = p.move, pr = WEAPONS[ACID].proj!, x = t.move.x - m.x, z = t.move.z - m.z, T = clamp(d / pr.speed, 0.25, 1.3), oy = m.y + 1.5 * scaleOf(p.look), vx = (x + t.move.vx * T * 0.6) / T, vz = (z + t.move.vz * T * 0.6) / T, s = Math.sin(turn), q = Math.cos(turn);
+    this.room.launch(p, ACID, m.x, oy, m.z, vx * q - vz * s, (t.move.y + 0.5 - oy) / T + pr.grav * T / 2, vx * s + vz * q);
+  }
+
   /** Neu auftauchen, ohne dass es als erledigt zählt */
   move(p: Player) { const at = this.place(this.people().filter((q) => q.alive)); Object.assign(p.move, { x: at.x, y: at.y, z: at.z, vx: 0, vy: 0, vz: 0, grounded: true }); p.mob!.node = -1; p.hist = []; this.room.emit({ e: 'rise', x: r2(at.x), y: r2(at.y), z: r2(at.z), r: scaleOf(p.look) }); }
 
   private strike(p: Player, t: Player, d: number, ty: number) {
     const b = p.mob!, k = KINDS[b.kind], m = p.move, room = this.room; b.cool = k.cool;
+    if (b.trick) { this.perform(p, t, d, ty); return; }
     if (b.stomp) {
       b.stomp = false; b.stompT = 6; room.emit({ e: 'stomp', x: r2(m.x), y: r2(m.y), z: r2(m.z), r: STOMP_R });
       // Wer in der Luft ist, dem passiert nichts
@@ -352,12 +452,10 @@ export class Horde {
       return;
     }
     if (b.kind === BOMBER) { this.blast(m.x, m.y + 0.9, m.z, 3.6, k.damage, null, p, true); room.kill(p, null, -1, false); return; }
-    if (b.kind === SPITTER) {
-      const pr = WEAPONS[ACID].proj!, x = t.move.x - m.x, z = t.move.z - m.z, T = clamp(d / pr.speed, 0.25, 1.3), oy = m.y + 1.5;
-      room.launch(p, ACID, m.x, oy, m.z, (x + t.move.vx * T * 0.6) / T, (t.move.y + 0.5 - oy) / T + pr.grav * T / 2, (z + t.move.vz * T * 0.6) / T); return;
-    }
+    if (b.kind === SPITTER) { this.spit(p, t, d); return; }
     if (d > k.reach + 0.5 || Math.abs(ty) > heightOf(m) + 0.5) return;
-    const push = b.kind === BRUTE || b.kind === BOSS ? 10 : 2.5; t.move.vx += (t.move.x - m.x) / (d || 1) * push; t.move.vz += (t.move.z - m.z) / (d || 1) * push; if (push > 5) { t.move.vy = Math.max(t.move.vy, 4); t.move.grounded = false; }
+    const push = k.heavy ? 10 : 2.5; t.move.vx += (t.move.x - m.x) / (d || 1) * push; t.move.vz += (t.move.z - m.z) / (d || 1) * push; if (push > 5) { t.move.vy = Math.max(t.move.vy, 4); t.move.grounded = false; }
+    if (b.kind === FROST && t.shield <= 0) t.move.slow = Math.max(t.move.slow, 1.2);
     room.damage(t, p, k.damage, -1, false, t.move.x, t.move.y + 1.2, t.move.z);
   }
 

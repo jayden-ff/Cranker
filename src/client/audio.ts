@@ -108,11 +108,14 @@ export class Sound {
   /** Knurren: tief und rau, große klingen tiefer */
   growl(near: number, pan: number, size = 1) { if (!this.ctx || near < 0.05) return; const g = near * near, f = (78 + Math.random() * 34) / size, l = 0.45 + Math.random() * 0.4; this.tone('sawtooth', l, 0.16 * g, f * 1.25, f * 0.7, pan); this.tone('sawtooth', l, 0.12 * g, f * 1.31, f * 0.74, pan, 0.01); this.hiss(l, 0.32 * g, 520 / size, 240 / size, 3.5, pan); }
   /** Ein Zombie geht zu Boden */
+  scream(near: number, pan: number) { if (!this.ctx || near < 0.03) return; const g = near * near; this.tone('sawtooth', 0.9, 0.16 * g, 620, 980, pan); this.tone('square', 0.9, 0.07 * g, 655, 890, pan, 0.02); this.hiss(0.9, 0.4 * g, 1800, 3200, 2.5, pan); }
   splat(near: number, pan: number, size = 1) { if (!this.ctx || near < 0.03) return; const g = near * near; this.hiss(0.18, 0.5 * g, 900 / size, 160, 0.9, pan, 'lowpass'); this.tone('sine', 0.16, 0.25 * g, 170 / size, 50, pan); }
   /** Neue Welle: zwei Hörner, beim Boss eines tiefer */
   horn(boss: boolean) { if (!this.ctx) return; (boss ? [87, 65, 65] : [131, 98]).forEach((f, i) => { this.tone('sawtooth', 0.9, 0.13, f, f * 0.97, 0, i * 0.32); this.tone('square', 0.9, 0.05, f * 2.01, f * 1.95, 0, i * 0.32); }); }
   pickup() { if (!this.ctx) return; [523, 784, 1047, 1568].forEach((f, i) => { this.tone('triangle', 0.25, 0.14, f, f, 0, i * 0.045); this.tone('sine', 0.4, 0.07, f * 2, f * 2, 0, i * 0.045); }); }
   stage() { if (!this.ctx) return; [440, 554, 659, 880].forEach((f, i) => this.tone('square', 0.09, 0.09, f, f, 0, i * 0.055)); }
+  /** Zündschnur der Bombe */
+  tick(near: number, pan: number, hot: boolean) { if (!this.ctx) return; const g = near * near; this.tone('square', 0.035, 0.12 * g, hot ? 1760 : 1175, hot ? 1500 : 990, pan); this.hiss(0.025, 0.14 * g, 5200, 3600, 2, pan); }
   boom(near: number, pan: number) { if (!this.ctx) return; const g = near * near; this.hiss(0.7, 1.1 * g, 900, 50, 0.4, pan, 'lowpass'); this.tone('sine', 0.5, 0.7 * g, 110, 28, pan); for (let i = 0; i < 3; i++) this.tone('triangle', 0.15, 0.07 * g, 1500 + i * 730, 1300 + i * 600, pan, 0.08 + i * 0.07); }
   /** Eigener Schuss: kurzer Druck im Bauch dazu, je nach Wucht der Waffe */
   thump(kick: number) { if (!this.ctx) return; const k = Math.min(1, kick / 0.05); this.tone('sine', 0.07 + k * 0.09, 0.18 + k * 0.4, 130 + k * 30, 42, 0); }

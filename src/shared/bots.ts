@@ -42,14 +42,14 @@ export class Bot {
     // Kurze Reichweite: zum Gegner hinlaufen statt auf Abstand zu bleiben
     const reach = w.range ?? (w.far < 30 ? w.far * 0.6 : 0);
     this.chase -= DT;
-    if (t && reach && this.chase <= 0 && Math.hypot(t.move.x - m.x, t.move.z - m.z) > reach * 0.6) {
+    if (t && reach && this.chase <= 0 && !room.shy(me, t) && Math.hypot(t.move.x - m.x, t.move.z - m.z) > reach * 0.6) {
       this.chase = 0.6;
       const p = nav.path(nav.nearest(m.x, m.y, m.z), nav.nearest(t.move.x, t.move.y, t.move.z));
       if (p) { this.path = p; this.i = Math.min(1, p.length); }
     }
     // Manche Ziele laufen weg oder verschwinden, da lohnt ein neuer Weg
     this.fresh -= DT;
-    if (this.fresh <= 0 && !t) { this.fresh = 1.5 + this.rnd(); if (room.botGoal(me)?.live) this.i = this.path.length; }
+    if (this.fresh <= 0 && (!t || room.shy(me, t))) { this.fresh = 1.5 + this.rnd(); if (room.botGoal(me)?.live) this.i = this.path.length; }
     if (this.i >= this.path.length) this.route(me, room, nav);
     let tx = m.x, tz = m.z, ty = m.y, jump = false;
     if (this.i < this.path.length) {
@@ -94,7 +94,7 @@ export class Bot {
     // Laufen: Weltrichtung in Tasten übersetzen
     let gx = tx - m.x, gz = tz - m.z;
     const gl = Math.hypot(gx, gz) || 1; gx /= gl; gz /= gl;
-    if (t && dist < 30 && !(reach && dist > reach * 0.6)) {
+    if (t && dist < 30 && !room.shy(me, t) && !(reach && dist > reach * 0.6)) {
       this.strafeT -= DT;
       if (this.strafeT <= 0) { this.strafeT = 0.35 + this.rnd() * 0.8; this.strafe = this.rnd() < 0.5 ? -1 : 1; }
       const dx = (t.move.x - m.x) / (dist || 1), dz = (t.move.z - m.z) / (dist || 1);
@@ -170,7 +170,7 @@ export class Bot {
     const m = me.move, ey = m.y + EYE, busy = new Map<Player, number>();
     for (const o of room.players.values()) { busy.set(o, busy.get(o) ?? 0); const q = o !== me && o.alive ? o.bot?.target : null; if (q) busy.set(q, (busy.get(q) ?? 0) + 1); }
     for (const p of room.players.values()) {
-      if (p === me || !p.alive || p.shield > 0 || room.friends(p, me)) continue;
+      if (p === me || !p.alive || p.shield > 0 || room.friends(p, me) || !room.foe(me, p)) continue;
       const dx = p.move.x - m.x, dz = p.move.z - m.z, d = Math.hypot(dx, dz);
       if (d > lerp(26, 60, this.skill) || d > bd) continue;
       const a = Math.abs(wrapAngle(Math.atan2(-dx, -dz) - this.yaw));
