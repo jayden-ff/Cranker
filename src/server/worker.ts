@@ -4,6 +4,8 @@ import { isMode } from '../shared/modes';
 import type { ClientMsg } from '../shared/protocol';
 import type { Saved } from '../shared/lobby';
 import { Room, type MatchResult } from '../shared/room';
+import { accountApi, whoIs, type Who } from './accounts';
+import { cleanName, json, sha } from './web';
 
 export interface Env {
   ASSETS: Fetcher;
@@ -15,8 +17,8 @@ export interface Env {
 
 const MAX_PLAYERS = 10;
 const ROOM_ID = /^[A-Z0-9]{4,12}$/;
-const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-const cleanName = (n: unknown) => (typeof n === 'string' ? n.replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 16) : '') || 'Spieler';
+/** Trägt das geprüfte Konto vom Worker zum Raum */
+const WHO = 'x-cranker-konto';
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -44,9 +46,16 @@ export default {
       if (origin && new URL(origin).host !== url.host) return json({ error: 'origin' }, 403);
       const room = url.searchParams.get('room') ?? '';
       if (!ROOM_ID.test(room)) return json({ error: 'room' }, 400);
-      return env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(req);
+      const to = new Request(req), who = await whoIs(req, env.DB); to.headers.delete(WHO); if (who) to.headers.set(WHO, encodeURIComponent(JSON.stringify(who)));
+      return env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(to);
     }
-    if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
+    if (url.pathname.startsWith('/api/')) {
+      // Ändern darf nur die eigene Seite
+      const origin = req.headers.get('Origin');
+      if (url.pathname !== '/api/me' && (req.method !== 'POST' || !origin || new URL(origin).host !== url.host)) return json({ error: 'not found' }, 404);
+      if (!env.DB) return json({ error: 'Konten gibt es hier nicht.' }, 503);
+      try { return (await accountApi(req, env.DB, url.pathname)) ?? json({ error: 'not found' }, 404); } catch (e) { console.error('Konto', e); return json({ error: 'Der Server hat gerade ein Problem. Versuch es gleich noch mal.' }, 503); }
+    }
     return env.ASSETS.fetch(req);
   },
 } satisfies ExportedHandler<Env>;
@@ -94,6 +103,7 @@ export class RoomObject implements DurableObject {
       const r = this.room, names = r ? [...r.players.values()].filter((p) => !p.bot && !p.mob).map((p) => p.name) : [];
       return json({ names, mode: r?.opt.mode ?? this.saved?.mode ?? null, map: r?.map.id ?? this.saved?.map ?? null, full: names.length >= MAX_PLAYERS });
     }
+    const sent = req.headers.get(WHO), who = sent ? (JSON.parse(decodeURIComponent(sent)) as Who) : null;
     const { 0: client, 1: ws } = new WebSocketPair();
     ws.accept();
     ws.binaryType = 'arraybuffer';
@@ -116,13 +126,14 @@ export class RoomObject implements DurableObject {
       if (typeof data !== 'string') return;
       let m: ClientMsg; try { m = JSON.parse(data); } catch { return; }
       if (m?.t !== 'join') return;
-      const uuid = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/.test(v) ? v : null), token = uuid(m.token); link.seat = uuid(m.seat) ?? '';
+      // Mit Konto zählen Name und Punkte für das Konto, egal was der Browser schickt. Das @ kann kein Browser schicken
+      const uuid = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/.test(v) ? v : null), token = who ? `@${who.player}` : uuid(m.token); link.seat = uuid(m.seat) ?? '';
       // Derselbe Tab noch einmal: die alte Verbindung hängt nur noch, die neue übernimmt ihren Platz
       if (link.seat) for (const l of [...this.links]) if (l !== link && l.seat === link.seat) { l.ws.close(GONE.moved, 'moved'); l.bye(); }
       const room = this.open(url);
       if (room.humans >= MAX_PLAYERS) { ws.close(GONE.full, 'full'); link.bye(); return; }
       clearTimeout(hello); this.links.add(link);
-      link.pid = room.join(this.unique(cleanName(m.name)), Number(m.primary), token, (d) => { try { ws.send(d); } catch { link.bye(); } }, null, m.look, link.seat, m.kits).id;
+      link.pid = room.join(this.unique(who?.name ?? (cleanName(m.name) || 'Spieler')), Number(m.primary), token, (d) => { try { ws.send(d); } catch { link.bye(); } }, null, m.look, link.seat, m.kits).id;
       this.afterChange(id);
     });
     ws.addEventListener('close', link.bye); ws.addEventListener('error', link.bye);
@@ -170,16 +181,10 @@ export class RoomObject implements DurableObject {
     const q = this.env.DB.prepare(`INSERT INTO players (id, name, kills, deaths, wins, updated) VALUES (?1, ?2, ?3, ?4, ?5, unixepoch())
       ON CONFLICT(id) DO UPDATE SET name = ?2, kills = kills + ?3, deaths = deaths + ?4, wins = wins + ?5, updated = unixepoch()`);
     try {
-      const rows = await Promise.all(list.map(async (r) => q.bind(await sha(r.token), r.name, r.kills, r.deaths, r.won ? 1 : 0)));
+      const rows = await Promise.all(list.map(async (r) => q.bind(r.token.startsWith('@') ? r.token.slice(1) : await sha(r.token), r.name, r.kills, r.deaths, r.won ? 1 : 0)));
       await this.env.DB.batch(rows);
     } catch (e) { console.error('Bestenliste', e); }
   }
-}
-
-/** Der Schlüssel des Spielers wird nie im Klartext gespeichert. */
-async function sha(s: string) {
-  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
-  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /** Merkt sich, welche offenen Räume noch Platz haben. */

@@ -4,7 +4,7 @@ import { LEVERS, Step, type StoryMap, type StoryState } from '../../shared/story
 import { Parts } from './geo';
 
 const DARK = 0x23272b, STEEL = 0x5a636a, YELLOW = 0xe8b23a, RED = 0xc8371f, BRASS = 0xc9962f, WOOD = 0x9a6638, CREAM = 0xf3ead6;
-interface Bulb { x: number; y: number; z: number; s: number; color: (s: StoryState, t: number) => number }
+interface Bulb { x: number; y: number; z: number; s: number; /** Farbe muss man genau erkennen, also ohne Überstrahlen */ pure: boolean; color: (s: StoryState, t: number) => number }
 const OFF = 0x1a1d20, black = 0;
 
 /** Felsbrocken: ein Würfelkörper mit eingedrückten Ecken */
@@ -17,7 +17,7 @@ function gate(look: string, w: number, h: number) {
   const p = new Parts();
   if (look === 'geroell') { const r = rng(5); for (let i = 0; i < 46; i++) { const s = 0.5 + r() * 0.75; p.add(rock(s, i + 1), [0x8d6f5c, 0x75594a, 0x9c7d68][i % 3], (r() - 0.5) * (w - 0.6), 0.3 + (i / 46) * (h - 0.7), (r() - 0.5) * 1.1, r() * 6, r() * 6); } p.box(WOOD, 0.3, 4.6, 0.3, -1.1, 2, 0.75, 0.2, 0, 0.5).box(WOOD, 0.3, 3.8, 0.3, 1.2, 1.7, 0.8, 0.15, 0, -0.7); return p.build(); }
   if (look === 'fels') { const r = rng(9); p.add(new THREE.BoxGeometry(w, h, 1), 0x85695a, 0, h / 2, 0); for (let i = 0; i < 26; i++) p.add(rock(0.45 + r() * 0.5, i + 60), [0x8d6f5c, 0x7d6251][i % 2], (r() - 0.5) * (w - 0.7), 0.4 + r() * (h - 0.8), (r() < 0.5 ? -1 : 1) * 0.42, r() * 6, r() * 6); return p.build(); }
-  const main = look === 'stahl' ? 0x3d6a86 : 0x6b4a3a, n = 9;
+  const main = look === 'stahl' ? 0x3d6a86 : 0x77848a, n = 9;
   // Rolltor aus Lamellen, unten ein Warnstreifen
   for (let i = 0; i < n; i++) p.box(i % 2 ? main : new THREE.Color(main).multiplyScalar(0.8).getHex(), w, h / n - 0.03, 0.5 + (i % 2) * 0.08, 0, (i + 0.5) * h / n, 0);
   for (let i = 0; i < 10; i++) for (const s of [-1, 1]) p.add(new THREE.BoxGeometry(w / 10, 0.42, 0.05), i % 2 ? DARK : YELLOW, (i - 4.5) * w / 10, 0.24, s * 0.31);
@@ -45,7 +45,7 @@ export class StoryProps {
       if (d.look === 'tor' || d.look === 'stahl') { const sub = d.cost ? `${d.cost} Punkte` : 'Kein Zutritt', key = d.name + sub; if (!signs.has(key)) signs.set(key, plate(d.name, sub)); for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.9), signs.get(key)); p.position.set(0, 2.5, s * 0.37); p.rotation.y = s < 0 ? Math.PI : 0; o.add(p); } }
       this.group.add(o); return { o, k: 0, look: d.look, h: d.h };
     });
-    const glow = (x: number, y: number, z: number, s: number, color: Bulb['color']) => this.bulbs.push({ x, y, z, s, color });
+    const glow = (x: number, y: number, z: number, s: number, color: Bulb['color'], pure = false) => this.bulbs.push({ x, y, z, s, pure, color });
     map.spots.forEach((p, i) => {
       const a = p.rot * Math.PI / 2, co = Math.cos(a), si = Math.sin(a), { x, y, z } = p, at = (q: number, o: number): [number, number] => [x + co * q + si * o, z - si * q + co * o];
       const put = (c: number, w: number, h: number, d: number, q: number, yy: number, o: number, rz = 0) => { const [px, pz] = at(q, o); still.box(c, w, h, d, px, y + yy, pz, 0, a, rz); };
@@ -58,11 +58,11 @@ export class StoryProps {
       } else if (p.kind === 'hebel') {
         put(STEEL, 0.75, 1.1, 0.3, 0, 1.25, 0); put(LEVERS[p.n].color, 0.85, 0.2, 0.34, 0, 1.85, 0); put(DARK, 0.16, 0.7, 0.06, 0, 1.2, 0.17);
         const arm = mesh(new Parts().cyl(STEEL, 0.04, 0.04, 0.55, 0, 0.27, 0, 0, 0, 0, 10).add(new THREE.SphereGeometry(0.1, 14, 10), LEVERS[p.n].color, 0, 0.58, 0).build()), [ax, az] = at(0, 0.2); arm.position.set(ax, 1.2, az); arm.rotation.order = 'YXZ'; arm.rotation.y = a; arm.userData.n = p.n; this.arms.push(arm);
-        const [gx, gz] = at(0, 0.17); glow(gx, 2.05, gz, 0.11, (s, t) => (s.step === Step.LEVERS ? (s.code.indexOf(p.n) < s.right ? 0x3cff6a : Math.sin(t * 5) > 0 ? LEVERS[p.n].color : OFF) : s.step > Step.LEVERS ? 0x3cff6a : OFF));
+        const [gx, gz] = at(0, 0.17); glow(gx, 2.05, gz, 0.11, (s, t) => (s.step === Step.LEVERS ? (s.code.indexOf(p.n) < s.right ? 0x3cff6a : Math.sin(t * 5) > 0 ? LEVERS[p.n].color : OFF) : s.step > Step.LEVERS ? 0x3cff6a : OFF), true);
       } else if (p.kind === 'tafel') {
         put(WOOD, 3, 1.3, 0.16, 0, 2.2, 0); put(DARK, 2.8, 1.1, 0.08, 0, 2.2, 0.08); for (const k of [-1, 1]) put(WOOD, 0.16, 2.9, 0.16, k * 1.4, 1.45, 0);
         // Die Lampen gehen der Reihe nach an, dann kurz Pause
-        for (let n = 0; n < 4; n++) { const [gx, gz] = at((n - 1.5) * 0.66, 0.16); glow(gx, 2.2, gz, 0.22, (s, t) => (s.step === Step.LEVERS && (t * 1.6) % 6 > n ? LEVERS[s.code[n]].color : OFF)); }
+        for (let n = 0; n < 4; n++) { const [gx, gz] = at((n - 1.5) * 0.66, 0.16); glow(gx, 2.2, gz, 0.22, (s, t) => (s.step === Step.LEVERS && (t * 1.6) % 6 > n ? LEVERS[s.code[n]].color : OFF), true); }
       } else if (p.kind === 'upgrade') {
         put(0x2f5f7a, 1.3, 2.3, 0.85, 0, 1.15, 0); put(DARK, 1, 1.05, 0.06, 0, 1.55, 0.43); put(YELLOW, 1.36, 0.32, 0.9, 0, 2.35, 0); put(DARK, 0.7, 0.24, 0.06, 0, 0.5, 0.43); for (let k = 0; k < 6; k++) put([RED, YELLOW, 0x4f9a5e][k % 3], 0.22, 0.32, 0.08, (k % 3 - 1) * 0.3, 1.35 + Math.floor(k / 3) * 0.45, 0.45);
         for (const k of [-1, 0, 1]) { const [gx, gz] = at(k * 0.4, 0.45); glow(gx, y + 2.35, gz, 0.09, (s, t) => (Math.sin(t * 4 + k * 2) > 0 ? 0x58d8ff : 0x174a5c)); }
@@ -85,7 +85,7 @@ export class StoryProps {
     const c = find('schatz'), heap = new Parts(), r = rng(12); for (let i = 0; i < 90; i++) { const a = r() * 6.283, q = Math.sqrt(r()) * 1.3; heap.add(new THREE.BoxGeometry(0.34, 0.12, 0.17), i % 3 ? BRASS : YELLOW, Math.cos(a) * q, 0.06 + (1.3 - q) * 0.55 * r(), Math.sin(a) * q * 0.6, 0, r() * 6); } this.gold = mesh(heap.build()); this.gold.position.set(c.x, c.y, c.z);
     mesh(still.build());
     this.bulb = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshBasicMaterial(), this.bulbs.length); this.bulb.frustumCulled = false; this.bulbs.forEach((b, i) => { this.bulb.setMatrixAt(i, this.m.makeScale(b.s, b.s, b.s).setPosition(b.x, b.y, b.z)); this.bulb.setColorAt(i, this.c.set(OFF)); }); this.group.add(this.bulb);
-    this.shield = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x4ab8ff).multiplyScalar(bright), wireframe: true, transparent: true, opacity: 0.55, depthWrite: false })); this.shield.visible = false; this.group.add(this.shield);
+    this.shield = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x4ab8ff).multiplyScalar(bright), wireframe: true, transparent: true, opacity: 0.9, depthWrite: false })); this.shield.add(new THREE.Mesh(new THREE.SphereGeometry(0.98, 28, 20), new THREE.MeshBasicMaterial({ color: 0x2f9cff, transparent: true, opacity: 0.24, depthWrite: false, blending: THREE.AdditiveBlending }))); this.shield.visible = false; this.group.add(this.shield);
     for (let i = 0; i < 16; i++) { const ring = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 48), this.ringMat), disc = new THREE.Mesh(new THREE.CircleGeometry(1, 40), this.discMat), stone = mesh(this.rockGeo, false); for (const o of [ring, disc]) { o.rotation.x = -Math.PI / 2; o.visible = false; this.group.add(o); } stone.visible = false; this.rings.push({ ring, disc, rock: stone, t: 0, y: 0 }); }
   }
 
@@ -102,7 +102,7 @@ export class StoryProps {
     for (const a of this.arms) { const n = a.userData.n as number, on = s.step > Step.LEVERS || (s.step === Step.LEVERS && s.code.indexOf(n) < s.right); a.rotation.x += ((on ? 2.3 : 0.75) - a.rotation.x) * Math.min(1, dt * 9); }
     for (const [i, o] of this.fuses) { const n = s.fuses.indexOf(i); o.visible = n >= 0 && !(s.got >> n & 1); if (o.visible) { o.rotation.set(0.35, t * 1.8, 0); o.position.y = this.map.spots[i].y + 0.65 + Math.sin(t * 2.4) * 0.07; } }
     this.tnt.visible = s.step <= Step.FETCH; this.placed.visible = s.step === Step.BURN; this.gold.visible = !s.loot;
-    this.bulbs.forEach((b, i) => { const c = b.color(s, t); this.c.set(c); if (c !== OFF) this.c.multiplyScalar(this.bright); this.bulb.setColorAt(i, this.c); }); this.bulb.instanceColor!.needsUpdate = true;
+    this.bulbs.forEach((b, i) => { const c = b.color(s, t); this.c.set(c); if (c !== OFF && !b.pure) this.c.multiplyScalar(this.bright); this.bulb.setColorAt(i, this.c); }); this.bulb.instanceColor!.needsUpdate = true;
     this.shield.visible = s.shield && !!boss; if (boss) { this.shield.position.set(boss.x, boss.y + 2.3, boss.z); this.shield.scale.set(2.3, 2.9, 2.3).multiplyScalar(1 + Math.sin(t * 6) * 0.03); this.shield.rotation.y = t * 0.8; }
     for (const o of this.rings) if (o.t > 0) { o.t -= dt; const k = 1 - Math.max(0, o.t) / 1.25; o.disc.scale.setScalar(o.disc.userData.r * k); o.rock!.position.y = o.y + 0.6 + 22 * (1 - k * k); o.rock!.rotation.x += dt * 4; if (o.t <= 0) o.ring.visible = o.disc.visible = o.rock!.visible = false; }
   }

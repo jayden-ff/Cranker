@@ -5,6 +5,7 @@ import { getMap, type MapDef, type MapId } from '../shared/maps';
 import { clamp, dirFrom, lerp, wrapAngle } from '../shared/math';
 import { GOLD_SPEED, isHorde, MAX_KEYS, MODES, type ModeId } from '../shared/modes';
 import { eyeOf, Fx, newMove, stepMove, Trick, TRICK_NAMES, type MoveState } from '../shared/movement';
+import type { Clip } from '../shared/replay';
 import { encodeCmds, type ClientMsg, type GameEvent, type PlayerInfo, type RemoteState, type ServerMsg, type Snapshot } from '../shared/protocol';
 import { Loot, LOOT_NAMES, POWER_TIME } from '../shared/loot';
 import { DUCKS } from '../shared/secrets';
@@ -16,7 +17,6 @@ import { skullOf } from '../shared/looks';
 import { propOf } from '../shared/looks';
 import { GIANT_HP, lavaY, ringR } from '../shared/party';
 import { closedDoors, offer, reachable, Step, task } from '../shared/story';
-import { keyName } from './settings';
 import { storyNews } from './story';
 import { partyLine, partyNews, Ticker } from './party';
 import type { Sound } from './audio';
@@ -24,15 +24,20 @@ import type { Feats } from './feats';
 import type { Hud } from './hud';
 import type { Input } from './input';
 import type { Conn } from './net';
+import { Reel } from './replay';
 import type { Shown } from './render/items';
 import { kitShapes } from './render/attachments';
 import { tracerColor } from './render/effects';
 import { ENERGY } from './render/sparks';
 import type { View } from './render/view';
-import { gfxOf, type Settings } from './settings';
+import { gfxOf, keyName, type Settings } from './settings';
 
 /** Der Flammenwerfer zeigt Feuer statt Leuchtspuren */
 const FLAME = 10;
+/** Was man während einer Aufnahme vom laufenden Spiel nicht sieht und hört */
+const MUTED = new Set<GameEvent['e']>(['shot', 'boom', 'hole', 'arc', 'move', 'aura', 'heal', 'rise', 'stomp']);
+/** Sekunden nach dem Ende der Runde, bis der beste Abschuss läuft, und bis man nicht mehr auf ihn wartet */
+const TOP_AT = 1.3, TOP_WAIT = 3;
 type State = Extract<ServerMsg, { t: 'state' }>;
 export type RoomState = Extract<ServerMsg, { t: 'room' }>;
 
@@ -49,7 +54,7 @@ export class Game {
   private perks: Perks = NO_PERKS; private maxHp = 100; private lv: number[] = []; private offer: number[] | null = null; private growlT = 1; private ticker = new Ticker();
   /** 1 bis 3 nehmen eine Karte, statt die Waffe zu wechseln */
   private onKey = (e: KeyboardEvent) => {
-    const v = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code); if (this.state?.over && v >= 0 && this.input.locked) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) this.vote(v); return; }
+    const v = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code); if (this.state?.over && !this.reel && v >= 0 && this.input.locked) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) this.vote(v); return; }
     const i = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code) % 3; if (!this.offer || i < 0 || !this.input.locked) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) this.pick(i); };
   private pick = (i: number) => { if (!this.offer?.[i] && this.offer?.[i] !== 0) return; this.offer = null; this.hud.cards(null, [], 0, false, this.pick); this.sound.pickup(); this.conn.send(JSON.stringify({ t: 'pick', i })); };
   /** Stand des Raums für das Menü, eigene Stimme, Verbindung gerade weg, Menü offen */
@@ -58,12 +63,14 @@ export class Game {
   vote = (i: number) => { if (!this.lobby?.vote[i]) return; this.ballot = i; this.sound.pickup(); this.say({ t: 'vote', i }); this.showVote(); };
   say(m: ClientMsg) { this.conn.send(JSON.stringify(m)); }
   private showVote() { this.hud.vote(this.lobby?.vote ?? [], this.ballot, this.input.touch, this.vote); this.onRoom(); }
+  /** Killcam oder bester Abschuss, der gerade läuft; Ereignis stammt aus der Aufnahme; bester Abschuss, der noch kommt; Zeit seit dem Ende der Runde, 99 = schon erledigt */
+  private reel: Reel | null = null; private playing = false; private top: Clip | null = null; private overT = 99; private held = 0;
   private stateAt = 0; closed = false; onLoad: () => void = () => {}; onEnd: (why: string) => void = () => {};
 
   get local() { return this.conn.local; }
   constructor(private conn: Conn, private view: View, private input: Input, private hud: Hud, private sound: Sound, private s: Settings, private feats: Feats) {
     conn.onStatus = (t) => { this.away = !!t; this.hud.link(t); }; conn.onUpdate = () => this.onUpdate();
-    hud.vote([], -1, false, this.vote); hud.link(null); conn.onMsg = (m) => this.msg(m); conn.onSnap = (q) => this.snap(q); conn.onClose = (w) => { if (!this.closed) this.onEnd(w); }; addEventListener('keydown', this.onKey, true); hud.cards(null, [], 0, false, this.pick); input.onLook = () => this.view.gun.inspect(); input.onUse = () => this.use(); document.getElementById('use')!.onpointerdown = (e) => { e.preventDefault(); this.use(); };
+    hud.vote([], -1, false, this.vote); hud.link(null); conn.onMsg = (m) => this.msg(m); conn.onSnap = (q) => this.snap(q); conn.onClip = (c) => this.clip(c); conn.onClose = (w) => { if (!this.closed) this.onEnd(w); }; addEventListener('keydown', this.onKey, true); hud.cards(null, [], 0, false, this.pick); input.onLook = () => this.view.gun.inspect(); input.onUse = () => this.use(); document.getElementById('use')!.onpointerdown = (e) => { e.preventDefault(); this.use(); };
   }
   /** Zombie-Story: woran man gerade steht, -1 = nichts */
   private spotAt = -1; private doors = -1;
@@ -82,20 +89,35 @@ export class Game {
   }
   /** Eine Hülse fliegt aus dem Auswurffenster */
   private shell(out: number, size: number, color = 0xd9a441) { const m = this.move, [ex, , ez] = dirFrom(this.input.yaw - Math.PI / 2, 0), p = this.view.gun.spot(this.spot, this.view.cam, true, 0.5); this.view.fx.eject(p.x, p.y, p.z, m.vx + ex * (out + Math.random() * 0.8), 2.2 + Math.random(), m.vz + ez * (out + Math.random() * 0.8), color, size); }
-  close() { this.closed = true; removeEventListener('keydown', this.onKey, true); this.hud.cards(null, [], 0, false, this.pick); this.hud.link(null); this.feats.close(); this.conn.close(); }
+  close() { this.closed = true; this.stopReel(); removeEventListener('keydown', this.onKey, true); this.hud.cards(null, [], 0, false, this.pick); this.hud.link(null); this.feats.close(); this.conn.close(); }
   loadout(p: number, look: number, kits: number[]) { this.say({ t: 'loadout', primary: p, look, kits }); }
 
+  /** Killcam an- oder ausschalten */
+  camera() { this.say({ t: 'cam', on: this.s.killcam }); }
+  private clip(c: Clip) { if (c.k === 'top') this.top = c; else if (!this.alive && !this.state?.over && this.s.killcam) this.play(c); }
+  private play(c: Clip) {
+    this.reel = new Reel(c); this.view.cut(); const by = this.reel.info.get(c.by), who = this.reel.info.get(c.id), gun = WEAPONS[c.w]?.name ?? '';
+    this.hud.reel({ kind: c.k === 'top' ? 'Bester Abschuss der Runde' : 'Killcam', name: by?.name ?? '', color: by?.color ?? 0xefe3c8, how: c.k === 'top' ? [`gegen ${c.id === this.id ? 'dich' : who?.name ?? ''}`, gun, ...c.tags] : [gun, c.head ? 'Kopftreffer' : '', c.dist >= 3 ? `${c.dist} m` : '', c.hp ? `hatte noch ${c.hp} Leben` : ''] });
+  }
+  private stopReel() { if (!this.reel) return; this.reel = null; this.hud.reel(null); this.view.cut(); }
+  /** Leertaste: Killcam oder besten Abschuss überspringen. Die ersten Momente zählen nicht, da hüpfen viele noch */
+  private skip() {
+    const r = this.reel; if (!r || r.age < 0.45 || r.skipped) return; r.skipped = true;
+    if (r.clip.k === 'kill') { this.say({ t: 'skip' }); if (this.respawn < 30) return; } this.stopReel();
+  }
+
   private load(map: MapId, mode: ModeId) {
+    this.stopReel(); this.top = null; this.overT = 99;
     this.map = getMap(map); this.world = new World(this.map.solids, ...this.map.area); this.doors = -1; this.spotAt = -1; if (this.map.story) this.world.close(closedDoors(this.map.story, 0)); this.mode = mode; this.snaps = []; this.pending = []; this.out = []; this.views = []; this.hasClock = false; this.idle = false; this.folk = null; this.dealt.clear();
     this.view.load(this.map, this.world, gfxOf(this.s)); this.cues(); this.onLoad();
   }
 
   private msg(m: ServerMsg) {
-    if (m.t === 'welcome') { this.id = m.id; this.room = m.room; this.load(m.map, m.mode); }
+    if (m.t === 'welcome') { this.id = m.id; this.room = m.room; this.load(m.map, m.mode); if (!this.s.killcam) this.camera(); }
     else if (m.t === 'room') { if (!m.vote.length) this.ballot = -1; this.lobby = m; this.showVote(); }
     else if (m.t === 'round') { this.load(m.map, m.mode); this.feats.reset(); this.sound.bell(); }
     else if (m.t === 'state') {
-      const was = this.state?.over; this.state = m; this.gates(m); this.crowd(m); this.onRoom(); this.stateAt = performance.now(); this.info = new Map(m.players.map((p) => [p.id, p])); if (m.over && !was) { this.sound.bell(); this.feats.over(m, this.id, this.mode); }
+      const was = this.state?.over; this.state = m; this.gates(m); this.crowd(m); this.onRoom(); this.stateAt = performance.now(); this.info = new Map(m.players.map((p) => [p.id, p])); if (m.over && !was) { if (was === null && m.top) { this.overT = 0; this.stopReel(); this.hud.note(m.over, TOP_AT + 0.2); } else this.stopReel(); this.sound.bell(); this.feats.over(m, this.id, this.mode); }
       const z = m.zone >= 0 ? this.map.zones[m.zone] : null; this.view.setZone(z, [0xd8432b, 0x2a78b5, 0xffffff][m.holder] ?? 0xe3a72f);
     } else if (m.t === 'perks') { this.perks = m.k; this.maxHp = m.maxHp; this.lv = m.lv; this.offer = m.offer; this.hud.cards(m.offer, m.lv, m.more, this.input.touch, this.pick);
     } else if (m.t === 'ev') {
@@ -112,15 +134,16 @@ export class Game {
   }
 
   private hear(x: number, z: number): [number, number] {
-    const dx = x - this.move.x, dz = z - this.move.z, d = Math.hypot(dx, dz), rel = Math.atan2(-dx, -dz) - this.input.yaw;
+    const at = this.reel?.eye ?? this.move, dx = x - at.x, dz = z - at.z, d = Math.hypot(dx, dz), rel = Math.atan2(-dx, -dz) - (this.reel?.eye.yaw ?? this.input.yaw);
     return [clamp(1 - d / 70, 0, 1) * (d < 0.5 ? 1 : 0.8), d < 0.5 ? 0 : -Math.sin(rel) * 0.8];
   }
 
   /** gone: wen wir in diesem Augenblick ausgeschaltet haben */
   private event(e: GameEvent, gone: number[]) {
+    if (this.reel && !this.playing && MUTED.has(e.e)) return;
     const name = (id: number) => this.info.get(id)?.name ?? '?', col = (id: number) => this.info.get(id)?.color ?? 0xefe3c8;
     if (e.e === 'shot') {
-      if (e.id === this.id) return;
+      if (e.id === this.id && !this.playing) return;
       const p = this.views.find((v) => v.id === e.id); if (!p) return;
       const [n, pan] = this.hear(p.x, p.z); this.sound.shot(e.w, fit(WEAPONS[e.w], p.kit).quiet ? n * 0.3 : n, pan); this.view.shot(e.id);
       const s = Math.sin(p.yaw), c = Math.cos(p.yaw), mx = p.x - s * 0.9 + c * 0.2, my = p.y + 1.15, mz = p.z - c * 0.9 - s * 0.2;
@@ -154,14 +177,32 @@ export class Game {
       const w = WEAPONS[e.w], slot = this.gun.weapons.indexOf(e.w), chain = this.feats.kill(e, this.id, { dist: Math.hypot(e.x - this.move.x, e.y - this.move.y, e.z - this.move.z), air: !this.move.grounded, slide: this.move.sliding,
         hp: this.alive ? this.hp : 0, life: (performance.now() - this.bornAt) / 1000, dry: !!w && !w.melee && !w.proj && w.mag > 2 && slot >= 0 && this.gun.ammo[slot] === 0, pair: gone.indexOf(e.id) === 1 });
       this.hud.feed(e.by ? name(e.by) : '', name(e.id), e.w, e.head, col(e.by), col(e.id), e.by === this.id || e.id === this.id);
-      const from = e.by === this.id ? this.move : this.views.find((p) => p.id === e.by); this.view.fx.wreck(e.x, e.y + 0.9, e.z, col(e.id), from ? e.x - from.x : 0, from ? e.z - from.z : 0, e.head, e.by === this.id && e.id !== this.id); if (ENERGY[e.w]) this.view.fx.energy.dissolve(e.w, e.x, e.y + 0.9, e.z);
+      const from = e.by === this.id ? this.move : this.views.find((p) => p.id === e.by); if (!this.reel) this.view.fx.wreck(e.x, e.y + 0.9, e.z, col(e.id), from ? e.x - from.x : 0, from ? e.z - from.z : 0, e.head, e.by === this.id && e.id !== this.id); if (ENERGY[e.w]) this.view.fx.energy.dissolve(e.w, e.x, e.y + 0.9, e.z);
       if (e.id === this.id) { this.sound.die(); this.killer = e.by; this.deathCam = { x: e.x, y: e.y, z: e.z }; }
       else if (e.by === this.id) {
         this.sound.kill(chain, e.head); if (w && !w.melee && this.mode !== 'gungame') this.sound.rewind(); this.hud.killed(name(e.id), e.head, col(e.id), this.s.flash); this.punch -= 0.035; this.buzz(35);
       }
-    } else if (e.e === 'move') { if (e.id !== this.id) this.trick(e.k, e.x, e.y, e.z, e.n, 0.5); }
+    } else if (e.e === 'move') { if (e.id !== this.id || this.playing) this.trick(e.k, e.x, e.y, e.z, e.n, 0.5); }
     else if (e.e === 'mode') this.news(e, name);
     else if (e.e === 'spawn' && e.id === this.id) { this.input.yaw = e.yaw; this.input.pitch = 0; this.input.slot = 0; this.pending = []; this.err = { x: 0, y: 0, z: 0 }; this.recoil = 0; this.bornAt = performance.now(); this.hud.spawned(); }
+  }
+
+  /** Ereignis aus einer Aufnahme, gesehen mit den Augen des Schützen */
+  private replayed(e: GameEvent) {
+    const r = this.reel!, c = r.clip, fx = this.view.fx, col = (id: number) => r.info.get(id)?.color ?? 0xefe3c8;
+    if (e.e === 'shot' && e.id === c.by && r.me) {
+      const w = WEAPONS[e.w], kit = r.me.kit; this.sound.shot(w.id, fit(w, kit).quiet ? 0.45 : 1); this.sound.thump(w.kick); this.view.gun.shot(w.kick, w.melee, w.quiet ? 0 : this.s.flash, 0, ENERGY[w.id]?.[0]);
+      const { x, y, z } = this.view.gun.spot(this.spot, this.view.cam), [dx, dy, dz] = dirFrom(r.eye.yaw, r.eye.pitch);
+      if (!e.p.length) { if (ENERGY[w.id]) fx.energy.muzzle(w.id, x, y, z, dx, dy, dz); return; }
+      if (w.id === FLAME) { fx.flame(x, y, z, dx, dy, dz); return; } if (w.melee) return;
+      for (let i = 0; i < e.p.length; i += 3) { const [a, b, d] = [e.p[i], e.p[i + 1], e.p[i + 2]]; if (ENERGY[w.id]) fx.energy.shot(w.id, x, y, z, a, b, d, i === 0); else { fx.tracer(x, y, z, a, b, d, w.id === 2 || w.pierce ? 0.05 : 0.018, tracerColor(kit)); if (i < 9) fx.burst(a, b, d, 3, 0xcbb894, 1.8, 0.05, 0.35); } }
+    } else if (e.e === 'hit') {
+      const last = e.id === c.id && c.ev.some(([t, k]) => k.e === 'kill' && k.id === e.id && Math.abs(t - c.from - r.t) < 1.5); this.view.jolt(e.id, clamp(e.dmg / 45, 0.35, 1)); this.sound.hit(e.head, 0.5); this.hud.hit(e.id, e.head, e.dmg, e.x, e.y, e.z, last, this.s.dmgNumbers); fx.burst(e.x, e.y, e.z, 5, col(e.id), 2.6, 0.07, 0.5);
+    } else if (e.e === 'kill') {
+      // Der Getroffene steht im Bild dort, wo der Schütze ihn gesehen hat
+      const q = this.views.find((p) => p.id === e.id) ?? e, mine = e.by === c.by; fx.wreck(q.x, q.y + 0.9, q.z, col(e.id), q.x - r.eye.x, q.z - r.eye.z, e.head, mine); if (ENERGY[e.w]) fx.energy.dissolve(e.w, q.x, q.y + 0.9, q.z);
+      if (mine) { this.sound.kill(1, e.head); this.hud.killed('', e.head, col(e.id), this.s.flash, true); }
+    } else { this.playing = true; this.event(e, []); this.playing = false; }
   }
 
   /** Bild und Ton zu einem Trick, für einen selbst und für alle anderen gleich */
@@ -280,7 +321,7 @@ export class Game {
 
   private trig = 0;
   private tick() {
-    const m = this.move, keys = this.input.take(), buttons = this.perks.still ? 0 : keys; this.trig = buttons;
+    const m = this.move, keys = this.input.take(), buttons = this.perks.still ? 0 : keys; if (keys & ~this.held & Btn.JUMP) this.skip(); this.held = keys; this.trig = buttons;
     const c: Cmd = { seq: ++this.seq, buttons, yaw: this.input.yaw, pitch: clamp(this.input.pitch + this.recoil, -1.55, 1.55), slot: this.input.slot, viewTick: this.viewTick };
     if (this.idle === this.input.locked) { this.idle = !this.input.locked; this.out = []; this.say({ t: 'pause', on: this.idle }); }
     // Wer raus ist, Pause macht oder die Tafel ansieht, schickt nichts. Das schont das Kontingent
@@ -339,27 +380,31 @@ export class Game {
     const held = this.local && !this.input.locked && !!this.id; this.conn.update(held ? 0 : dt); if (!this.map || !this.id) return;
     if (!held) this.acc = Math.min(this.acc + dt, 0.15); while (this.acc >= DT) { this.acc -= DT; this.tick(); }
     this.time += dt; const slip = this.clock - this.seenClock; this.seenClock += Math.abs(slip) > 5 ? slip : slip * (1 - Math.exp(-dt * 3));
-    const { list, proj } = this.interpolate(); this.views = list;
-    const me = this.info.get(this.id), team = me?.team ?? -1, v = this.view, cam = v.cam, m = this.move, k = this.acc / DT, w = inHand(this.gun);
+    // Aufnahme: Bild kommt aus dem Mitschnitt, bis man wieder einsteigt oder sie zu Ende ist
+    const still = held ? 0 : dt; if (this.overT < 99) { this.overT += still; if (this.top && this.overT > TOP_AT && !this.reel) { this.play(this.top); this.top = null; this.overT = 99; } else if (this.overT > TOP_WAIT) this.overT = 99; }
+    if (this.reel && (this.reel.done || (this.reel.clip.k === 'kill' && this.alive))) this.stopReel();
+    const reel = this.reel; reel?.step(still);
+    const { list, proj } = reel ? { list: reel.list(), proj: reel.proj() } : this.interpolate(), film = reel?.me ?? null, info = reel?.info ?? this.info, slow = dt * (reel?.rate ?? 1); this.views = list;
+    const me = this.info.get(this.id), team = me?.team ?? -1, v = this.view, cam = v.cam, m = this.move, k = this.acc / DT, w = film ? WEAPONS[film.weapon] : inHand(this.gun);
     if (this.state?.wave) this.moan(dt, list);
     if (this.mode === 'bombe' && this.state?.gold && !this.state.over) { const h = this.state.gold === this.id ? m : list.find((p) => p.id === this.state!.gold); if (h) { const [n, pan] = h === m ? [1, 0] : this.hear(h.x, h.z); this.ticker.update(dt, (this.state.party?.fuse ?? 0) - (performance.now() - this.stateAt) / 1000, n, pan, this.sound); } }
     for (const p of list) if (p.hot && p.alive && this.state?.wave) { if (Math.random() < dt * 30) v.fx.sparks.spray(p.x, p.y + 0.4 + Math.random() * 1.2, p.z, 3, Math.random() < 0.5 ? 0xff8a2a : 0xffdc6a, 1.2, 0.6, 0.07, 0, 0.9, 0, -4); } else if (p.hot && p.alive && Math.random() < dt * 14) v.fx.burst(p.x, p.y + 1.1, p.z, 1, 0xffcf33, 1.6, 0.05, 0.4);
     for (const p of list) if (p.cold && p.alive && Math.random() < dt * 30) v.fx.sparks.spray(p.x, p.y + 0.3 + Math.random() * 1.3, p.z, 2, 0x9fefff, 0.9, 0.7, 0.04, 0, 0, 0, 3);
-    const lv = this.state?.party?.lava; v.setLava(lv ? lavaY(lv, this.state!.over ? 0 : (performance.now() - this.stateAt) / 1000) : null);
-    const pt = this.state?.party, late = this.state?.over ? 0 : (performance.now() - this.stateAt) / 1000; v.setRing(pt?.ring ?? null, pt?.ring ? ringR(pt.ring, late) : 1); v.decoys.set(pt?.decoys);
+    const lv = reel ? reel.clip.party?.lava : this.state?.party?.lava; v.setLava(lv ? lavaY(lv, reel ? reel.late : this.state!.over ? 0 : (performance.now() - this.stateAt) / 1000) : null);
+    const pt = reel ? reel.clip.party : this.state?.party, late = reel ? reel.late : this.state?.over ? 0 : (performance.now() - this.stateAt) / 1000; v.setRing(pt?.ring ?? null, pt?.ring ? ringR(pt.ring, late) : 1); v.decoys.set(pt?.decoys);
     // Als Gegenstand sieht man sich selbst von außen
-    const thing = this.alive && propOf(me?.look) >= 0; v.self = this.id;
+    const thing = !reel && this.alive && propOf(me?.look) >= 0; v.self = this.id;
     if (thing) v.players([...list, { id: this.id, x: lerp(this.prev.x, m.x, k) + this.err.x, y: lerp(this.prev.y, m.y, k) + this.err.y, z: lerp(this.prev.z, m.z, k) + this.err.z, yaw: this.input.yaw, pitch: 0, grounded: m.grounded, crouched: false, sliding: false, alive: true, aim: false, shield: false, hot: false, cold: false, weapon: w.id, kit: 0, hp: this.hp, lean: 0 }], this.info, team, Math.max(dt, 0.001)); else
-    v.players(list, this.info, team, Math.max(dt, 0.001)); v.fx.projectiles(proj, dt); const loot = this.loot(list); this.ducks(dt, loot); v.items.update(dt, loot);
+    v.players(list, info, team, Math.max(slow, 0.001)); v.fx.projectiles(proj, slow); const loot = this.loot(reel ? [] : list); if (!reel) this.ducks(dt, loot); v.items.update(dt, loot);
     const decay = Math.exp(-dt * 12); this.err.x *= decay; this.err.y *= decay; this.err.z *= decay; this.stepY *= Math.exp(-dt * 14); this.recoil *= Math.exp(-dt * 9); this.shake *= Math.exp(-dt * 8); this.punch *= Math.exp(-dt * 15); this.twist *= Math.exp(-dt * 13); this.wideTo *= Math.exp(-dt * 7); this.tipTo *= Math.exp(-dt * 7); const quick = 1 - Math.exp(-dt * 26); this.wide += (this.wideTo - this.wide) * quick; this.tip += (this.tipTo - this.tip) * quick;
     for (let t = Math.min(dt, 0.1); t > 0; t -= 0.004) { const h = Math.min(t, 0.004); this.dipV += (-this.dip * 210 - this.dipV * 21) * h; this.dip += this.dipV * h; }
-    const aim = this.alive && this.input.aiming && !this.perks.calm && this.gun.reload === 0, zoomed = v.gun.aim, scoped = aim && (w.id === 2 || hasScope(this.gun.kits[this.gun.slot])) && zoomed > 0.9, speed = Math.hypot(m.vx, m.vz);
+    const on = !reel && this.alive, aim = film ? film.aim && film.load === 0 && !w.melee : on && this.input.aiming && !this.perks.calm && this.gun.reload === 0, zoomed = v.gun.aim, scoped = aim && (w.id === 2 || hasScope(film ? film.kit : this.gun.kits[this.gun.slot])) && zoomed > 0.9, speed = Math.hypot(m.vx, m.vz);
     this.eye += ((m.crouched ? EYE_CROUCH : EYE) - this.eye) * (1 - Math.exp(-dt * 15));
     // seitliches Sichtfeld auf Monitorformat umrechnen, Tempo weitet den Blick
-    const base = this.s.fov + clamp((speed - 9) * 1.1, 0, 10), mag = 1 + (w.zoom - 1) * (this.alive ? zoomed : 0); this.fov += (base - this.fov) * (1 - Math.exp(-dt * 9)); this.input.zoom = mag;
+    const base = this.s.fov + clamp((speed - 9) * 1.1, 0, 10), mag = 1 + (w.zoom - 1) * (on || film ? zoomed : 0); this.fov += (base - this.fov) * (1 - Math.exp(-dt * 9)); this.input.zoom = mag;
     const sh = this.s.shake, seen = Math.min(150, (this.fov + this.wide) * mag * (1 + this.punch * sh));
     cam.fov = 2 * Math.atan(Math.tan(seen * Math.PI / 360) / Math.max(1.2, cam.aspect)) * 180 / Math.PI; cam.updateProjectionMatrix();
-    if (this.alive) {
+    if (reel) { const c = reel.eye; cam.position.set(c.x, c.y, c.z); cam.rotation.set(c.pitch, c.yaw, film ? v.gun.roll * sh - film.lean * 0.16 : 0); } else if (this.alive) {
       const side = (m.vx * Math.cos(this.input.yaw) - m.vz * Math.sin(this.input.yaw)) / 9; this.roll += ((m.sliding ? -0.05 : 0) - clamp(side, -1, 1) * 0.014 - this.lean * 0.16 - this.roll) * (1 - Math.exp(-dt * 10));
       this.lean += (m.lean - this.lean) * (1 - Math.exp(-dt * 20)); const out = this.lean * LEAN_OUT;
       let i = 0; const n = () => { const q = this.time * 41 + i++ * 2.4; return (Math.sin(q) * 0.6 + Math.sin(q * 1.73 + 1) * 0.4) * this.shake * sh * 0.026; }, step = Math.sin((this.walk - this.stride * (1 - k)) * Math.PI) * 0.0022 * clamp(speed / 9, 0, 1) * (1 - zoomed) * sh;
@@ -373,23 +418,32 @@ export class Game {
       const q = list.find((p) => p.id === this.killer && p.alive), d = this.deathCam, h = this.world.ray(d.x, d.y + 1, d.z, 0, 1, 0, 2.6).t; cam.position.set(d.x, Math.max(d.y, this.map.killY + 4) + 0.6 + h * 0.8, d.z);
       if (q) { const dx = q.x - d.x, dz = q.z - d.z, y = Math.atan2(-dx, -dz), p = Math.atan2(q.y + 1 - cam.position.y, Math.hypot(dx, dz)); this.input.yaw += wrapAngle(y - this.input.yaw) * Math.min(1, dt * 6); this.input.pitch += (p - this.input.pitch) * Math.min(1, dt * 6); } cam.rotation.set(this.input.pitch, this.input.yaw, 0); }
     }
-    this.gun.weapons.forEach((id, i) => { if (id >= 0) v.gun.kit(id, kitShapes(id, this.gun.kits[i]) ?? null); });
-    v.gun.sleeve = this.info.get(this.id)?.color ?? 0x3aa6a6; const sin = Math.sin(this.input.yaw), cos = Math.cos(this.input.yaw), left = this.gun.reload - (this.gun.reload > 0 ? this.acc : 0);
-    v.gun.update(dt, { weapon: w.id, aim, speed, ahead: -(m.vx * sin + m.vz * cos), side: m.vx * cos - m.vz * sin, grounded: m.grounded, sliding: m.sliding, crouched: m.crouched, lean: this.lean, reload: this.gun.reload > 0 ? Math.max(0.0001, left / w.reload * this.perks.reload) : 0, ammo: this.gun.ammo[this.gun.slot], dx: this.input.dx, dy: this.input.dy, vy: m.vy, walk: this.walk - this.stride * (1 - k), fov: cam.fov, visible: this.alive && !thing, trigger: this.alive && !this.idle && (this.trig & Btn.FIRE) !== 0 }); this.input.dx = this.input.dy = 0;
+    if (reel) for (const e of reel.due()) this.replayed(e);
+    if (film) v.gun.kit(film.weapon, kitShapes(film.weapon, film.kit) ?? null); else this.gun.weapons.forEach((id, i) => { if (id >= 0) v.gun.kit(id, kitShapes(id, this.gun.kits[i]) ?? null); });
+    v.gun.sleeve = info.get(film ? film.id : this.id)?.color ?? 0x3aa6a6; const sin = Math.sin(this.input.yaw), cos = Math.cos(this.input.yaw), left = this.gun.reload - (this.gun.reload > 0 ? this.acc : 0);
+    if (reel) {
+      const c = reel.eye, s = Math.sin(c.yaw), o = Math.cos(c.yaw), { vx, vy, vz } = reel, tempo = Math.hypot(vx, vz);
+      v.gun.update(slow, { weapon: w.id, aim, speed: tempo, ahead: -(vx * s + vz * o), side: vx * o - vz * s, grounded: !!film?.grounded, sliding: !!film?.sliding, crouched: !!film?.crouched, lean: film?.lean ?? 0, reload: film?.load ? Math.max(0.0001, film.load) : 0, ammo: 1, dx: reel.dx, dy: reel.dy, vy, walk: reel.walk, fov: cam.fov, visible: !!film }); this.input.dx = this.input.dy = 0;
+    } else v.gun.update(dt, { weapon: w.id, aim, speed, ahead: -(m.vx * sin + m.vz * cos), side: m.vx * cos - m.vz * sin, grounded: m.grounded, sliding: m.sliding, crouched: m.crouched, lean: this.lean, reload: this.gun.reload > 0 ? Math.max(0.0001, left / w.reload * this.perks.reload) : 0, ammo: this.gun.ammo[this.gun.slot], dx: this.input.dx, dy: this.input.dy, vy: m.vy, walk: this.walk - this.stride * (1 - k), fov: cam.fov, visible: this.alive && !thing, trigger: this.alive && !this.idle && (this.trig & Btn.FIRE) !== 0 }); this.input.dx = this.input.dy = 0;
     const st = this.state, boss = st?.wave ? list.find((p) => p.alive && isBoss(this.info.get(p.id)?.look)) : undefined;
     const big = this.mode === 'riese' && st?.gold !== this.id ? list.find((p) => p.alive && p.id === st?.gold) : undefined;
+    const pause = !!reel || this.overT < 99;
     const tale = st?.story, plan = this.map.story; v.story?.update(dt, tale, boss ?? null); this.spotAt = tale && plan && this.alive && !st!.over ? reachable(plan, tale, m.x, m.y, m.z) : -1; const can = this.spotAt >= 0 ? offer(plan!, tale!, this.spotAt) : null;
-    this.hud.update(dt, {
+    this.hud.update(dt, { film: !!film, skip: reel ? this.skipLine(reel) : '',
       quest: tale && plan ? task(plan, tale).text : '', use: can && { text: can.text, key: can.hint ? '' : this.input.touch ? 'Tippen' : keyName(this.s.keys.ansehen), cost: can.cost ? `${can.cost} Punkte` : '', poor: !!tale && tale.pot < can.cost }, fuse: Math.max(0, (tale?.t ?? 0) - (performance.now() - this.stateAt) / 1000),
       maxHp: this.maxHp, boss: boss ? boss.hp : big ? Math.min(100, big.hp / GIANT_HP * 100) : -1, bossName: big ? `Riese: ${this.info.get(big.id)?.name ?? ''}` : boss ? this.info.get(boss.id)!.name : '', lv: this.lv,
       hp: this.hp, alive: this.alive, respawn: this.respawn, killer: this.killer && this.killer !== this.id ? this.info.get(this.killer)?.name ?? '' : '', ammo: this.gun.ammo[this.gun.slot], mag: magOf(w, this.perks), weapon: w, other: this.nextName(), reload: this.gun.reload > 0 ? 1 - this.gun.reload / w.reload * this.perks.reload : 0,
       spring: m.spring, speed, scoped, aim: aim && zoomed > 0.45, optic: partOf(this.gun.kits[this.gun.slot], Slot.OPTIC) > 0, spread: (w.spread + w.moveSpread * Math.min(1.6, speed / 8.6)) / (cam.fov * Math.PI / 180) * innerHeight, mode: MODES[this.mode], state: st, time: st ? Math.max(0, st.time - (st.over ? 0 : (performance.now() - this.stateAt) / 1000)) : 0, next: st?.over ? Math.max(0, st.next - (performance.now() - this.stateAt) / 1000) : 0,
-      id: this.id, team, color: me?.color ?? 0xefe3c8, board: this.input.board || !!st?.over, cam, zone: this.marker(list, team), running: speed > GOLD_SPEED, chain: m.chain, hot: m.hot, ping: this.conn.ping, room: this.room, target: this.lookedAt(list), line: st ? partyLine(st, this.id, this.mode, (performance.now() - this.stateAt) / 1000) : null, calm: !!this.perks.calm, blind: this.mode === 'verstecken' && !!this.perks.still && (st?.party?.hide ?? 0) > 0 && !st?.over,
+      id: this.id, team, color: me?.color ?? 0xefe3c8, board: !pause && (this.input.board || !!st?.over), cam, zone: reel ? null : this.marker(list, team), running: speed > GOLD_SPEED, chain: m.chain, hot: m.hot, ping: this.conn.ping, room: this.room, target: reel ? '' : this.lookedAt(list), line: st ? partyLine(st, this.id, this.mode, (performance.now() - this.stateAt) / 1000) : null, calm: !!this.perks.calm, blind: this.mode === 'verstecken' && !!this.perks.still && (st?.party?.hide ?? 0) > 0 && !st?.over,
     });
     // Namen über Mitspielern, auch durch Wände: so findet man sich wieder
-    const crew = MODES[this.mode].teams ? list.filter((p) => { const i = this.info.get(p.id); return p.alive && !!i && !i.bot && i.team === team && !isMob(i.look); }) : [];
+    const crew = !reel && MODES[this.mode].teams ? list.filter((p) => { const i = this.info.get(p.id); return p.alive && !!i && !i.bot && i.team === team && !isMob(i.look); }) : [];
     this.hud.tags(crew.map((p) => ({ id: p.id, x: p.x, y: p.y, z: p.z, name: this.info.get(p.id)!.name, hp: p.hp })), cam);
-    v.render(dt);
+    v.render(dt, reel?.rate);
+  }
+  private skipLine(r: Reel) {
+    const key = this.input.touch ? 'Sprung überspringt' : `${keyName(this.s.keys.sprung)} überspringt`; if (r.clip.k === 'top') return key;
+    const back = this.respawn < 30 ? `Weiter in ${Math.max(0, this.respawn).toFixed(1).replace('.', ',')} s` : ''; return r.skipped ? back : [back, key].filter(Boolean).join(', ');
   }
 
   /** Ab und zu knurrt der nächste Zombie */

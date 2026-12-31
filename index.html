@@ -35,6 +35,7 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
   <div id="boss" hidden><span id="bossname"></span><div><i id="bossfill"></i></div></div>
   <div id="cards" hidden><p id="cardhead"></p><div id="cardlist"></div></div>
   <div id="dead" hidden><b id="deadby"></b><span id="deadin"></span></div>
+  <div id="reel" hidden><div><b id="reelkind"></b><span id="reelskip"></span></div><div><b id="reelname"></b><p id="reelhow"></p></div></div>
   <div id="board" hidden><h2 id="boardtitle"></h2><p id="boardsub"></p><div id="vote" hidden></div><div id="rows"></div><div id="sum" hidden></div></div>
   <div id="fps" hidden></div>
   <div id="touch" hidden><div id="pad"></div><div id="knob"></div>
@@ -85,7 +86,8 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
       <h3>Outfit</h3><div id="outfits" class="looks" role="radiogroup" aria-label="Outfit"></div>
       <h3>Rücken</h3><div id="backs" class="looks" role="radiogroup" aria-label="Rücken"></div>
       <h3>Abzeichen</h3><div id="badgewall"></div>
-      <h3>Deine Zahlen</h3><div id="stats" class="opts"></div><p class="note">Das Aussehen bringt keinen Vorteil im Spiel. Dein Fortschritt liegt in diesem Browser.</p></section>
+      <h3>Deine Zahlen</h3><div id="stats" class="opts"></div><p class="note">Das Aussehen bringt keinen Vorteil im Spiel. <span id="where_saved"></span></p></section>
+    <section data-panel="acc" id="account" hidden></section>
     <section data-panel="top" hidden><p id="topnote" class="note"></p><table id="toplist" hidden><thead><tr><th>Spieler</th><th>Abschüsse</th><th>Tode</th><th>Siege</th></tr></thead><tbody id="toprows"></tbody></table></section>
     <section data-panel="gfx" hidden><div id="presets" class="seg" role="radiogroup" aria-label="Grafikstufe"></div>
       <h3>Farbstil</h3><div id="styles" class="chips" role="radiogroup" aria-label="Farbstil"></div>
@@ -96,7 +98,7 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
   </div>
   <div id="launch">
     <p id="error" role="alert"></p>
-    <label id="nameplate">Dein Name<input id="name" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Spieler"></label>
+    <div id="nameplate"><label for="name">Dein Name</label><input id="name" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Spieler"><button id="accbtn" data-tab="acc" aria-expanded="false" hidden>Anmelden</button></div>
     <button id="go"><span id="golabel">Spielen</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 1l19 11L4 23z"/></svg></button>
     <button id="quit" hidden>Runde verlassen</button>
   </div>

@@ -69,8 +69,8 @@ export function offer(m: StoryMap, s: StoryState, i: number): Offer | null {
 }
 /** Die nächste Stelle, an der hier etwas geht, oder -1 */
 export function reachable(m: StoryMap, s: StoryState, x: number, y: number, z: number): number {
-  let best = -1, bd = 2.4; const at = (i: number, d: number) => { if (d < bd && offer(m, s, i)) { bd = d; best = i; } };
-  m.doors.forEach((d, i) => at(i, Math.abs(y) > 2 ? 99 : Math.hypot(Math.max(0, Math.abs(x - d.x) - d.w / 2), Math.max(0, Math.abs(z - d.z) - d.d / 2))));
+  let best = -1, bd = 2.7; const at = (i: number, d: number) => { if (d < bd && offer(m, s, i)) { bd = d; best = i; } };
+  m.doors.forEach((d, i) => at(i, Math.abs(y) > 2 ? 99 : 0.8 * Math.hypot(Math.max(0, Math.abs(x - d.x) - d.w / 2), Math.max(0, Math.abs(z - d.z) - d.d / 2))));
   m.spots.forEach((p, i) => at(m.doors.length + i, Math.abs(p.y - y) > 2 ? 99 : Math.hypot(p.x - x, p.z - z)));
   return best;
 }

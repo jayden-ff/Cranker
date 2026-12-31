@@ -441,7 +441,7 @@ export class Horde {
       case BLINKER: {
         if (d < 7 || d > 32) return false; const { nodes, main } = this.nav; let best = -1, bs = Infinity;
         // Nah heran, aber nie direkt in den Rücken
-        for (let i = 0; i < 40; i++) { const k = main[Math.floor(this.rnd() * main.length)], n = nodes[k], l = Math.hypot(n.x - t.move.x, n.z - t.move.z); if (l < 4.5 || !Number.isFinite(this.flow.cost[k]) || l > d - 2 || Math.abs(n.y - t.move.y) > 2) continue; const s = l + this.rnd() * 3; if (s < bs) { bs = s; best = k; } }
+        for (let i = 0; i < 40; i++) { const k = main[Math.floor(this.rnd() * main.length)], n = nodes[k], l = Math.hypot(n.x - t.move.x, n.z - t.move.z); if (l < 4.5 || (this.story && !Number.isFinite(this.flow.cost[k])) || l > d - 2 || Math.abs(n.y - t.move.y) > 2) continue; const s = l + this.rnd() * 3; if (s < bs) { bs = s; best = k; } }
         if (best < 0) return false; const n = nodes[best]; this.aura('blink', m, 1); Object.assign(m, { x: n.x, y: n.y, z: n.z, vx: 0, vy: 0, vz: 0, grounded: true }); this.aura('blink', m, 1);
         b.node = -1; b.re = 0; b.stuck = 0; b.cool = 0.7; b.trickT = 4 + this.rnd() * 2; p.hist = []; return true;
       }

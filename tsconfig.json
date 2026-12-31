@@ -20,5 +20,9 @@
     "src/client",
     "src/shared",
     "tests"
+  ],
+  "exclude": [
+    "tests/konto.test.ts",
+    "tests/d1.ts"
   ]
 }

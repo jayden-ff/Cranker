@@ -89,8 +89,8 @@ export function bergwerk(): MapDef {
   for (const [x, y, z] of [[36, 3, 23], [24, 0, 28.5], [22.5, 0, 6]]) spot('sicherung', x, y, z, 0, 1);
   for (const [x, y, z] of [[-37.5, 0, -4.5], [37.5, 0, 0], [21, 0, -5]]) spot('sicherung', x, y, z, 0, 2);
   spot('kasten', 5.5, 0, 4, 0);
-  spot('hebel', -12.5, 0, 25, 1, 0); spot('hebel', -38.7, 0, 13, 1, 1); spot('hebel', 38.7, 0, 13, 3, 2); spot('hebel', 11, 0, 2, 2, 3);
-  spot('tafel', -11, 0, -6.6, 0);
+  spot('hebel', -12.55, 0, 22.2, 1, 0); spot('hebel', -38.7, 0, 13, 1, 1); spot('hebel', 38.7, 0, 13, 3, 2); spot('hebel', 11, 0, 2, 2, 3);
+  spot('tafel', -9, 0, -6.6, 0);
   spot('dynamit', -31.5, 1.1, -27.6, 0);
   spot('geroell', 0, 0, -6.4, 0);
   spot('sirene', 0, 0, -11, 0);
