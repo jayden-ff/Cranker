@@ -186,7 +186,7 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
     const mesh = new THREE.Mesh(geo, material(m)); mesh.name = m; mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
     group.add(mesh); trash.push(geo); // Materialien räumt die View weg, sobald die nächste Map ihre Shader hat
     // Erst nur die Tiefe, dann die teure Oberfläche: jeder Punkt der Wand wird genau einmal gerechnet, Verdecktes gar nicht
-    if (first) { const d = new THREE.Mesh(geo, first); d.name = 'tiefe'; d.renderOrder = -5; d.matrixAutoUpdate = false; group.add(d); }
+    if (first) { const d = new THREE.Mesh(geo, first); d.name = 'tiefe-' + m; d.renderOrder = -5; d.matrixAutoUpdate = false; group.add(d); }
   }
 
   const spin: MapMesh['spin'] = [];
@@ -260,7 +260,7 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
       }
     }
   }
-  for (const [p, m] of [[deco, plain], [bulbs, glow], [bulbs2, shine]] as const) if (!p.empty) { const geo = p.build(), mesh = new THREE.Mesh(geo, m); mesh.castShadow = m === plain; mesh.receiveShadow = m === plain; group.add(mesh); trash.push(geo); }
+  for (const [p, m] of [[deco, plain], [bulbs, glow], [bulbs2, shine]] as const) if (!p.empty) { const geo = p.build(), mesh = new THREE.Mesh(geo, m); mesh.renderOrder = -2; mesh.castShadow = m === plain; mesh.receiveShadow = m === plain; group.add(mesh); trash.push(geo); }
   return { group, spin, dispose() { for (const t of trash) t.dispose(); } };
 }
 

@@ -77,14 +77,19 @@ export class Temporal {
 export const MOVING = 1;
 const STILL = 2;
 
+/** Steht für „überall unklar“, solange es noch keine Übersicht gibt */
+export const UNKLAR = new THREE.DataTexture(new Uint8Array([0, 255, 0, 255]), 1, 1); UNKLAR.needsUpdate = true;
+
 /**
  * Schatten-Flicken: die 4096er-Schattenkarte der Map wird genau einmal gezeichnet. Danach werden pro Bild nur die kleinen
  * Rechtecke repariert, in denen sich etwas bewegt hat, und nur die beweglichen Teile neu hineingezeichnet.
  */
 export class ShadowPatch {
   private still: THREE.WebGLRenderTarget | null = null; private cam: THREE.OrthographicCamera; private depth = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.BackSide }); private quad = new FullScreenQuad(); private copy: THREE.ShaderMaterial;
+  /** Übersicht: je Feld der nächste (r) und fernste (g) Schattenwerfer der Umgebung. 0 und 1 heißt: unklar, bitte genau nachsehen */
+  readonly grob = { value: UNKLAR as THREE.Texture }; private over: { fest: THREE.WebGLRenderTarget; live: THREE.WebGLRenderTarget; kx: number; ky: number; put: THREE.ShaderMaterial } | null = null;
   private old: THREE.Vector4[] = []; private v = new THREE.Vector3(); private all = true;
-  constructor(private r: THREE.WebGLRenderer, private light: THREE.DirectionalLight) {
+  constructor(private r: THREE.WebGLRenderer, private light: THREE.DirectionalLight, private soft: boolean) {
     this.cam = light.shadow.camera.clone() as THREE.OrthographicCamera; light.shadow.autoUpdate = false; light.shadow.needsUpdate = true;
     this.copy = new THREE.ShaderMaterial({ colorWrite: false, depthFunc: THREE.AlwaysDepth, uniforms: { t: { value: null } }, vertexShader: 'void main(){ gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'uniform highp sampler2D t; void main(){ gl_FragDepth=texelFetch(t,ivec2(gl_FragCoord.xy),0).x; gl_FragColor=vec4(0.); }' });
   }
@@ -96,14 +101,45 @@ export class ShadowPatch {
     if (!this.still) {
       this.still = new THREE.WebGLRenderTarget(n, n, { depthTexture: new THREE.DepthTexture(n, n, THREE.UnsignedIntType), format: THREE.RedFormat, generateMipmaps: false }); this.copy.uniforms.t.value = this.still.depthTexture;
       sc.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.castShadow && !o.layers.isEnabled(MOVING)) o.layers.enable(STILL); });
-      c.layers.set(STILL); r.setRenderTarget(this.still); r.clear(); r.render(sc, c);
+      c.layers.set(STILL); r.setRenderTarget(this.still); r.clear(); r.render(sc, c); this.survey(n);
     }
     const now = movers.map((m) => { this.v.set(m.x, m.y, m.z).applyMatrix4(c.matrixWorldInverse).applyMatrix4(c.projectionMatrix); const rx = m.r / (c.right - c.left) * n + 3, ry = m.r / (c.top - c.bottom) * n + 3, x = (this.v.x * 0.5 + 0.5) * n, y = (this.v.y * 0.5 + 0.5) * n; const x0 = Math.max(0, Math.floor(x - rx)), y0 = Math.max(0, Math.floor(y - ry)); return new THREE.Vector4(x0, y0, Math.max(0, Math.min(n, Math.ceil(x + rx)) - x0), Math.max(0, Math.min(n, Math.ceil(y + ry)) - y0)); });
+    const o = this.over!, m = o.live.width, live = (l: THREE.Vector4[], set: number) => { o.put.uniforms.set.value = set; for (const q of l) {
+      if (!q.z || !q.w) continue; const x = Math.max(0, Math.floor(q.x / 8) - o.kx), y = Math.max(0, Math.floor(q.y / 8) - o.ky);
+      o.live.scissor.set(x, y, Math.min(m, Math.ceil((q.x + q.z) / 8) + o.kx) - x, Math.min(m, Math.ceil((q.y + q.w) / 8) + o.ky) - y); r.setRenderTarget(o.live); this.quad.render(r);
+    } };
+    this.quad.material = o.put; live(this.all ? [new THREE.Vector4(0, 0, n, n)] : this.old, 0); live(now, 1);
     this.quad.material = this.copy; map.scissorTest = true;
     for (const q of this.all ? [new THREE.Vector4(0, 0, n, n)] : [...this.old, ...now]) { if (!q.z || !q.w) continue; map.scissor.copy(q); r.setRenderTarget(map); this.quad.render(r); }
     map.scissorTest = false; map.scissor.set(0, 0, n, n); this.old = now; this.all = false;
     c.layers.set(MOVING); r.setRenderTarget(map); if (movers.length) r.render(sc, c);
     r.setRenderTarget(null); r.autoClear = auto; sc.overrideMaterial = over;
   }
-  dispose() { this.still?.depthTexture?.dispose(); this.still?.dispose(); this.depth.dispose(); this.copy.dispose(); this.quad.dispose(); }
+  /** Übersichtskarte einmal berechnen: Felder aus 8 x 8 Punkten, danach um die größte Streuung der Schattenstrahlen verbreitert */
+  private survey(n: number) {
+    const r = this.r, c = this.cam, m = n / 8, rt = () => new THREE.WebGLRenderTarget(m, m, { type: THREE.HalfFloatType, format: THREE.RGFormat, depthBuffer: false, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
+    const reach = this.soft ? 0.48 : 0, kx = Math.ceil((reach / (c.right - c.left) + 4 / n) * m) + 1, ky = Math.ceil((reach / (c.top - c.bottom) + 4 / n) * m) + 1;
+    const mat = (body: string, u: Record<string, THREE.IUniform>) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: null }, ...u }, vertexShader: 'void main(){ gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `uniform highp sampler2D t; uniform ivec2 d; uniform float set; void main(){ ivec2 p=ivec2(gl_FragCoord.xy); vec2 m=vec2(1.,0.); ${body} gl_FragColor=vec4(m,0.,1.); }` });
+    // Der Rand von 0,0004 fängt die Rundung der halben Genauigkeit ab
+    const pick = mat('for(int y=0;y<8;y++) for(int x=0;x<8;x++){ float z=texelFetch(t,p*8+ivec2(x,y),0).x; m=vec2(min(m.x,z),max(m.y,z)); } m+=vec2(-.0004,.0004);', {});
+    const wide = mat(`for(int i=-${Math.max(kx, ky)};i<=${Math.max(kx, ky)};i++){ if(i<-d.x-d.y||i>d.x+d.y) continue; vec2 z=texelFetch(t,clamp(p+(d.x>0?ivec2(i,0):ivec2(0,i)),ivec2(0),ivec2(${m - 1})),0).xy; m=vec2(min(m.x,z.x),max(m.y,z.y)); }`, { d: { value: new THREE.Vector2(kx, 0) } });
+    const put = mat('m=set>.5?vec2(0.,1.):texelFetch(t,p,0).xy;', { set: { value: 0 } }), a = rt(), b = rt(), live = rt(); live.scissorTest = true;
+    const go = (q: THREE.ShaderMaterial, from: THREE.Texture, to: THREE.WebGLRenderTarget) => { q.uniforms.t.value = from; this.quad.material = q; r.setRenderTarget(to); this.quad.render(r); };
+    go(pick, this.still!.depthTexture!, a); go(wide, a.texture, b); wide.uniforms.d.value = new THREE.Vector2(0, ky); go(wide, b.texture, a);
+    put.uniforms.t.value = a.texture; b.dispose(); pick.dispose(); wide.dispose(); this.over = { fest: a, live, kx, ky, put }; this.grob.value = live.texture;
+  }
+  dispose() { this.over?.fest.dispose(); this.over?.live.dispose(); this.over?.put.dispose(); this.still?.depthTexture?.dispose(); this.still?.dispose(); this.depth.dispose(); this.copy.dispose(); this.quad.dispose(); }
+}
+
+/** Fragt die Grafikkarte, ob ein Gegenstand sichtbar ist. Die Antwort kommt ein, zwei Bilder später, gewartet wird nie. */
+export class Seen {
+  /** Im Zweifel sichtbar */ now = true; private q: WebGLQuery | null; private state: 'frei' | 'läuft' | 'fragt' = 'frei';
+  constructor(private gl: WebGL2RenderingContext) { this.q = gl.createQuery(); }
+  begin() {
+    const gl = this.gl; if (!this.q) return;
+    if (this.state === 'fragt' && gl.getQueryParameter(this.q, gl.QUERY_RESULT_AVAILABLE)) { this.now = !!gl.getQueryParameter(this.q, gl.QUERY_RESULT); this.state = 'frei'; }
+    if (this.state === 'frei') { gl.beginQuery(gl.ANY_SAMPLES_PASSED, this.q); this.state = 'läuft'; }
+  }
+  end() { if (this.state === 'läuft') { this.gl.endQuery(this.gl.ANY_SAMPLES_PASSED); this.state = 'fragt'; } }
+  dispose() { this.end(); this.gl.deleteQuery(this.q); this.q = null; }
 }

@@ -4,7 +4,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { PIC, type Gfx, type Pic } from '../settings';
 import { gradeOf } from './bild';
 import type { Glow } from './sparks';
-import { Temporal } from './temporal';
+import { Temporal, UNKLAR } from './temporal';
 
 const vs = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 
@@ -14,6 +14,8 @@ export const GLOWS = 8;
 /** Nachbearbeitung nur auf Hoch und Ultra: Umgebungsverdeckung, Lichtstrahlen, Leuchten, Farbabstimmung. */
 export class Post {
   private scene: THREE.WebGLRenderTarget; private half: THREE.WebGLRenderTarget; private comp: THREE.WebGLRenderTarget;
+  /** Entfernung in halber Auflösung und Farbe samt Entfernung in viertel: die verstreuten Blicke der Umgebungsverdeckung und des Farblichts bleiben damit im schnellen Speicher der Grafikkarte */
+  private lin: THREE.WebGLRenderTarget; private small: THREE.WebGLRenderTarget; private down: THREE.ShaderMaterial; private far: THREE.ShaderMaterial; private gi: boolean; private occ: boolean; /** Übersicht der Schattenkarte, siehe ShadowPatch */ grob: { value: THREE.Texture } = { value: UNKLAR };
   private quad = new FullScreenQuad(); private ao: THREE.ShaderMaterial; private mix: THREE.ShaderMaterial; private out: THREE.ShaderMaterial; private bloom: UnrealBloomPass | null;
   private sun = new THREE.Vector3(); private useHalf: boolean;
   /** Bildeinstellungen aus dem Menü, gelten sofort */ pic: Pic = PIC; /** Lichter in diesem Bild */ glows: Glow[] = []; /** 0 bis 1: wie weit gezielt wird */ aim = 0; /** Stärke der Lichtblitze */ flash = 1; /** Entfernung, auf die beim Zielen scharf gestellt ist */ focus = 20; dt = 1 / 60;
@@ -28,18 +30,25 @@ export class Post {
     const hdr = { type: THREE.HalfFloatType };
     this.scene = new THREE.WebGLRenderTarget(1, 1, { ...hdr, samples: g.msaa > 1 ? g.msaa : 0, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) });
     this.half = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, count: duo ? 2 : 1 }); if (duo) this.half.textures[1].type = THREE.HalfFloatType; this.lensT = new THREE.WebGLRenderTarget(1, 1, { ...hdr, depthBuffer: false }); this.comp = new THREE.WebGLRenderTarget(1, 1, { ...hdr, depthBuffer: false });
+    this.gi = g.gi; this.occ = g.ao > 0; const near = { depthBuffer: false, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter } as const;
+    this.lin = new THREE.WebGLRenderTarget(1, 1, { ...near, format: THREE.RedFormat, type: r.extensions.has('EXT_color_buffer_float') ? THREE.FloatType : THREE.HalfFloatType }); this.small = new THREE.WebGLRenderTarget(1, 1, { ...near, ...hdr });
+    const dist = 'varying vec2 vUv; uniform sampler2D tC,tD; uniform vec2 px,R; uniform vec4 zz; float far(){ return 1./(zz.x*(textureLod(tD,clamp(vUv,px*.5,1.-px*.5)*R,0.).x*2.-1.)+zz.y); }', u = () => ({ tC: { value: null }, tD: { value: null }, px: { value: new THREE.Vector2() }, R: { value: new THREE.Vector2() }, zz: { value: new THREE.Vector4() } });
+    this.far = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: u(), vertexShader: vs, fragmentShader: `${dist} void main(){ gl_FragColor=vec4(far(),0.,0.,1.); }` });
+    this.down = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: u(), vertexShader: vs, fragmentShader: `${dist} vec3 at(float x,float y){ return min(textureLod(tC,clamp(vUv+vec2(x,y)*px,px*.5,1.-px*.5)*R,0.).rgb,vec3(2.)); } void main(){ gl_FragColor=vec4((at(-1.,-1.)+at(1.,-1.)+at(-1.,1.)+at(1.,1.))*.25,far()); }` });
     this.sun.set(...sunDir).normalize(); this.useHalf = true;
     this.ao = new THREE.ShaderMaterial({
       depthTest: false, depthWrite: false, glslVersion: duo ? THREE.GLSL3 : null, defines: { GI: g.gi ? (tm ? 6 : 14) : 0, CT: g.soft && g.shadows ? g.soft * 5 : 0, N: tm ? 7 : g.ao === 2 ? 18 : 10, AO: g.ao > 0 ? 1 : 0, SHAFTS: g.shafts && !vol ? 1 : 0, VOL: vol ? 1 : 0, STEPS: tm ? 6 : 20 },
-      uniforms: { tC: { value: null }, tD: { value: null }, inv: { value: new THREE.Matrix4() }, proj: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, sun: { value: new THREE.Vector3() }, sunW: { value: this.sun }, camW: { value: new THREE.Matrix4() }, smM: { value: new THREE.Matrix4() }, tS: { value: null }, R: { value: new THREE.Vector2(1, 1) }, roll: { value: 0 }, base: { value: base } }, vertexShader: vs,
+      uniforms: { tC: { value: null }, tD: { value: null }, inv: { value: new THREE.Matrix4() }, proj: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, sun: { value: new THREE.Vector3() }, sunW: { value: this.sun }, camW: { value: new THREE.Matrix4() }, smM: { value: new THREE.Matrix4() }, tS: { value: null }, R: { value: new THREE.Vector2(1, 1) }, roll: { value: 0 }, tL: { value: null }, tQ: { value: null }, tK: { value: UNKLAR }, hs: { value: new THREE.Vector4() }, base: { value: base } }, vertexShader: vs,
       fragmentShader: `${duo ? 'layout(location=0) out vec4 out0; layout(location=1) out vec4 out1;' : '#define out0 gl_FragColor'}
-        varying vec2 vUv; uniform sampler2D tD,tC; uniform mat4 inv,proj,camW,smM; uniform vec2 px,R; uniform vec3 sun,sunW; uniform float base,roll;
-        #define R_ R
+        varying vec2 vUv; uniform sampler2D tD,tC; uniform mat4 inv,proj,camW,smM; uniform vec2 px,R; uniform vec3 sun,sunW; uniform float base,roll; uniform highp sampler2D tL; uniform sampler2D tQ,tK; uniform vec4 hs;
         #if VOL
         uniform highp sampler2DShadow tS;
         #endif
         float dep(vec2 u){ return textureLod(tD,clamp(u,px*.5,1.-px*.5)*R,0.).x; }
-        vec3 vp(vec2 u){ vec4 p=inv*vec4(vec3(u,dep(u))*2.-1.,1.); return p.xyz/p.w; }
+        // Die Kamera ist symmetrisch genug, um den Ort aus der Entfernung direkt hinzuschreiben, ohne ganze Matrix
+        vec3 ort(vec2 u,float z){ u=u*2.-1.; return vec3(inv[0][0]*u.x+inv[3][0],inv[1][1]*u.y+inv[3][1],-1.)*z; }
+        float weit(float d){ return 1./(inv[2][3]*(d*2.-1.)+inv[3][3]); }
+        vec3 vp(vec2 u){ return ort(u,weit(dep(u))); }
         float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
         void main(){ float d=dep(vUv), occ=1., sh=0., no=fract(ign(gl_FragCoord.xy)+roll);
           vec3 gi=vec3(0.); float ct=1.;
@@ -48,16 +57,16 @@ export class Post {
             vec3 n=normalize(cross(abs(dx1.z)<abs(dx2.z)?dx1:dx2,abs(dy1.z)<abs(dy2.z)?dy1:dy2));
             #if AO
             float R=.75,s=0.,rad=R*proj[1][1]*.5/-p.z;
-            for(int i=0;i<N;i++){ float f=(float(i)+no)/float(N),a=(float(i)+no)*2.399963; vec2 u=vUv+vec2(cos(a)*proj[0][0]/proj[1][1],sin(a))*rad*sqrt(f); vec3 v=vp(u)-p; float l=length(v)+1e-4; s+=max(0.,dot(n,v)/l-.12)*smoothstep(R*1.6,0.,l); }
+            for(int i=0;i<N;i++){ float f=(float(i)+no)/float(N),a=(float(i)+no)*2.399963; vec2 u=vUv+vec2(cos(a)*proj[0][0]/proj[1][1],sin(a))*rad*sqrt(f); vec2 k=clamp(floor(u*hs.xy),vec2(0.),hs.xy-1.); vec3 v=ort((k+.5)/hs.xy,texelFetch(tL,ivec2(k),0).x)-p; float l=length(v)+1e-4; s+=max(0.,dot(n,v)/l-.12)*smoothstep(R*1.6,0.,l); }
             occ=clamp(1.-s*2.1/float(N),0.,1.);
             #endif
             #if GI > 0
             // Was hell beleuchtet ist, färbt seine Nachbarn: ein paar Blicke in die Umgebung, gewichtet nach Winkel und Abstand
-            { float Q=3.2, q=min(Q*proj[1][1]*.5/-p.z,.42); for(int i=0;i<GI;i++){ float f=(float(i)+no)/float(GI),a=(float(i)+no*3.)*2.399963+1.7; vec2 u=vUv+vec2(cos(a)*proj[0][0]/proj[1][1],sin(a))*q*f; if(u.x<0.||u.y<0.||u.x>1.||u.y>1.) continue; vec3 v=vp(u)-p; float l=length(v)+1e-3; gi+=min(textureLod(tC,min(u,1.-px)*R_,0.).rgb,vec3(2.))*max(0.,dot(n,v)/l-.05)*smoothstep(Q*1.5,.3,l); } gi*=2.6/float(GI); }
+            { float Q=3.2, q=min(Q*proj[1][1]*.5/-p.z,.42); for(int i=0;i<GI;i++){ float f=(float(i)+no)/float(GI),a=(float(i)+no*3.)*2.399963+1.7; vec2 u=vUv+vec2(cos(a)*proj[0][0]/proj[1][1],sin(a))*q*f; if(u.x<0.||u.y<0.||u.x>1.||u.y>1.) continue; vec2 k=min(floor(u*hs.zw),hs.zw-1.); vec4 t=texelFetch(tQ,ivec2(k),0); vec3 v=ort((k+.5)/hs.zw,t.a)-p; float l=length(v)+1e-3; gi+=t.rgb*max(0.,dot(n,v)/l-.05)*smoothstep(Q*1.5,.3,l); } gi*=2.6/float(GI); }
             #endif
             #if CT > 0
             // Kontaktschatten: ein kurzer Blick Richtung Sonne füllt die Ritzen, für die die Schattenkarte zu grob ist
-            { vec3 s=sunW*mat3(camW); if(dot(n,s)>.02&&p.z>-28.){ vec3 o=p+n*.012*(1.-p.z*.12); for(int i=0;i<CT;i++){ vec3 q=o+s*.42*(float(i)+no)/float(CT); vec4 h=proj*vec4(q,1.); float g=vp(h.xy/h.w*.5+.5).z-q.z; if(g>.012&&g<.22){ ct=smoothstep(18.,28.,-p.z); break; } } } }
+            { vec3 s=sunW*mat3(camW); if(dot(n,s)>.02&&p.z>-28.){ vec3 o=p+n*.012*(1.-p.z*.12); for(int i=0;i<CT;i++){ vec3 q=o+s*.42*(float(i)+no)/float(CT); vec4 h=proj*vec4(q,1.); float g=-weit(dep(h.xy/h.w*.5+.5))-q.z; if(g>.012&&g<.22){ ct=smoothstep(18.,28.,-p.z); break; } } } }
             #endif
             } }
           #endif
@@ -68,7 +77,7 @@ export class Post {
           vec3 e=vp(vUv), o=camW[3].xyz, D=mat3(camW)*e; float L=min(length(D),160.); D=normalize(D); float mu=max(dot(D,sunW),0.), ph=.22+.5*pow(mu,3.)+1.3*pow(mu,14.);
           float yk=D.y*.11, h0=exp(-max(o.y-base,0.)*.11), hz=1.-exp(-.0034*h0*(abs(yk)<1e-3?L:(1.-exp(-min(yk*L,60.)))/yk));
           #if VOL
-          float M=min(L,70.), st=M/float(STEPS), t=st*no, a=0.; for(int i=0;i<STEPS;i++){ vec3 w=o+D*t; vec3 q=(smM*vec4(w,1.)).xyz; float l=(q.x<0.||q.x>1.||q.y<0.||q.y>1.||q.z>1.)?1.:texture(tS,vec3(q.xy,q.z-.001)); a+=l*exp(-max(w.y-base,0.)*.09)*st; t+=st; }
+          float M=min(L,70.), st=M/float(STEPS), t=st*no, a=0.; for(int i=0;i<STEPS;i++){ vec3 w=o+D*t; vec3 q=(smM*vec4(w,1.)).xyz; float l=(q.x<0.||q.x>1.||q.y<0.||q.y>1.||q.z>1.)?1.:0.; if(l<.5){ vec2 g=textureLod(tK,q.xy,0.).xy; q.z-=.001; l=g.x>=q.z?1.:g.y<q.z?0.:texture(tS,q); } a+=l*exp(-max(w.y-base,0.)*.09)*st; t+=st; }
           sh=min(1.,a*.0085*ph);
           #else
           sh+=hz*ph*.3;
@@ -151,7 +160,7 @@ export class Post {
   get target() { return this.scene; }
   size(w: number, h: number) {
     this.fresh = 3;
-    this.w = w; this.h = h; this.scene.setSize(w, h); this.comp.setSize(w, h); this.lensT.setSize(1, 1); this.half.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); this.bloom?.setSize(w, h); this.temporal?.size(w, h); this.out.uniforms.px.value.set(1 / w, 1 / h);
+    this.w = w; this.h = h; this.scene.setSize(w, h); this.comp.setSize(w, h); this.lensT.setSize(1, 1); this.half.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); if (this.occ) this.lin.setSize(this.half.width, this.half.height); if (this.gi) this.small.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2)); this.bloom?.setSize(w, h); this.temporal?.size(w, h); this.out.uniforms.px.value.set(1 / w, 1 / h);
   }
   render(s: THREE.Scene, cam: THREE.PerspectiveCamera) {
     const r = this.r, tm = this.temporal, W = this.w, H = this.h, HW = this.half.width, HH = this.half.height;
@@ -164,6 +173,11 @@ export class Post {
     if (this.useHalf) {
       const u = this.ao.uniforms; u.tD.value = this.scene.depthTexture; u.tC.value = this.scene.texture; u.px.value.set(1 / w, 1 / h); u.R.value.set(w / W, h / H); u.roll.value = tm ? (tm.frame * 0.618034) % 1 : 0; u.inv.value.copy(cam.projectionMatrixInverse); u.proj.value.copy(cam.projectionMatrix); u.camW.value.copy(cam.matrixWorld); u.smM.value.copy(this.light.shadow.matrix); u.tS.value = this.light.shadow.map?.depthTexture ?? null;
       const p = this.sun.clone().multiplyScalar(500).add(cam.position), f = cam.getWorldDirection(new THREE.Vector3()).dot(this.sun); p.project(cam); u.sun.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, Math.max(0, Math.min(1, f * 2)));
+      const qw = Math.min(this.small.width, Math.max(1, w >> 2)), qh = Math.min(this.small.height, Math.max(1, h >> 2)), e = cam.projectionMatrixInverse.elements;
+      for (const [on, m, t, a, b] of [[this.occ, this.far, this.lin, hw, hh], [this.gi, this.down, this.small, qw, qh]] as const) {
+        if (!on) continue; const v = m.uniforms; v.tC.value = this.scene.texture; v.tD.value = this.scene.depthTexture; v.px.value.copy(u.px.value); v.R.value.copy(u.R.value); v.zz.value.set(e[11], e[15], 0, 0); t.viewport.set(0, 0, a, b); this.pass(m, t);
+      }
+      u.tL.value = this.lin.texture; u.tQ.value = this.small.texture; u.tK.value = this.grob.value; u.hs.value.set(hw, hh, qw, qh);
       this.pass(this.ao, this.half);
     }
     const m = this.mix.uniforms; m.tC.value = this.scene.texture; m.tH.value = this.half.texture; m.tG.value = this.duo ? this.half.textures[1] : null; m.tD.value = this.scene.depthTexture; m.isz.value.set(w, h); m.inv.value.copy(cam.projectionMatrixInverse); m.camW.value.copy(cam.matrixWorld); m.amt.value.set(this.pic.haze, this.pic.rays);
@@ -186,5 +200,5 @@ export class Post {
     o.tC.value = img.texture; o.time.value = (o.time.value + 0.37) % 7; this.pass(this.out, null);
   }
   private pass(m: THREE.ShaderMaterial, t: THREE.WebGLRenderTarget | null) { this.quad.material = m; this.r.setRenderTarget(t); this.quad.render(this.r); }
-  dispose() { this.scene.depthTexture?.dispose(); for (const t of [this.scene, this.half, this.comp, this.lensT]) t.dispose(); for (const m of [this.ao, this.mix, this.out, this.lens]) m.dispose(); this.temporal?.dispose(); this.bloom?.dispose(); this.quad.dispose(); }
+  dispose() { this.scene.depthTexture?.dispose(); for (const t of [this.scene, this.lin, this.small, this.half, this.comp, this.lensT]) t.dispose(); for (const m of [this.far, this.down, this.ao, this.mix, this.out, this.lens]) m.dispose(); this.temporal?.dispose(); this.bloom?.dispose(); this.quad.dispose(); }
 }

@@ -84,7 +84,8 @@ export class ViewModel {
     this.mesh = Object.fromEntries(PART_NAMES.map((n) => [n, mesh()])) as Record<PartName, THREE.Mesh>; this.old = mesh(); this.old.visible = false;
     this.flash = new THREE.Mesh(flare(), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2, 0.8), side: THREE.DoubleSide })); this.flash.visible = false; this.gun.add(this.flash);
     this.hands = new Hands(handMat, 0x3aa6a6); this.root.add(this.gun, this.hands.mesh); this.root.scale.setScalar(SCALE); this.wear(0);
-    this.root.traverse((o) => { o.castShadow = false; o.frustumCulled = false; });
+    // Zuerst zeichnen: was die Waffe verdeckt, muss dann niemand mehr berechnen
+    this.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.renderOrder = -4; o.castShadow = false; o.frustumCulled = false; });
   }
   /** Ärmel in der eigenen Spielerfarbe */
   set sleeve(c: number) { this.hands.dress(c); }
