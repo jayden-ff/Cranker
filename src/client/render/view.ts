@@ -183,6 +183,8 @@ export class View {
     }
     for (const [id, f] of this.figs) if (!seen.has(id)) { f.dispose(); this.figs.delete(id); }
   }
+  /** Harter Schnitt: niemand ist zu seinem neuen Platz gelaufen */
+  cut() { this.lastPos.clear(); for (const f of this.figs.values()) f.cut(); }
   jolt(id: number, k: number) { this.figs.get(id)?.hit(k); }
   shot(id: number) { this.figs.get(id)?.shot(); }
   color(id: number) { return this.figs.get(id)?.color ?? 0xefe3c8; }
@@ -194,7 +196,8 @@ export class View {
     this.renderer.setSize(pw, ph, false); this.post?.size(pw, ph); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
   }
 
-  render(dt: number) {
+  /** slow = Zeitlupe für Teilchen und Rauch */
+  render(dt: number, slow = 1) {
     if (!this.ready) { this.movers = []; return; }
     // Auflösung automatisch anpassen, wenn die Bilder nicht mehr hinterherkommen.
     // Muss vor dem Zeichnen passieren, sonst bleibt die Zeichenfläche ein Bild lang leer.
@@ -217,7 +220,7 @@ export class View {
     for (const s of this.map!.spin) s.o.rotation.z += s.speed * dt;
     if (this.water) { if (this.gfx.water === 2) ((this.water as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time.value = this.time; else this.waves?.offset.set(this.time * 0.02, this.time * 0.013); }
     this.snow?.update(this.time, this.cam, this.renderer.domElement.height);
-    this.fx.update(dt); this.renderer.info.reset();
+    this.fx.update(dt * slow); this.renderer.info.reset();
     if (this.patch) { const l = this.movers; for (const q of this.map!.spin) { if (!q.o.userData.r) continue; const p = q.o.getWorldPosition(new THREE.Vector3()); l.push({ x: p.x, y: p.y, z: p.z, r: q.o.userData.r }); } if (this.light.shadow.map) this.patch.update(this.scene, l); }
     this.movers = []; this.n++;
     if (this.mirror && (!tm || this.n < 3 || this.n % 2 === 0)) { const m = this.mirror, gun = this.gun.root.visible; this.cam.updateMatrixWorld(); for (const o of m.hide) o.visible = false; this.gun.root.visible = false; NAH.value = 0; m.r.onBeforeRender(this.renderer, this.scene, this.cam, m.r.geometry, m.r.material as THREE.Material, null as never); NAH.value = 1; for (const o of m.hide) o.visible = true; this.gun.root.visible = gun; }
