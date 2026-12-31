@@ -117,8 +117,8 @@ export function decodeCmds(buf: ArrayBuffer): Cmd[] | null {
 
 const MOVE_F = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'coyote', 'jumpBuf', 'slideCd', 'dashCd', 'wallT', 'spring',
   'yaw', 'spin', 'press', 'pressT', 'dashT', 'bounceT', 'chainT', 'hot', 'lean', 'slow'] as const;
-const OWN = 4 + 4 + 1 + 1 + 4 + MOVE_F.length * 4 + 4 + 3 + 2 + 1 + 1 + 1 + 1 + 1 + 1 + 8 + 6;
-const REM = 1 + 6 + 2 + 1 + 1 + 1 + 1 + 1 + 3;
+const OWN = 4 + 4 + 1 + 1 + 4 + MOVE_F.length * 4 + 4 + 3 + 2 + 1 + 1 + 1 + 1 + 1 + 1 + 8 + 12;
+const REM = 1 + 6 + 2 + 1 + 1 + 1 + 1 + 1 + 6;
 const P = 256;
 
 export function encodeSnap(s: Snapshot): ArrayBuffer {
@@ -126,17 +126,17 @@ export function encodeSnap(s: Snapshot): ArrayBuffer {
   let o = 0;
   const u8 = (n: number) => { v.setUint8(o, n); o += 1; }, u16 = (n: number) => { v.setUint16(o, n); o += 2; };
   const u32 = (n: number) => { v.setUint32(o, n); o += 4; }, f = (n: number) => { v.setFloat32(o, n); o += 4; }, i16 = (n: number) => { v.setInt16(o, Math.max(-32768, Math.min(32767, Math.round(n)))); o += 2; };
-  const u24 = (n: number) => { u8(n >> 16); u16(n & 65535); };
+  const u48 = (n: number) => { u16(Math.floor(n / 2 ** 32)); u16(Math.floor(n / 65536) % 65536); u16(n % 65536); };
   u8(2); u32(s.tick); u32(s.ack); u8(Math.ceil(s.hp)); u8(0); f(s.respawn);
   const m = s.move, g = s.gun;
   for (const k of MOVE_F) f(m[k]);
   u8((m.grounded ? 1 : 0) | (m.crouched ? 2 : 0) | (m.sliding ? 4 : 0) | (g.prevFire ? 8 : 0)); u8(m.wallX + 1); u8(m.wallZ + 1); u8(m.wallJumps);
   u8(m.spinQ | m.bounces << 4); u8(m.chain); u8(m.last | m.last2 << 4);
-  u16(m.prev); u8(g.slot); u8(g.weapons[0]); u8(g.weapons[1] & 255); u8(g.ammo[0]); u8(g.ammo[1]); u8(g.burst); f(g.cooldown); f(g.reload); u24(g.kits[0]); u24(g.kits[1]);
+  u16(m.prev); u8(g.slot); u8(g.weapons[0]); u8(g.weapons[1] & 255); u8(g.ammo[0]); u8(g.ammo[1]); u8(g.burst); f(g.cooldown); f(g.reload); u48(g.kits[0]); u48(g.kits[1]);
   u8(s.players.length);
   for (const p of s.players) {
     u8(p.id); i16(p.x * P); i16(p.y * P); i16(p.z * P); i16(p.yaw / Math.PI * 32767); v.setInt8(o, Math.round(p.pitch * 80)); o++;
-    u8((p.grounded ? 1 : 0) | (p.crouched ? 2 : 0) | (p.sliding ? 4 : 0) | (p.alive ? 8 : 0) | (p.aim ? 16 : 0) | (p.shield ? 32 : 0) | (p.hot ? 64 : 0) | (p.cold ? 128 : 0)); u8(p.weapon); u24(p.kit); u8(Math.ceil(Math.max(0, p.hp))); v.setInt8(o, Math.round(p.lean * 100)); o++;
+    u8((p.grounded ? 1 : 0) | (p.crouched ? 2 : 0) | (p.sliding ? 4 : 0) | (p.alive ? 8 : 0) | (p.aim ? 16 : 0) | (p.shield ? 32 : 0) | (p.hot ? 64 : 0) | (p.cold ? 128 : 0)); u8(p.weapon); u48(p.kit); u8(Math.ceil(Math.max(0, p.hp))); v.setInt8(o, Math.round(p.lean * 100)); o++;
   }
   u8(s.projectiles.length);
   for (const p of s.projectiles) { u8(p.id & 255); u8(p.w); i16(p.x * P); i16(p.y * P); i16(p.z * P); }
@@ -147,7 +147,7 @@ export function decodeSnap(buf: ArrayBuffer): Snapshot {
   const v = new DataView(buf); let o = 1;
   const u8 = () => v.getUint8(o++), u16 = () => { o += 2; return v.getUint16(o - 2); }, u32 = () => { o += 4; return v.getUint32(o - 4); };
   const f = () => { o += 4; return v.getFloat32(o - 4); }, i16 = () => { o += 2; return v.getInt16(o - 2); };
-  const u24 = () => (u8() << 16) | u16();
+  const u48 = () => u16() * 2 ** 32 + u16() * 65536 + u16();
   const tick = u32(), ack = u32(), hp = u8(); u8(); const respawn = f();
   const mv = {} as Record<(typeof MOVE_F)[number], number>;
   for (const k of MOVE_F) mv[k] = f();
@@ -155,11 +155,11 @@ export function decodeSnap(buf: ArrayBuffer): Snapshot {
   const move: MoveState = { ...mv, grounded: !!(fl & 1), crouched: !!(fl & 2), sliding: !!(fl & 4), wallX: u8() - 1, wallZ: u8() - 1, wallJumps: u8(), spinQ: 0, bounces: 0, chain: 0, last: 0, last2: 0, prev: 0, fx: 0 };
   const sb = u8(), chain = u8(), ll = u8(); Object.assign(move, { spinQ: sb & 15, bounces: sb >> 4, chain, last: ll & 15, last2: ll >> 4, prev: u16() });
   const slot = u8(), w0 = u8(), w1 = u8(), a0 = u8(), a1 = u8(), burst = u8();
-  const gun: GunState = { slot, weapons: [w0, w1 === 255 ? -1 : w1], ammo: [a0, a1], cooldown: f(), reload: f(), prevFire: !!(fl & 8), burst, kits: [u24(), u24()] };
+  const gun: GunState = { slot, weapons: [w0, w1 === 255 ? -1 : w1], ammo: [a0, a1], cooldown: f(), reload: f(), prevFire: !!(fl & 8), burst, kits: [u48(), u48()] };
   const players: RemoteState[] = [];
   for (let n = u8(); n > 0; n--) {
     const id = u8(), x = i16() / P, y = i16() / P, z = i16() / P, yaw = i16() / 32767 * Math.PI, pitch = v.getInt8(o++) / 80, b = u8();
-    players.push({ id, x, y, z, yaw, pitch, grounded: !!(b & 1), crouched: !!(b & 2), sliding: !!(b & 4), alive: !!(b & 8), aim: !!(b & 16), shield: !!(b & 32), hot: !!(b & 64), cold: !!(b & 128), weapon: u8(), kit: u24(), hp: u8(), lean: v.getInt8(o++) / 100 });
+    players.push({ id, x, y, z, yaw, pitch, grounded: !!(b & 1), crouched: !!(b & 2), sliding: !!(b & 4), alive: !!(b & 8), aim: !!(b & 16), shield: !!(b & 32), hot: !!(b & 64), cold: !!(b & 128), weapon: u8(), kit: u48(), hp: u8(), lean: v.getInt8(o++) / 100 });
   }
   const projectiles: ProjState[] = [];
   for (let n = u8(); n > 0; n--) projectiles.push({ id: u8(), w: u8(), x: i16() / P, y: i16() / P, z: i16() / P });

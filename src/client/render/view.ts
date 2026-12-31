@@ -20,7 +20,7 @@ import { ShadowPatch, type Body } from './temporal';
 import { ViewModel } from './viewmodel';
 import { Snow } from './wetter';
 import { kitShapes } from './attachments';
-import { gunGeometry, gunModel } from './guns';
+import { gunModel, tryOn } from './guns';
 import { skinParts } from './skins';
 import { lavaMesh, shoreMap, skyline, skyMesh, WATER_FRAGMENT, waterMesh, waveNormals } from './sky';
 
@@ -136,7 +136,7 @@ export class View {
   showGun(o: { weapon: number; kit: number; x: number; y: number; z: number; yaw: number; tip: number } | null): number {
     if (!o) { this.piece?.removeFromParent(); this.piece = null; return 0; }
     if (this.piece?.parent !== this.scene) { this.piece = new THREE.Mesh(undefined, this.figMat); this.piece.rotation.order = 'YXZ'; this.scene.add(this.piece); }
-    const p = this.piece!; p.geometry = gunGeometry(o.weapon, kitShapes(o.weapon, o.kit), this.gfx.material > 0); if (!p.geometry.boundingBox) p.geometry.computeBoundingBox(); const b = p.geometry.boundingBox!;
+    const p = this.piece!; p.geometry = tryOn(o.weapon, kitShapes(o.weapon, o.kit), this.gfx.material > 0); if (!p.geometry.boundingBox) p.geometry.computeBoundingBox(); const b = p.geometry.boundingBox!;
     // um die Mitte der Waffe drehen, nicht um den Griff
     p.rotation.set(0, o.yaw, 0); p.rotation.z = o.tip;
     p.position.set(o.x, o.y, o.z).sub(new THREE.Vector3(0, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2).applyEuler(p.rotation)); return b.max.z - b.min.z;

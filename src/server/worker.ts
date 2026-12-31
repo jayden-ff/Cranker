@@ -111,7 +111,7 @@ export class RoomObject implements DurableObject {
       if (now - since > 1000) { since = now; count = 0; }
       if (++count > 80) { ws.close(1008, 'flood'); link.bye(); return; }
       const data = e.data as string | ArrayBuffer;
-      if ((typeof data === 'string' ? data.length : data.byteLength) > 1024) return;
+      if ((typeof data === 'string' ? data.length : data.byteLength) > 2048) return;
       if (link.pid) { this.room?.receive(link.pid, data); return; }
       if (typeof data !== 'string') return;
       let m: ClientMsg; try { m = JSON.parse(data); } catch { return; }

@@ -1,4 +1,4 @@
-import { cleanKit, fit, SKIN_BITS } from './kits';
+import { cleanKit, fit, looksOf } from './kits';
 
 export interface Weapon {
   id: number;
@@ -90,7 +90,7 @@ export const WEAPONS: Weapon[] = [
   { id: 32, key: 'kompaktmp', name: 'Kompakt-MP', hint: 'Winzig und rasend schnell, nur ganz nah gut', auto: true, rate: 0.05, damage: 10, head: 1.5, pellets: 1, spread: 0.04, aimSpread: 0.024, moveSpread: 0.004, near: 9, far: 28, min: 0.4, mag: 25, reload: 0.85, speed: 1.12, zoom: 0.85, kick: 0.009 },
   { id: 33, key: 'bullpup', name: 'Bullpup-Gewehr', hint: 'Kurz und wendig, auch im Laufen genau', auto: true, rate: 0.085, damage: 16.5, head: 1.6, pellets: 1, spread: 0.02, aimSpread: 0.006, moveSpread: 0.005, near: 24, far: 65, min: 0.65, mag: 30, reload: 1.4, speed: 1.05, zoom: 0.7, kick: 0.009 },
   { id: 34, key: 'schwert', name: 'Schwert', hint: 'Mehr Reichweite als das Messer, zwei Hiebe reichen', auto: true, rate: 0.38, damage: 75, head: 1, pellets: 5, spread: 0.2, aimSpread: 0.2, moveSpread: 0, near: 4, far: 5, min: 1, mag: 1, reload: 0.4, speed: 1.17, zoom: 1, kick: 0.02, range: 3.5, melee: true },
-  { id: 35, key: 'axt', name: 'Axt', hint: 'Langsamer Schwung, der alles umhaut und wegstößt', auto: true, rate: 0.8, damage: 160, head: 1, pellets: 5, spread: 0.18, aimSpread: 0.18, moveSpread: 0, near: 4, far: 5, min: 1, mag: 1, reload: 0.4, speed: 1.1, zoom: 1, kick: 0.035, range: 3.2, melee: true },
+  { id: 35, key: 'axt', name: 'Axt', hint: 'Langsamer Schwung, der fast jeden sofort umhaut', auto: true, rate: 0.8, damage: 160, head: 1, pellets: 5, spread: 0.18, aimSpread: 0.18, moveSpread: 0, near: 4, far: 5, min: 1, mag: 1, reload: 0.4, speed: 1.1, zoom: 1, kick: 0.035, range: 3.2, melee: true },
   { id: 36, key: 'saegewerfer', name: 'Sägeblattwerfer', hint: 'Sägeblätter prallen ab und schneiden durch alle durch', auto: false, rate: 0.5, damage: 62, head: 1, pellets: 1, spread: 0.006, aimSpread: 0.001, moveSpread: 0, near: 200, far: 201, min: 1, mag: 6, reload: 1.5, speed: 1.02, zoom: 0.8, kick: 0.022, proj: { speed: 36, radius: 0, push: 0, grav: 0, bounce: 5, slice: true } },
   { id: 37, key: 'haftbomben', name: 'Haftbombenwerfer', hint: 'Bomben kleben an der Wand und warten auf Gegner', auto: false, rate: 0.62, damage: 96, head: 1, pellets: 1, spread: 0.004, aimSpread: 0.001, moveSpread: 0, near: 200, far: 201, min: 1, mag: 4, reload: 1.6, speed: 1, zoom: 0.85, kick: 0.03, proj: { speed: 27, radius: 3.8, push: 12, grav: 14, fuse: 7, stick: 2.2 } },
   { id: 38, key: 'pulsgewehr', name: 'Pulsgewehr', hint: 'Fünf Lichtpulse pro Abzug, fast ohne Streuung', auto: true, rate: 0.3, damage: 19, head: 1.5, pellets: 1, spread: 0.014, aimSpread: 0.002, moveSpread: 0.006, near: 30, far: 70, min: 0.65, mag: 35, reload: 1.4, speed: 1, zoom: 0.68, kick: 0.007, range: 120, burst: { n: 5, gap: 0.045 }, sci: true },
@@ -125,7 +125,7 @@ export const cleanKits = (v: unknown): number[] => (Array.isArray(v) ? WEAPONS.m
 /** Waffe in der Hand samt Aufsätzen */
 export const held = (g: GunState, slot = g.slot): Weapon => fit(WEAPONS[g.weapons[slot]], g.kits[slot]);
 /** Vom Spiel gestellte Waffen (Gun Game, Party-Modi) tragen den eigenen Skin, aber keine Aufsätze */
-export function wear(g: GunState, kits: Kits) { for (let i = 0; i < 2; i++) if (!g.kits[i] && g.weapons[i] >= 0) g.kits[i] = (kits[g.weapons[i]] ?? 0) & SKIN_BITS; }
+export function wear(g: GunState, kits: Kits) { for (let i = 0; i < 2; i++) if (!g.kits[i] && g.weapons[i] >= 0) g.kits[i] = looksOf(kits[g.weapons[i]] ?? 0); }
 /** Beide Magazine voll */
 export function topUp(g: GunState, k: Perks) { for (let i = 0; i < 2; i++) if (g.weapons[i] >= 0) g.ammo[i] = magOf(held(g, i), k); }
 
