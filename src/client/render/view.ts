@@ -17,7 +17,7 @@ import { Post } from './post';
 import { noiseMap, wearParts, type Mirror } from './realism';
 import { ShadowPatch, type Body } from './temporal';
 import { Snow } from './wetter';
-import { shoreMap, skyline, skyMesh, WATER_FRAGMENT, waterMesh, waveNormals } from './sky';
+import { lavaMesh, shoreMap, skyline, skyMesh, WATER_FRAGMENT, waterMesh, waveNormals } from './sky';
 
 /** Alles, was gezeichnet wird. Wird bei neuer Map oder neuen Grafikoptionen komplett neu aufgebaut. */
 export class View {
@@ -42,7 +42,7 @@ export class View {
 
   load(def: MapDef, world: World, g: Gfx) {
     // Vom Menü ins Spiel und zurück bleibt alles stehen, wenn sich nichts geändert hat
-    const key = def.id + JSON.stringify(g); if (key === this.key) { for (const f of this.figs.values()) f.dispose(); this.figs.clear(); this.lastPos.clear(); this.setZone(null, 0); this.items.update(0, []); this.show(null); return; }
+    const key = def.id + JSON.stringify(g); if (key === this.key) { for (const f of this.figs.values()) f.dispose(); this.figs.clear(); this.lastPos.clear(); this.setZone(null, 0); this.setLava(null); this.items.update(0, []); this.show(null); return; }
     this.key = key; this.ready = false; this.calls = 0; const run = ++this.run;
     this.clear(); this.gfx = g; this.dyn = 1; this.ceil = 1; this.n = 0; this.ema = 16; this.hold = 2; this.low = g.material === 0;
     const r = this.renderer, l = def.look, sc = (this.scene = new THREE.Scene());
@@ -96,6 +96,7 @@ export class View {
     this.fx = new Effects(g.particles, g.bloom, (x, y, z) => world.floor(x, y, z, 0.01), real ? { sun: new THREE.Color(l.sunColor), fog: sc.fog as THREE.Fog, vents: def.decor.filter((d) => d.kind === 'chimney').map((d) => [d.x, d.y + (d.h ?? 1) + 0.5, d.z, d.s ?? 1]) } : undefined); sc.add(this.fx.group); this.items = new Items(); sc.add(this.items.group);
     this.gun = new ViewModel(this.figMat, this.figMat); this.cam.add(this.gun.root); sc.add(this.cam);
     this.zone = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })); this.zone.visible = false; sc.add(this.zone);
+    this.lava = lavaMesh(sc.fog as THREE.Fog); sc.add(this.lava);
     this.post = this.wantsPost(g) ? new Post(r, g, l.sun, l.sunColor, l.skyHorizon, sun, l.water?.y ?? (l.mist !== undefined ? -6 : 0)) : null; r.autoClear = true;
     this.patch = g.shadows > 1 ? new ShadowPatch(r, sun) : null;
     this.resize();
@@ -123,6 +124,8 @@ export class View {
     this.bodies = [{ x: o.x, y: o.y, z: o.z, dx: 0, dy: 0, dz: 0 }]; this.movers.push({ x: o.x, y: o.y + 1, z: o.z, r: 1.9 });
   }
 
+  private lava!: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  setLava(y: number | null) { this.lava.visible = y !== null; if (y !== null) { this.lava.position.y = y; this.lava.material.uniforms.time.value = this.time; } }
   setZone(z: { x: number; y: number; z: number; r: number } | null, color: number) { this.zone.visible = !!z; if (z) { this.zone.position.set(z.x, z.y + 0.6, z.z); this.zone.scale.set(z.r, 1.2, z.r); (this.zone.material as THREE.MeshBasicMaterial).color.set(color); } }
 
   players(list: RemoteState[], info: Map<number, PlayerInfo>, team: number, dt: number) {

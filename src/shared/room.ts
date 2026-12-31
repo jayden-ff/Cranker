@@ -203,6 +203,7 @@ export class Room {
       const score = near - seen + this.rnd() * 14;
       if (score > bs) { bs = score; best = s; }
     }
+    best = this.party?.place?.(p) ?? best;
     p.move = newMove(best.x, best.y, best.z);
     p.move.grounded = true;
     p.yaw = best.yaw; p.pitch = 0; p.bot?.reset(best.yaw);
@@ -271,7 +272,7 @@ export class Room {
   }
 
   private run(p: Player, c: Cmd) {
-    if (this.over) c = { ...c, buttons: 0 };
+    if (this.over || p.perks.still) c = { ...c, buttons: 0 };
     p.yaw = c.yaw; p.pitch = c.pitch; p.buttons = c.buttons;
     if (p.mob) { stepMove(p.move, c, this.world, p.mob.speed * p.mob.pace); return; }
     stepMove(p.move, c, this.world, WEAPONS[p.gun.weapons[p.gun.slot]].speed * p.perks.speed, p.perks.grav);
@@ -449,7 +450,7 @@ export class Room {
     if (WEAPONS[w]?.slow) o.move.slow = Math.max(o.move.slow, WEAPONS[w].slow!);
     if (o !== by) by.events.push({ e: 'hit', id: o.id, dmg: Math.round(d), head, x: r2(x), y: r2(y), z: r2(z) });
     o.events.push({ e: 'hurt', from: by.id, dmg: Math.round(d), x: r2(by.move.x), z: r2(by.move.z) });
-    if (o.hp <= 0 && !this.horde?.saved(o)) this.kill(o, by, w, head);
+    if (o.hp <= 0 && !this.horde?.saved(o) && !this.party?.saved?.(o, by)) this.kill(o, by, w, head);
   }
 
   kill(o: Player, by: Player | null, w: number, head: boolean) {

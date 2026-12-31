@@ -211,3 +211,5 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 .ups .head, #rows .ups .row { grid-template-columns: 1fr auto; } .ups { max-height: 46vh; overflow: hidden; }
 @media (max-height: 560px) { #cards { top: 58px; gap: 4px; } #cards button { width: 176px; min-height: 92px; padding: 9px 10px 14px; gap: 3px; } #cards b { font-size: 14px; padding-left: 26px; min-height: 20px; } #cards span { font-size: 12px; } #cards kbd { width: 30px; height: 30px; font-size: 15px; } #boss { top: 58px; } #boss div { height: 10px; } }
 @media (max-width: 760px) and (min-height: 561px) { #cardlist { flex-direction: column; gap: 5px; } #cards button { width: min(320px, 88vw); min-height: 0; } }
+/* Einstiegshilfe unter den Balken von Boss und Riese schieben */
+#hud:has(#boss:not([hidden])) #tip { margin-top: 52px; }

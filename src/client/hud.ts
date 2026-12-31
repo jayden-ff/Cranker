@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Move } from '../shared/movement';
 import { cardOf, UPGRADES } from '../shared/zombies';
 import type { Mode } from '../shared/modes';
-import { BY_BOMB } from '../shared/party';
+import { BY_BOMB, BY_LAVA } from '../shared/party';
 import type { PlayerInfo, ServerMsg } from '../shared/protocol';
 import { LADDER, WEAPONS, type Weapon } from '../shared/weapons';
 
@@ -88,7 +88,7 @@ export class Hud {
   feed(by: string, who: string, w: number, head: boolean, c1: number, c2: number, mine: boolean) {
     const chip = (t: string, c: number) => { const b = el('b', '', t); b.style.background = hex(c); b.style.color = ink(c); return b; };
     const l = el('li', mine ? 'mine' : ''), z = chip(who, c2);
-    if (by && by !== who) l.append(chip(by, c1), el('span', '', `${WEAPONS[w]?.name ?? ''}${head ? ', Kopf' : ''}`), z); else l.append(z, el('span', '', w >= 0 ? 'hat sich selbst erwischt' : w === BY_BOMB ? 'ist mit der Bombe hochgegangen' : 'ist abgestürzt'));
+    if (by && by !== who) l.append(chip(by, c1), el('span', '', `${WEAPONS[w]?.name ?? ''}${head ? ', Kopf' : ''}`), z); else l.append(z, el('span', '', w >= 0 ? 'hat sich selbst erwischt' : w === BY_BOMB ? 'ist mit der Bombe hochgegangen' : w === BY_LAVA ? 'ist in der Lava gelandet' : 'ist abgestürzt'));
     const f = this.e.feed; f.prepend(l); while (f.children.length > 5) f.lastChild!.remove(); setTimeout(() => l.remove(), 5500);
   }
 
@@ -142,7 +142,7 @@ export class Hud {
       if (this.is('sides', d.mode.id)) (['tred', 'tblue'] as const).forEach((t, i) => { const c = d.mode.sides[i].color; this.e[t].style.background = hex(c); this.e[t].style.color = d.mode.id === 'infektion' ? ink(c) : ''; });
       this.text('tred', s.teams[0]); this.text('tblue', s.teams[1]);
       const n = me?.carry ?? 0, side = d.mode.sides[d.team]?.name ?? '';
-      this.text('solo', d.mode.id === 'infektion' ? (s.teams[0] === 0 ? 'Gleich ist einer infiziert' : d.team === 0 ? 'Infiziert: steck alle an' : 'Bleib gesund') : `bis ${d.mode.goal}, du bist ${side}${n ? `, ${n} ${n === 1 ? 'Marke' : 'Marken'} dabei` : ''}`); return;
+      this.text('solo', d.line ? d.line : d.mode.id === 'infektion' ? (s.teams[0] === 0 ? 'Gleich ist einer infiziert' : d.team === 0 ? 'Infiziert: steck alle an' : 'Bleib gesund') : `bis ${d.mode.goal}, du bist ${side}${n ? `, ${n} ${n === 1 ? 'Marke' : 'Marken'} dabei` : ''}`); return;
     } if (!me) { this.text('solo', ''); return; }
     const rank = 1 + s.players.filter((p) => p.score > me.score).length;
     this.text('solo', d.mode.id === 'gungame' ? `Platz ${rank}, Waffe ${Math.min(me.score + 1, d.mode.goal)} von ${d.mode.goal}, ${me.score + 1 < LADDER.length ? 'danach ' + WEAPONS[LADDER[me.score + 1]].name : 'letzte Waffe'}` : d.mode.id === 'krone' && s.gold === d.id && !d.running ? 'Renn, sonst zählt es nicht' : `Platz ${rank}, ${me.score} von ${d.mode.goal}`);

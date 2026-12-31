@@ -1,4 +1,6 @@
 import { Form } from './looks';
+import { clamp, lerp } from './math';
+import type { Spawn } from './maps';
 import type { ModeId } from './modes';
 import type { Nav } from './nav';
 import type { PartyState } from './protocol';
@@ -16,7 +18,11 @@ export interface Rules {
   enter?(p: Player): void;
   /** Waffen beim Einstieg */
   arm?(p: Player): GunState | null;
+  /** anderer Platz zum Einsteigen als die Startpunkte */
+  place?(p: Player): Spawn | null;
   step?(dt: number): void;
+  /** true = fällt nicht um, obwohl kein Leben mehr übrig ist */
+  saved?(o: Player, by: Player): boolean;
   /** Schaden ändern. 0 = trifft, tut aber nicht weh; negativ = als wäre nichts gewesen */
   hurt?(o: Player, by: Player, d: number, w: number, head: boolean): number;
   /** Punkte für einen Abschuss */
@@ -32,7 +38,7 @@ export interface Rules {
 export const KNIFE = LADDER[LADDER.length - 1], AIR = 13, HAND = 15;
 export const BOMB_RED = 0xff3b2a;
 /** Statt einer Waffe im Abschuss: von der Bombe erwischt */
-export const BY_BOMB = -2;
+export const BY_BOMB = -2, BY_LAVA = -3;
 /** Eine Kugel: mehr als drei Kugeln passen nicht */
 export const MAX_BULLETS = 3;
 
@@ -105,17 +111,147 @@ function bullet(r: Room): Rules {
 
 // ---- Rausschubsen ----
 
-function shove(r: Room): Rules {
+/** Merkt sich, wer wen zuletzt weggeschubst hat */
+function shoves(r: Room) {
   const last = new Map<number, { by: number; tick: number }>();
+  return {
+    hurt(o: Player, by: Player) { if (o !== by) last.set(o.id, { by: by.id, tick: r.tick }); return 0; },
+    pusher(p: Player) { const l = last.get(p.id); return l && r.tick - l.tick < 120 ? r.players.get(l.by) ?? null : null; },
+  };
+}
+function shove(r: Room): Rules {
   const inside = () => { const z = r.activeZone()!; return [...r.players.values()].filter((p) => r.inZone(p, z)); };
   return {
+    ...shoves(r),
     arm: () => newGun(AIR, -1),
-    hurt(o, by) { if (o !== by) last.set(o.id, { by: by.id, tick: r.tick }); return 0; },
-    pusher(p) { const l = last.get(p.id); return l && r.tick - l.tick < 120 ? r.players.get(l.by) ?? null : null; },
     scored(by) { by.score += 3; },
     step(dt) { const l = inside(); for (const p of l) p.score += dt / l.length; },
     foe: (_me, o) => { const z = r.activeZone()!; return Math.hypot(o.move.x - z.x, o.move.z - z.z) < z.r + 3; },
     goal: () => ({ ...r.activeZone()!, r: r.activeZone()!.r * 0.7, p: 1, live: false }),
+  };
+}
+
+// ---- Boden ist Lava ----
+
+export const LAVA = { CALM: 9, RISE: 3.5, HIGH: 14, SINK: 2, BURN: 35, /** so viel von der Map bleibt trocken, Flut für Flut */ DRY: [0.27, 0.18, 0.13] };
+const LAVA_ALL = LAVA.CALM + LAVA.RISE + LAVA.HIGH + LAVA.SINK;
+/** Höhe der Lava. Server und Bild rechnen gleich */
+export function lavaY(l: { base: number; top: number; t: number }, ahead = 0) {
+  const t = l.t + ahead, up = clamp((t - LAVA.CALM) / LAVA.RISE, 0, 1), down = clamp((t - LAVA_ALL + LAVA.SINK) / LAVA.SINK, 0, 1), k = up * (1 - down);
+  return lerp(l.base, l.top, k * k * (3 - 2 * k));
+}
+/** Welche Höhe lässt nur diesen Anteil der Wege trocken? */
+export function lavaLevel(nav: Nav, dry: number) {
+  const y = nav.main.map((i) => nav.nodes[i].y).sort((a, b) => a - b), low = y[y.length >> 1] + 0.6; let h = low;
+  while (h < 6 && y.filter((v) => v > h + 0.3).length > y.length * dry) h += 0.25;
+  // lieber etwas mehr Platz lassen, als dass fast nichts übrig bleibt
+  while (h > low && y.filter((v) => v > h + 0.3).length < y.length * 0.06) h -= 0.25;
+  return h;
+}
+
+function lava(r: Room, nav: Nav, rnd: () => number): Rules {
+  const tops = LAVA.DRY.map((d) => lavaLevel(nav, d)), base = Math.min(...nav.main.map((i) => nav.nodes[i].y)) - 1.2;
+  const push = shoves(r), hot = new Map<number, number>(), burnt = new Set<number>(); let t = 0, n = 0;
+  const now = () => ({ base, top: tops[n % tops.length], t }), dry = () => nav.main.map((i) => nav.nodes[i]).filter((q) => q.y > now().top + 0.3);
+  let high = dry();
+  const flood = () => t > LAVA.CALM && t < LAVA_ALL - LAVA.SINK;
+  return {
+    ...push,
+    arm: () => newGun(AIR, -1),
+    place(p) {
+      if (!flood()) return null;
+      let best = null, bd = -1; for (let i = 0; i < 12; i++) { const q = high[Math.floor(rnd() * high.length)]; let d = 60; for (const o of r.players.values()) if (o !== p && o.alive) d = Math.min(d, Math.hypot(o.move.x - q.x, o.move.z - q.z)); if (d > bd) { bd = d; best = q; } }
+      return best && { x: best.x, y: best.y, z: best.z, yaw: Math.atan2(best.x, best.z), team: 0 };
+    },
+    step(dt) {
+      const was = t; t += dt;
+      if (was < LAVA.CALM - 4 && t >= LAVA.CALM - 4) r.news('rise', 0);
+      if (was < LAVA_ALL - LAVA.SINK && t >= LAVA_ALL - LAVA.SINK) { for (const p of r.players.values()) if (p.alive && !burnt.has(p.id)) p.score++; r.news('sink', 0); }
+      if (t >= LAVA_ALL) { t = 0; n++; high = dry(); burnt.clear(); r.touch(); }
+      const y = lavaY(now());
+      for (const p of r.players.values()) {
+        const c = (hot.get(p.id) ?? 0) - dt; hot.set(p.id, c);
+        if (!p.alive || c > 0 || p.move.y > y - 0.05) continue;
+        // Ein Hüpfer pro Verbrennung: mit etwas Glück kommt man wieder raus
+        hot.set(p.id, 0.45); p.hp -= LAVA.BURN; p.hurtAgo = 0; p.move.vy = 10.5; p.move.grounded = false; p.shield = 0;
+        p.events.push({ e: 'hurt', from: p.id, dmg: LAVA.BURN, x: p.move.x, z: p.move.z });
+        if (p.hp <= 0) { const by = push.pusher(p); burnt.add(p.id); r.kill(p, by, by ? AIR : BY_LAVA, false); }
+      }
+    },
+    scored(by) { by.score += 2; },
+    shy: () => true,
+    goal(me) {
+      if (t < 2 || t > LAVA_ALL - LAVA.SINK) return null;
+      // Beim Steigen zum nächsten hohen Platz, danach oben in der Nähe bleiben
+      const l = high.map((q) => ({ q, d: Math.hypot(q.x - me.move.x, q.z - me.move.z) + Math.abs(q.y - me.move.y) * 2 })).sort((a, b) => a.d - b.d).slice(0, 14);
+      const { q } = l[Math.floor(rnd() * l.length)]; return { x: q.x, y: q.y, z: q.z, r: 0, p: 1, live: false };
+    },
+    state: () => ({ lava: now() }),
+  };
+}
+
+// ---- Riesenjagd ----
+
+export const GIANT_HP = 250;
+function giant(r: Room, _nav: Nav, rnd: () => number): Rules {
+  let next = 0, rest = 3;
+  const holder = () => r.players.get(r.gold), mortal = (p: Player) => { p.form = 0; r.rules(p, NO_PERKS); };
+  const grow = (p: Player) => {
+    r.gold = p.id; next = 0; p.form = Form.GIANT; r.rules(p, { ...NO_PERKS, speed: 0.95, mag: 1.5 }, GIANT_HP); p.hp = GIANT_HP; p.shield = 1.5; p.gun = newGun(4, 7); p.gun.cooldown = 0.6; r.news('giant', p.id);
+  };
+  return {
+    arm: () => null,
+    step(dt) {
+      const h = holder();
+      if (h?.alive) { h.score += dt; h.hurtAgo = 0; return; }
+      if (r.gold) { if (h) mortal(h); r.gold = 0; rest = 2; r.touch(); }
+      if ((rest -= dt) > 0) return;
+      const l = [...r.players.values()].filter((p) => p.alive); if (l.length < 2) return;
+      // Wer den Riesen gefällt hat, wird es selbst, auch wenn er dabei umgefallen ist
+      const want = r.players.get(next); if (want) { if (want.alive) grow(want); } else grow(l[Math.floor(rnd() * l.length)]);
+    },
+    hurt(o, by, d) {
+      if (o === by) return o.id === r.gold ? -1 : d;
+      if (o.id === r.gold) return d / (0.5 + 0.35 * (r.players.size - 1));
+      return by.id === r.gold ? d : -1;
+    },
+    scored(by, o) { if (o.id === r.gold) { by.score += 10; next = by.id; } else if (by.id === r.gold) { by.score += 2; by.hp = Math.min(GIANT_HP, by.hp + 20); } },
+    foe: (me, o) => (me.id === r.gold ? true : o.id === r.gold),
+    goal(me) { const h = holder(); return h && h !== me && h.alive ? at(h, { p: 0.8 }) : null; },
+  };
+}
+
+// ---- Einfrieren ----
+
+export const ICE = { REACH: 2.3, /** Sekunden, bis ein Mitspieler einen aufgetaut hat, und ganz ohne Hilfe */ THAW: 1.6, ALONE: 28, PAUSE: 3 };
+function ice(r: Room): Rules {
+  const cold = new Map<number, number>(); let pause = 0;
+  const all = () => [...r.players.values()], free = (p: Player) => p.alive && !cold.has(p.id);
+  const melt = (p: Player) => { if (!cold.delete(p.id)) return; p.form = 0; r.rules(p, NO_PERKS); r.touch(); };
+  return {
+    arm(p) { melt(p); return null; },
+    hurt: (o, _by, d) => (pause > 0 || cold.has(o.id) ? -1 : d),
+    saved(o, by) {
+      cold.set(o.id, 0); o.hp = 1; o.streak = 0; o.form = Form.ICE; o.move.vx = o.move.vz = 0; r.rules(o, { ...NO_PERKS, still: true });
+      if (by !== o) { by.kills++; by.score += 2; by.move.spring = Math.min(1, by.move.spring + 0.35); }
+      o.deaths++; r.news('frozen', o.id, by.id); return true;
+    },
+    step(dt) {
+      if (pause > 0) { if ((pause -= dt) <= 0) for (const p of all()) r.spawn(p); return; }
+      for (const [id, k] of [...cold]) {
+        const p = r.players.get(id); if (!p?.alive) { if (p) melt(p); else cold.delete(id); continue; }
+        const pal = all().find((o) => o.team === p.team && free(o) && flat(o, p) < ICE.REACH && Math.abs(o.move.y - p.move.y) < 2), n = k + dt / (pal ? ICE.THAW : ICE.ALONE);
+        p.hurtAgo = 0; p.hp = 1 + Math.min(1, n) * 59; cold.set(id, n);
+        if (n >= 1) { melt(p); p.shield = 1; if (pal) pal.score += 2; r.news('thaw', p.id, pal?.id ?? 0); }
+      }
+      for (const t of [0, 1] as const) {
+        const l = all().filter((p) => p.team === t); if (!l.length || !l.every((p) => cold.has(p.id))) continue;
+        r.teams[1 - t]++; pause = ICE.PAUSE; r.news('allice', l[0].id, 1 - t); return;
+      }
+    },
+    scored(by) { by.score += 2; },
+    foe: (_me, o) => !cold.has(o.id),
+    goal(me) { const l = all().filter((p) => p.team === me.team && p !== me && cold.has(p.id)).sort((a, b) => flat(a, me) - flat(b, me)); return l[0] ? at(l[0], { r: 1, p: 0.7 }) : null; },
   };
 }
 
@@ -162,7 +298,7 @@ function chance(r: Room, _nav: Nav, rnd: () => number): Rules {
   };
 }
 
-const MAKERS: Partial<Record<ModeId, (r: Room, nav: Nav, rnd: () => number) => Rules>> = { bombe: bomb, einekugel: bullet, schubsen: shove, zufall: chance };
+const MAKERS: Partial<Record<ModeId, (r: Room, nav: Nav, rnd: () => number) => Rules>> = { lava, riese: giant, eis: ice, bombe: bomb, einekugel: bullet, schubsen: shove, zufall: chance };
 export function rulesFor(r: Room, nav: Nav, rnd: () => number): Rules | null {
   const rules = MAKERS[r.mode]?.(r, nav, rnd) ?? null;
   if (rules?.enter) for (const p of r.players.values()) rules.enter(p);

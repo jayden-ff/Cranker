@@ -18,8 +18,8 @@ export const anyLook = (rnd: () => number) => packLook(Math.floor(rnd() * HEADS.
 
 // ---- Gestalt ----
 /** Manche Modi verändern die Figur. Das steht im Aussehen ab Bit 16 und kommt immer vom Server, nie vom Spieler. */
-export const Form = { NONE: 0, GIANT: 1, MINI: 2, HEAD: 3 } as const;
-const SIZES = [1, 1.7, 0.6, 1];
+export const Form = { NONE: 0, GIANT: 1, MINI: 2, HEAD: 3, ICE: 4 } as const;
+const SIZES = [1, 1.7, 0.6, 1, 1];
 export const formOf = (l = 0) => l >> 16;
 export const sizeOf = (l = 0) => SIZES[formOf(l)] ?? 1;
 /** So viel größer ist der Kopf */
