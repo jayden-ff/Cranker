@@ -59,7 +59,7 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
       <div id="roomvote" hidden></div><div id="hostopts" class="opts"></div><button id="restart" hidden>Neue Runde starten</button><p id="roomnote" class="note"></p></div>
   </div>
   <p id="loading" role="status" hidden>Map wird aufgebaut</p>
-  <nav aria-label="Menü"><button data-tab="shop" aria-expanded="false">Profil<b id="levelname"></b></button><button data-tab="arms" aria-expanded="false">Arsenal<b id="armname"></b></button><button data-tab="top" aria-expanded="false">Rangliste</button><button data-tab="gfx" aria-expanded="false">Grafik</button><button data-tab="ctl" aria-expanded="false">Steuerung</button></nav>
+  <nav aria-label="Menü"><button data-tab="shop" aria-expanded="false">Profil<b id="levelname"></b></button><button data-tab="arms" aria-expanded="false">Arsenal<b id="armname"></b></button><button id="friendbtn" data-tab="pals" data-n="" aria-expanded="false">Freunde<b id="friendcount" hidden></b></button><button data-tab="top" aria-expanded="false">Rangliste</button><button data-tab="gfx" aria-expanded="false">Grafik</button><button data-tab="ctl" aria-expanded="false">Steuerung</button></nav>
   <div id="maps" role="radiogroup" aria-label="Map"></div>
   <div id="sheet" hidden>
     <header><h2 id="sheettitle"></h2><button data-tab="play">Zurück</button></header>
@@ -88,6 +88,11 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
       <h3>Abzeichen</h3><div id="badgewall"></div>
       <h3>Deine Zahlen</h3><div id="stats" class="opts"></div><p class="note">Das Aussehen bringt keinen Vorteil im Spiel. <span id="where_saved"></span></p></section>
     <section data-panel="acc" id="account" hidden></section>
+    <section data-panel="pals" id="friends" hidden>
+      <div id="friendsout"><p>Mit einem Konto siehst du, welche Freunde gerade online sind, und bist mit einem Klick bei ihnen im Raum.</p><button id="signin" class="main">Konto anlegen oder anmelden</button></div>
+      <div id="friendsin" hidden><ul id="asklist" class="pals" hidden></ul>
+        <form id="addform" class="line"><input id="addname" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Name deines Freundes" aria-label="Name deines Freundes"><button class="main">Hinzufügen</button></form><p id="friendmsg" class="note" role="status"></p>
+        <ul id="friendlist" class="pals"></ul><h3>Clan</h3><div id="clanbox"></div></div></section>
     <section data-panel="top" hidden><p id="topnote" class="note"></p><table id="toplist" hidden><thead><tr><th>Spieler</th><th>Abschüsse</th><th>Tode</th><th>Siege</th></tr></thead><tbody id="toprows"></tbody></table></section>
     <section data-panel="gfx" hidden><div id="presets" class="seg" role="radiogroup" aria-label="Grafikstufe"></div>
       <h3>Farbstil</h3><div id="styles" class="chips" role="radiogroup" aria-label="Farbstil"></div>

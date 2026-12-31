@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { World, type Solid } from '../src/shared/collision';
 import { Btn, type Cmd } from '../src/shared/constants';
 import { MAP_IDS } from '../src/shared/maps';
-import { GOLD, keyPoints, MAX_KEYS, MODE_IDS, MODES, INFECT_DELAY, type ModeId } from '../src/shared/modes';
+import { isHorde, GOLD, keyPoints, MAX_KEYS, MODE_IDS, MODES, INFECT_DELAY, type ModeId } from '../src/shared/modes';
 import { heightOf, newMove, stepMove, type MoveState } from '../src/shared/movement';
 import { decodeCmds, decodeSnap, encodeCmds, type ServerMsg } from '../src/shared/protocol';
 import { Room } from '../src/shared/room';

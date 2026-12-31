@@ -1,7 +1,8 @@
+import { forget, social } from './social';
 import { cleanName, json, nowS, random, sha } from './web';
 
 /** Wer gerade anfragt. Der Raum bekommt das vom Worker, nie vom Browser. */
-export interface Who { id: string; name: string; player: string }
+export interface Who { id: string; name: string; player: string; /** Kürzel des Clans */ tag?: string | null }
 interface Row extends Who { rev: number; push: string; data: string }
 
 const COOKIE = 'cranker_konto', DAY = 86400, KEEP = 390 * DAY;
@@ -19,12 +20,12 @@ export const handleOf = (name: string) => name.normalize('NFKC').toLowerCase();
 
 export async function whoIs(req: Request, db: D1Database | undefined): Promise<Who | null> {
   const t = token(req); if (!t || !db) return null;
-  try { return await db.prepare('SELECT a.id, a.name, a.player FROM sessions s JOIN accounts a ON a.id = s.account WHERE s.id = ?1').bind(await sha(t)).first<Who>(); }
+  try { return await db.prepare('SELECT a.id, a.name, a.player, c.tag FROM sessions s JOIN accounts a ON a.id = s.account LEFT JOIN clans c ON c.id = a.clan WHERE s.id = ?1').bind(await sha(t)).first<Who>(); }
   catch (e) { console.error('Konto', e); return null; }
 }
 
 /** Zählt mit und sagt, ob es zu viel war */
-async function tooMany(db: D1Database, id: string, max: number, seconds: number) {
+export async function tooMany(db: D1Database, id: string, max: number, seconds: number) {
   const now = nowS(), r = await db.prepare(`INSERT INTO tries (id, n, until) VALUES (?1, 1, ?2)
     ON CONFLICT(id) DO UPDATE SET n = CASE WHEN until < ?3 THEN 1 ELSE n + 1 END, until = CASE WHEN until < ?3 THEN ?2 ELSE until END RETURNING n`).bind(id, now + seconds, now).first<{ n: number }>();
   return (r?.n ?? 0) > max;
@@ -40,8 +41,8 @@ const pack = (v: unknown) => { if (!v || typeof v !== 'object' || Array.isArray(
 const view = (r: Row) => ({ me: { id: r.id, name: r.name }, rev: r.rev, push: r.push, data: JSON.parse(r.data) as unknown });
 const ROW = 'SELECT id, name, player, rev, push, data FROM accounts WHERE id = ?1';
 
-type Body = Record<string, unknown>;
-export async function readBody(req: Request): Promise<Body | null> {
+export type Body = Record<string, unknown>;
+async function readBody(req: Request): Promise<Body | null> {
   if (Number(req.headers.get('content-length') ?? 0) > MAX_DATA * 2) return null;
   try { const t = await req.text(), b: unknown = t.length > MAX_DATA + 2000 ? null : JSON.parse(t); return b && typeof b === 'object' && !Array.isArray(b) ? (b as Body) : null; } catch { return null; }
 }
@@ -54,7 +55,7 @@ export async function accountApi(req: Request, db: D1Database, path: string): Pr
     const t = token(req)!, u = await db.prepare('UPDATE sessions SET used = ?1 WHERE id = ?2 AND used < ?3').bind(nowS(), await sha(t), nowS() - DAY).run();
     return json(view(r), 200, u.meta.changes ? cookie(t, KEEP) : {});
   }
-  if (!['/api/register', '/api/login', '/api/logout', '/api/progress', '/api/password', '/api/unregister'].includes(path)) return null;
+  if (!['/api/register', '/api/login', '/api/logout', '/api/progress', '/api/password', '/api/unregister', '/api/social'].includes(path)) return null;
   const b = await readBody(req); if (!b) return json({ error: 'Das hat nicht geklappt.' }, 400);
   const ip = (await sha(`ip ${req.headers.get('CF-Connecting-IP') ?? ''}`)).slice(0, 24);
 
@@ -88,6 +89,7 @@ export async function accountApi(req: Request, db: D1Database, path: string): Pr
   const w = await whoIs(req, db);
   // for: in einem anderen Tab kann sich inzwischen jemand anderes angemeldet haben
   if (!w || (b.for !== undefined && b.for !== w.id)) return json({ error: OUT }, 401);
+  if (path === '/api/social') return social(db, w, b);
   if (path === '/api/progress') {
     const data = pack(b.data); if (!data || !Number.isInteger(b.rev) || !isUuid(b.push)) return json({ error: 'Das hat nicht geklappt.' }, 400);
     const r = await db.prepare('UPDATE accounts SET data = ?1, push = ?2, rev = rev + 1 WHERE id = ?3 AND rev = ?4').bind(data, b.push, w.id, b.rev).run();
@@ -105,6 +107,6 @@ export async function accountApi(req: Request, db: D1Database, path: string): Pr
   if (await tooMany(db, `weg ${w.id}`, 10, 900)) return json({ error: WAIT }, 429);
   const a = await db.prepare('SELECT salt, pass FROM accounts WHERE id = ?1').bind(w.id).first<{ salt: string; pass: string }>();
   if (!a || !isKey(b.key) || (await sha(a.salt + b.key)) !== a.pass) return json({ error: 'Das Passwort stimmt nicht.' }, 403);
-  await db.batch(['DELETE FROM sessions WHERE account = ?1', 'DELETE FROM players WHERE id = (SELECT player FROM accounts WHERE id = ?1)', 'DELETE FROM accounts WHERE id = ?1'].map((s) => db.prepare(s).bind(w.id)));
+  await forget(db, w.id); await db.batch(['DELETE FROM sessions WHERE account = ?1', 'DELETE FROM players WHERE id = (SELECT player FROM accounts WHERE id = ?1)', 'DELETE FROM accounts WHERE id = ?1'].map((s) => db.prepare(s).bind(w.id)));
   return json({ ok: true }, 200, cookie('', 0));
 }
