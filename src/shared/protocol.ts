@@ -10,7 +10,7 @@ export type ClientMsg =
   | { t: 'loadout'; primary: number; look?: number }
   | { t: 'ping'; at: number };
 
-export interface PlayerInfo { id: number; name: string; team: number; bot: boolean; kills: number; deaths: number; score: number; color: number; look?: number; /** Schlüssel am Gürtel */ carry: number }
+export interface PlayerInfo { id: number; name: string; team: number; bot: boolean; kills: number; deaths: number; score: number; color: number; look?: number; /** eingesammelte Marken */ carry: number }
 
 /** Ereignisse eines Server-Ticks */
 export type GameEvent =
@@ -20,25 +20,25 @@ export type GameEvent =
   | { e: 'hit'; id: number; dmg: number; head: boolean; x: number; y: number; z: number }
   | { e: 'hurt'; from: number; dmg: number; x: number; z: number }
   | { e: 'spawn'; id: number; yaw: number }
-  /** Kniff eines Spielers: k = Fx-Bits, n = Wandrichtung beim Abpraller (±1 in x, ±2 in z) */
+  /** Trick eines Spielers: k = Fx-Bits, n = Wandrichtung beim Abpraller (±1 in x, ±2 in z) */
   | { e: 'move'; id: number; k: number; x: number; y: number; z: number; n: number }
   | { e: 'mode'; k: ModeNews; id: number; n: number };
 
-/** Schlüssel genommen, eigener gerettet, abgegeben; Feder genommen; erster Rost, letzter mit Lack */
-export type ModeNews = 'key' | 'back' | 'bank' | 'gold' | 'rust' | 'last';
-/** Liegt auf der Map: Schlüssel von Team 0 oder 1, 2 = goldene Feder */
+/** Marke genommen, eigene gerettet, abgegeben; Krone genommen; infiziert, letzter Gesunder */
+export type ModeNews = 'key' | 'back' | 'bank' | 'gold' | 'infected' | 'last';
+/** Liegt auf der Map: Marke von Team 0 oder 1, 2 = Krone */
 export interface Item { id: number; kind: number; x: number; y: number; z: number }
 
 export type ServerMsg =
   | { t: 'welcome'; id: number; map: MapId; mode: ModeId; tick: number; room: string }
   | { t: 'round'; map: MapId; mode: ModeId }
-  | { t: 'state'; players: PlayerInfo[]; time: number; teams: [number, number]; zone: number; holder: number; over: string | null; tick: number; next: number; items: Item[]; /** Träger der goldenen Feder, 0 = keiner */ gold: number }
+  | { t: 'state'; players: PlayerInfo[]; time: number; teams: [number, number]; zone: number; holder: number; over: string | null; tick: number; next: number; items: Item[]; /** Träger der Krone, 0 = keiner */ gold: number }
   | { t: 'ev'; l: GameEvent[] }
   | { t: 'pong'; at: number };
 
 export interface RemoteState {
   id: number; x: number; y: number; z: number; yaw: number; pitch: number;
-  grounded: boolean; crouched: boolean; sliding: boolean; alive: boolean; aim: boolean; shield: boolean; /** überdreht */ hot: boolean;
+  grounded: boolean; crouched: boolean; sliding: boolean; alive: boolean; aim: boolean; shield: boolean; /** im Turbo */ hot: boolean;
   weapon: number; hp: number;
 }
 export interface ProjState { id: number; w: number; x: number; y: number; z: number }

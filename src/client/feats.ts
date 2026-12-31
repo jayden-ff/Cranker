@@ -12,11 +12,11 @@ type State = Extract<ServerMsg, { t: 'state' }>;
 export interface KillInfo { by: number; id: number; w: number; head: boolean }
 /** So lange zählt der nächste Abschuss noch zur Kette */
 const CHAIN_MS = 4000;
-export interface How { dist: number; air: boolean; slide: boolean; hp: number; /** Sekunden seit dem Aufziehen */ life: number; /** letzte Kugel im Magazin */ dry: boolean; /** nicht der erste im selben Augenblick */ pair: boolean }
-const MULTI = ['', '', 'Doppelpack', 'Dreierpack', 'Viererpack', 'Kettenreaktion'];
-const STREAK: Record<number, string> = { 5: 'Läuft wie geölt', 10: 'Heißgelaufen', 15: 'Nicht zu bremsen', 20: 'Reif fürs Museum' };
+export interface How { dist: number; air: boolean; slide: boolean; hp: number; /** Sekunden seit dem Einstieg */ life: number; /** letzte Kugel im Magazin */ dry: boolean; /** nicht der erste im selben Augenblick */ pair: boolean }
+const MULTI = ['', '', 'Doppelpack', 'Dreierpack', 'Viererpack', 'Fünferpack'];
+const STREAK: Record<number, string> = { 5: '5er-Serie', 10: '10er-Serie', 15: '15er-Serie', 20: '20er-Serie' };
 
-/** So viele Schritte der Einstiegshilfe sind Grundlagen, danach kommen die Kniffe */
+/** So viele Schritte der Einstiegshilfe sind Grundlagen, danach kommen die Tricks */
 const BASICS = (touch: boolean) => (touch ? 4 : 5);
 
 /** Auszeichnungen, Erfahrung, Rundenabschluss und die Einstiegshilfe. Rechnet nur bei Ereignissen, nicht pro Bild. */
@@ -25,7 +25,7 @@ export class Feats {
   private run = 0; private pot = 0; private xp = 0; private shots = 0; private hits = 0; private best = 0; private heads = 0; private medals = new Map<string, number>(); private news: string[] = []; private hide = 0; private pointsT = 0; private step = -1; private note = 0;
   constructor(private me: Profile, private sound: Sound, private s: Settings, private touch: boolean) {
     me.onJob = (t) => { this.news.push(`Auftrag erledigt: ${t}`); this.xp += JOB_XP; this.toast(`Auftrag erledigt: ${t}`); };
-    me.onLevel = (l, fresh) => { const t = `Level ${l}${fresh.length ? `, neu in der Werkstatt: ${fresh.join(', ')}` : ''}`; this.news.push(t); this.toast(t); };
+    me.onLevel = (l, fresh) => { const t = `Level ${l}${fresh.length ? `, neu im Profil: ${fresh.join(', ')}` : ''}`; this.news.push(t); this.toast(t); };
     $('points').replaceChildren(); $('tip').hidden = true; $('toast').hidden = true; if (!me.d.taught) this.teach(0); else if (!me.d.tricks) this.teach(BASICS(touch));
   }
   reset() { this.runs.clear(); this.chain = this.nemesis = this.xp = this.shots = this.hits = this.best = this.heads = this.pot = this.run = 0; this.streak(0); this.first = true; this.medals.clear(); this.news = []; $('sum').hidden = true; $('points').replaceChildren(); $('badges').replaceChildren(); }
@@ -55,15 +55,15 @@ export class Feats {
     if (k.head) { add('Kopftreffer', 5); this.heads++; this.me.d.heads++; this.me.deed('head'); }
     if (this.chain > 1) { add(MULTI[Math.min(5, this.chain)], 5 * Math.min(5, this.chain)); this.me.deed('multi'); }
     if (how.pair) add('Zwei auf einen Streich', 10);
-    if (opener) add('Erster Schrott', 10);
-    if (k.id === this.nemesis) { add('Retourkutsche', 5); this.nemesis = 0; }
-    if (ended >= 5) add('Sand im Getriebe', 10);
+    if (opener) add('Erster Abschuss', 10);
+    if (k.id === this.nemesis) { add('Rache', 5); this.nemesis = 0; }
+    if (ended >= 5) add('Serie beendet', 10);
     if (how.dist >= 35 && !melee) { add('Weitschuss', 5); this.me.deed('far'); }
     if (how.slide) { add('Im Vorbeirutschen', 5); this.me.deed('slide'); } else if (how.air) { add('Aus der Luft', 5); this.me.deed('air'); }
-    if (how.hp > 0 && how.hp <= 25) add('Letzte Drehung', 5);
+    if (how.hp > 0 && how.hp <= 25) add('Knapp überlebt', 5);
     if (how.dry) add('Letzter Schuss', 5);
     if (how.life < 3 && run === 1) add('Blitzstart', 5);
-    if (melee) add('Handarbeit', 5);
+    if (melee) add('Nahkampf', 5);
     let sum = 0; for (const [, x] of l) sum += x; this.xp += sum; this.me.add(sum);
     // Punkte zählen über die ganze Kette hoch, der Balken zeigt, wie lange der nächste noch dazugehört
     this.pot = this.chain > 1 ? this.pot + sum : sum;
@@ -74,7 +74,7 @@ export class Feats {
     return this.chain;
   }
 
-  /** Abzeichen fallen nacheinander aufs Blech, jedes mit eigenem Schlag */
+  /** Abzeichen kommen nacheinander ins Bild, jedes mit eigenem Schlag */
   private pin(list: string[]) {
     if (!list.length) return; const tray = $('badges'); this.sound.stamps(list.length);
     list.forEach((t, i) => {
@@ -103,13 +103,13 @@ export class Feats {
   // ---- Einstiegshilfe: ein Schritt nach dem anderen, bis man ihn einmal gemacht hat ----
   private lessons(): [string, string][] {
     const k = (a: keyof Settings['keys']) => this.s.keys[a].replace(/^Key|^Digit/, '').replace('ShiftLeft', 'Shift').replace('Space', 'Leertaste').replace('ControlLeft', 'Strg').replace(/^Arrow/, 'Pfeil ');
-    return this.touch ? [['MOVE', 'Links wischen: laufen. Rechts wischen: umsehen.'], ['FIRE', 'Feuer halten und dabei wischen: schießen und zielen zugleich.'], ['DASH', 'Stoß: die Feder schleudert dich in Laufrichtung.'], ['SLIDE', 'Im Laufen auf Rutsch tippen: du wirst schneller und schwerer zu treffen.'],
-        ['BOUNCE', 'Kniff: Stoß gegen eine Wand, und du prallst ab.'], ['STAMP', 'Kniff: Spring irgendwo runter, tipp in der Luft auf Rutsch und dann auf Sprung.'], ['SPIN', 'Kniff: Dreh dich im Flug halb um dich selbst. Das zieht die Feder auf.']]
-      : [['MOVE', `Laufen: ${k('vor')} ${k('links')} ${k('zurueck')} ${k('rechts')}`], ['FIRE', 'Schießen: linke Maustaste. Zielen: rechte.'], ['JUMP', `Springen: ${k('sprung')}. An einer Wand geht es noch mal.`], ['DASH', `Federstoß: ${k('stoss')}. Schleudert dich in Laufrichtung.`], ['SLIDE', `Rutschen: im Laufen ${k('rutschen')} halten.`],
-        ['BOUNCE', `Kniff: ${k('stoss')} gegen eine Wand, und du prallst ab.`], ['STAMP', `Kniff: Spring irgendwo runter, drück in der Luft ${k('rutschen')} und dann ${k('sprung')}.`], ['SPIN', 'Kniff: Dreh dich im Flug halb um dich selbst. Das zieht die Feder auf.']];
+    return this.touch ? [['MOVE', 'Links wischen: laufen. Rechts wischen: umsehen.'], ['FIRE', 'Feuer halten und dabei wischen: schießen und zielen zugleich.'], ['DASH', 'Dash: schleudert dich in Laufrichtung.'], ['SLIDE', 'Im Laufen auf Rutsch tippen: du wirst schneller und schwerer zu treffen.'],
+        ['BOUNCE', 'Trick: Dash gegen eine Wand, und du prallst ab.'], ['STAMP', 'Trick: Spring irgendwo runter, tipp in der Luft auf Rutsch und dann auf Sprung.'], ['SPIN', 'Trick: Dreh dich im Flug halb um dich selbst. Das lädt deine Energie.']]
+      : [['MOVE', `Laufen: ${k('vor')} ${k('links')} ${k('zurueck')} ${k('rechts')}`], ['FIRE', 'Schießen: linke Maustaste. Zielen: rechte.'], ['JUMP', `Springen: ${k('sprung')}. An einer Wand geht es noch mal.`], ['DASH', `Dash: ${k('stoss')}. Schleudert dich in Laufrichtung.`], ['SLIDE', `Rutschen: im Laufen ${k('rutschen')} halten.`],
+        ['BOUNCE', `Trick: ${k('stoss')} gegen eine Wand, und du prallst ab.`], ['STAMP', `Trick: Spring irgendwo runter, drück in der Luft ${k('rutschen')} und dann ${k('sprung')}.`], ['SPIN', 'Trick: Dreh dich im Flug halb um dich selbst. Das lädt deine Energie.']];
   }
-  private teach(i: number) { const l = this.lessons(); this.step = i; if (i >= l.length) { this.step = -1; this.me.d.taught = this.me.d.tricks = true; this.me.save(); $('tip').textContent = 'Fünf verschiedene Kniffe am Stück: du bist überdreht und viel schneller.'; $('tip').hidden = false; this.note = window.setTimeout(() => ($('tip').hidden = true), 3500); return; } $('tip').textContent = l[i][1]; $('tip').hidden = false;
-    // Wer schon spielen kann, soll nicht an einem Kniff hängen bleiben
+  private teach(i: number) { const l = this.lessons(); this.step = i; if (i >= l.length) { this.step = -1; this.me.d.taught = this.me.d.tricks = true; this.me.save(); $('tip').textContent = 'Fünf verschiedene Tricks am Stück: dann hast du Turbo und bist viel schneller.'; $('tip').hidden = false; this.note = window.setTimeout(() => ($('tip').hidden = true), 3500); return; } $('tip').textContent = l[i][1]; $('tip').hidden = false;
+    // Wer schon spielen kann, soll nicht an einem Trick hängen bleiben
     if (i >= BASICS(this.touch)) { if (!this.me.d.taught) { this.me.d.taught = true; this.me.save(); } this.note = window.setTimeout(() => this.teach(i + 1), 20000); } }
   learn(what: string) { if (this.step < 0 || this.lessons()[this.step][0] !== what) return; const i = this.step; this.step = -1; clearTimeout(this.note); this.note = window.setTimeout(() => this.teach(i + 1), 700); }
   get teaching() { return this.step >= 0; }

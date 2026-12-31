@@ -16,12 +16,12 @@ const start = (y = 0) => { const s = newMove(0, y, 0); s.grounded = y === 0; s.s
 const go = (s: MoveState, w: World, n: number, f: (i: number) => Cmd) => { let fx = 0, top = s.y; for (let i = 0; i < n; i++) { stepMove(s, f(i), w, 1); fx |= s.fx; top = Math.max(top, s.y); } return { fx, top }; };
 
 describe('Abpraller', () => {
-  it('Federstoß gegen die Wand wirft zurück, auch wenn man weiter nach vorn drückt', () => {
+  it('Dash gegen die Wand wirft zurück, auch wenn man weiter nach vorn drückt', () => {
     const w = new World([floor, wall]), s = start();
     const { fx } = go(s, w, 32, (i) => cmd(Btn.F | (i === 0 ? Btn.DASH : 0)));
     expect(fx & Fx.BOUNCE).toBeTruthy(); expect(s.vz).toBeGreaterThan(12); expect(s.spring).toBeGreaterThan(0.7);
   });
-  it('Anlaufen ohne Federstoß prallt nicht ab', () => {
+  it('Anlaufen ohne Dash prallt nicht ab', () => {
     const w = new World([floor, wall]), s = start(); expect(go(s, w, 90, () => cmd(Btn.F | Btn.JUMP)).fx & Fx.BOUNCE).toBe(0);
   });
   it('höchstens drei pro Flug, und es wird nicht endlos schneller', () => {
@@ -31,8 +31,8 @@ describe('Abpraller', () => {
   });
 });
 
-describe('Stempel', () => {
-  it('staucht die Feder und der nächste Sprung geht höher als sonst', () => {
+describe('Stampfer', () => {
+  it('sammelt Wucht und der nächste Sprung geht höher als sonst', () => {
     const w = new World([floor]), a = start(), normal = go(a, w, 40, (i) => cmd(i === 0 ? Btn.JUMP : 0)).top;
     const s = start(4), down = go(s, w, 25, (i) => cmd(i > 2 ? Btn.CROUCH : 0));
     expect(down.fx & Fx.DIVE).toBeTruthy(); expect(down.fx & Fx.STAMP).toBeTruthy(); expect(s.press).toBeGreaterThan(0.3);
@@ -49,9 +49,9 @@ describe('Stempel', () => {
   it('geht nicht über dem Abgrund', () => { const w = new World([S(-1, -1, -1, 1, 0, 1)]), s = newMove(8, 5, 0); expect(go(s, w, 10, (i) => cmd(i > 2 ? Btn.CROUCH : 0)).fx & Fx.DIVE).toBe(0); });
 });
 
-describe('Drehwurm', () => {
+describe('Drehung', () => {
   const fly = () => { const s = start(8); s.spring = 0; s.vx = 10; return s; };
-  it('eine ganze Drehung zieht die Feder auf, Zappeln nicht', () => {
+  it('eine ganze Drehung lädt Energie, Zappeln nicht', () => {
     const w = new World([floor]), still = fly(), a = fly(), b = fly();
     go(still, w, 40, () => cmd(0)); const r = go(a, w, 40, (i) => cmd(0, i * 0.18)); go(b, w, 40, (i) => cmd(0, i % 2 ? 0.8 : -0.8));
     expect(r.fx & Fx.TWIST).toBeTruthy(); expect(a.spring).toBeGreaterThan(still.spring + 0.2); expect(b.spring).toBeCloseTo(still.spring, 3);
@@ -62,15 +62,15 @@ describe('Drehwurm', () => {
   });
 });
 
-describe('Überdreht', () => {
-  it('braucht fünf verschiedene Kniffe, zwei im Wechsel reichen nicht', () => {
+describe('Turbo', () => {
+  it('braucht fünf verschiedene Tricks, zwei im Wechsel reichen nicht', () => {
     const w = new World([floor, wall]), s = start(); let best = 0;
     for (let i = 0; i < 900; i++) { stepMove(s, cmd(Btn.F | (i % 60 < 20 ? Btn.CROUCH : 0) | (i % 60 === 40 ? Btn.DASH : 0), Math.PI / 2), w, 1); s.spring = 1; if (Math.abs(s.x) > 150) s.x = 0; best = Math.max(best, s.chain); }
     expect(best).toBeLessThan(Move.CHAIN_HOT); expect(s.hot).toBe(0);
   });
 });
 
-/** Spielt wild mit vollen Federn: so kommt man höher und weiter als jeder Mensch */
+/** Spielt wild mit voller Energie: so kommt man höher und weiter als jeder Mensch */
 function wild(map: ReturnType<typeof getMap>, w: World, seed: number, steps: number, see: (s: MoveState) => void) {
   const r = rng(seed); let s = newMove(), yaw = 0, pitch = 0, b = 0, turn = 0;
   const spawn = () => { const p = map.spawns[Math.floor(r() * map.spawns.length)]; s = newMove(p.x, p.y, p.z); yaw = p.yaw; };
@@ -84,7 +84,7 @@ function wild(map: ReturnType<typeof getMap>, w: World, seed: number, steps: num
   }
 }
 
-describe.each(MAP_IDS)('Kniffe auf %s', (id) => {
+describe.each(MAP_IDS)('Tricks auf %s', (id) => {
   const map = getMap(id), w = new World(map.solids, ...map.area);
   it('niemand kommt aus der Map oder in eine Wand', () => {
     let inside = 0, out = 0, high = 0, bounces = 0, stamps = 0, hot = 0, stand = 0;
@@ -94,7 +94,7 @@ describe.each(MAP_IDS)('Kniffe auf %s', (id) => {
       high = Math.max(high, s.y); if (s.grounded) stand = Math.max(stand, s.y);
       if (s.fx & Fx.BOUNCE) bounces++; if (s.fx & Fx.STAMP) stamps++; if (s.fx & Fx.HOT) hot++;
     });
-    console.log(id, 'höchster Punkt', high.toFixed(1), 'höchster Stand', stand.toFixed(1), 'in Wand', inside, 'Abpraller', bounces, 'Stempel', stamps, 'überdreht', hot);
+    console.log(id, 'höchster Punkt', high.toFixed(1), 'höchster Stand', stand.toFixed(1), 'in Wand', inside, 'Abpraller', bounces, 'Stampfer', stamps, 'im Turbo', hot);
     expect(out).toBe(0); expect(stand, 'steht auf der Außenmauer').toBeLessThan(8.6); expect(inside).toBeLessThan(30); expect(bounces).toBeGreaterThan(20); expect(stamps).toBeGreaterThan(20); expect(hot).toBeGreaterThan(0);
   });
   it('an jeder Außenwand prallt man ab', () => {
@@ -111,7 +111,7 @@ describe.each(MAP_IDS)('Kniffe auf %s', (id) => {
 });
 
 it('Client rechnet nach jedem Serverstand genauso weiter wie der Server', () => {
-  const map = getMap('federwerk'), w = new World(map.solids, ...map.area), r = rng(9); let s = newMove(map.spawns[0].x, 0, map.spawns[0].z), copy = s, yaw = 0, worst = 0;
+  const map = getMap(MAP_IDS[0]), w = new World(map.solids, ...map.area), r = rng(9); let s = newMove(map.spawns[0].x, 0, map.spawns[0].z), copy = s, yaw = 0, worst = 0;
   const enc = (m: MoveState) => decodeSnap(encodeSnap({ tick: 1, ack: 1, hp: 100, respawn: 0, move: m, gun: newGun(0), players: [], projectiles: [] })).move;
   let b = 0;
   for (let i = 0; i < 20000; i++) {

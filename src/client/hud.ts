@@ -10,9 +10,9 @@ export const el = (tag: string, cls = '', text = '') => { const e = document.cre
 
 const lin = (v: number) => (v / 255) ** 2.2;
 const light = (c: number) => 0.2126 * lin(c >> 16) + 0.7152 * lin((c >> 8) & 255) + 0.0722 * lin(c & 255);
-/** Schriftfarbe, die auf diesem Lack lesbar ist */
+/** Schriftfarbe, die auf dieser Farbe lesbar ist */
 const ink = (c: number) => (light(c) > 0.18 ? '#12181a' : '#fff');
-/** Lack so weit aufhellen, dass dunkle Schrift darauf lesbar bleibt */
+/** Farbe so weit aufhellen, dass dunkle Schrift darauf lesbar bleibt */
 function pale(c: number) { let k = 0, o = c; while (light(o) < 0.3 && k < 1) { k += 0.05; o = [16, 8, 0].reduce((n, s) => n | (Math.round(((c >> s) & 255) + (255 - ((c >> s) & 255)) * k) << s), 0); } return hex(o); }
 
 export interface HudData {
@@ -20,21 +20,21 @@ export interface HudData {
   mode: Mode; state: Extract<ServerMsg, { t: 'state' }> | null; time: number; next: number; id: number; team: number; color: number; board: boolean; cam: THREE.PerspectiveCamera; zone: { x: number; y: number; z: number; text: string } | null; running: boolean; chain: number; hot: number; ping: number; room: string; target: string;
 }
 
-const IDS = ['hp', 'hpfill', 'speed', 'spring', 'springfill', 'springkey', 'ammo', 'ammoslot', 'ammofill', 'gun', 'other', 'belt', 'cross', 'dot', 'scope', 'hitmark', 'killmark', 'target', 'banner', 'dead', 'deadby', 'deadin', 'clock', 'solo', 'tred', 'tblue', 'zonemark', 'zonedist', 'board', 'pain', 'streaks', 'numbers', 'hurts', 'feed', 'flow', 'flowname'] as const;
+const IDS = ['hp', 'hpfill', 'speed', 'spring', 'springfill', 'ammo', 'ammoslot', 'ammofill', 'gun', 'other', 'belt', 'cross', 'dot', 'scope', 'hitmark', 'killmark', 'target', 'banner', 'dead', 'deadby', 'deadin', 'clock', 'solo', 'tred', 'tblue', 'zonemark', 'zonedist', 'board', 'pain', 'streaks', 'numbers', 'hurts', 'feed', 'flow', 'flowname'] as const;
 type Id = (typeof IDS)[number];
 
 /**
- * HUD als normales HTML. Regel: Lack ist da, blankes Blech ist weg.
+ * HUD als normales HTML. Regel: farbig ist da, grau ist weg.
  * Damit es fast nichts kostet: Elemente werden einmal gesucht, nur echte Änderungen landen im DOM,
  * und alles, was sich laufend bewegt, bewegt sich über transform statt über Größe oder Position.
  */
 export class Hud {
-  private e = Object.fromEntries(IDS.map((i) => [i, $(i)])) as Record<Id, HTMLElement>; private teeth = Array.from(this.e.flow.querySelectorAll('i')); private arms = Array.from(this.e.cross.children) as HTMLElement[];
+  private e = Object.fromEntries(IDS.map((i) => [i, $(i)])) as Record<Id, HTMLElement>; private steps = Array.from(this.e.flow.querySelectorAll('i')); private arms = Array.from(this.e.cross.children) as HTMLElement[];
   private holes = matchMedia('(pointer: coarse)').matches ? 10 : 20; private last: Record<string, string | number | boolean> = {}; private v = new THREE.Vector3(); private nums: { e: HTMLElement; p: THREE.Vector3; t: number; id: number; sum: number; bump: number }[] = []; private anims = new Map<Id, Animation>(); private boardT = 0; private bannerT = 0; private speedT = 0; private seen: HudData['state'] = null;
   constructor() {
-    // Zahnkranz: innen offen, damit Fadenkreuz und Gegner frei bleiben
-    let d = ''; const n = 12; for (let i = 0; i < n * 4; i++) { const w = i / (n * 4) * Math.PI * 2, r = i % 4 === 1 || i % 4 === 2 ? 41 : 35; d += `${i ? 'L' : 'M'}${(46 + Math.cos(w) * r).toFixed(1)} ${(46 + Math.sin(w) * r).toFixed(1)}`; }
-    this.e.killmark.innerHTML = `<path class="o" d="${d}z"/><path class="c" d="${d}z"/><circle class="g" cx="46" cy="46" r="29"/>`;
+    // Vier Bögen: innen offen, damit Fadenkreuz und Gegner frei bleiben
+    const at = (w: number) => `${(46 + Math.cos(w) * 38).toFixed(1)} ${(46 + Math.sin(w) * 38).toFixed(1)}`, d = [0, 1, 2, 3].map((i) => `M${at(i * Math.PI / 2 + 0.28)}A38 38 0 0 1 ${at((i + 1) * Math.PI / 2 - 0.28)}`).join('');
+    this.e.killmark.innerHTML = `<path class="o" d="${d}"/><path class="c" d="${d}"/><circle class="g" cx="46" cy="46" r="29"/>`;
   }
   private is(k: string, v: string | number | boolean) { if (this.last[k] === v) return false; this.last[k] = v; return true; }
   private text(id: Id, v: string | number) { if (this.is(id, v)) this.e[id].textContent = String(v); }
@@ -42,7 +42,7 @@ export class Hud {
   /** kurzes Aufblitzen; danach ist das Element ganz weg und belegt keine Bildebene */
   private flash(id: Id, from: number, ms: number) { const e = this.e[id]; e.hidden = false; const a = e.animate([{ opacity: from }, { opacity: 0 }], ms); a.onfinish = () => { if (e.getAnimations().length === 0) e.hidden = true; }; }
 
-  /** last = dieser Treffer war der letzte: dann zeigt schon der Zahnkranz, was los ist */
+  /** last = dieser Treffer war der letzte: dann zeigt schon der Ring, was los ist */
   hit(id: number, head: boolean, dmg: number, x: number, y: number, z: number, last: boolean, numbers: boolean) {
     if (!last) { this.e.hitmark.classList.toggle('head', head); const s = 1.15 + Math.min(1, dmg / 60) * 0.7; this.pop('hitmark', [{ transform: `scale(${(s * 0.8).toFixed(2)})`, opacity: 1 }, { transform: `scale(${s.toFixed(2)})`, opacity: 1, offset: 0.25 }, { transform: 'scale(1)', opacity: 1, offset: 0.7 }, { transform: 'scale(0.9)', opacity: 0 }], 190); }
     if (!numbers) return;
@@ -57,16 +57,16 @@ export class Hud {
     if (!a) { a = e.animate(frames, ms); if (!stay) a.onfinish = () => e.setAttribute('hidden', ''); this.anims.set(id, a); } else { (a.effect as KeyframeEffect).setKeyframes(frames); a.currentTime = 0; a.play(); }
   }
   dash() { this.flash('streaks', 0.8, 320); }
-  /** Name des letzten Kniffs über der Feder */
+  /** Name des letzten Tricks über der Energie */
   trick(name: string) { this.text('flowname', name); }
   spawned() { this.e.hurts.replaceChildren(); }
   private say(t: string, s: number) { this.text('banner', t); this.show('banner', true); this.bannerT = s; }
-  /** Zahnkranz in der Lackfarbe des Gegners springt auf. Die Mitte bleibt frei. */
+  /** Ring in der Farbe des Gegners springt auf. Die Mitte bleibt frei. */
   killed(name: string, head: boolean, color: number, flash: number) {
     this.e.killmark.classList.toggle('head', head); this.e.killmark.style.color = pale(color); const o = 0.35 + 0.65 * flash;
     this.pop('killmark', [{ transform: 'scale(0.72) rotate(-30deg)', opacity: o }, { transform: 'scale(1.06) rotate(6deg)', opacity: o, offset: 0.35 }, { transform: 'scale(1.3) rotate(22deg)', opacity: 0 }], 420);
     this.pop('belt', [{ transform: 'none' }, { transform: 'translateY(-7px)', offset: 0.3 }, { transform: 'none' }], 190, true);
-    this.say(head ? `Kopftreffer: ${name}` : `${name} zerlegt`, 1.5);
+    this.say(head ? `Kopftreffer: ${name}` : `${name} ausgeschaltet`, 1.5);
     this.e.banner.animate([{ transform: 'translateX(-50%) scale(1.18)' }, { transform: 'translateX(-50%)' }], { duration: 130, easing: 'ease-out' });
   }
   note(t: string, s = 1.6) { this.say(t, s); }
@@ -80,21 +80,21 @@ export class Hud {
 
   update(dt: number, d: HudData) {
     const e = this.e, w = d.weapon;
-    if (this.is('color', d.color)) { const s = $('hud').style; s.setProperty('--lack', hex(d.color)); s.setProperty('--tinte', ink(d.color)); }
+    if (this.is('color', d.color)) { const s = $('hud').style; s.setProperty('--akzent', hex(d.color)); s.setProperty('--tinte', ink(d.color)); }
     if (this.is('hpv', d.hp)) { this.text('hp', d.hp); e.hpfill.style.transform = `translateX(${d.hp - 100}%)`; e.belt.classList.toggle('low', d.hp <= 35); }
     // Bei großen Magazinen steht ein Loch für mehrere Schuss, sonst werden die Löcher zu fein
     const per = Math.ceil(d.mag / this.holes), slots = Math.ceil(d.mag / per), full = d.reload > 0 ? Math.floor(d.reload * slots) : Math.ceil(d.ammo / per);
     if (this.is('gunid', w.id)) { this.text('gun', w.name); e.belt.classList.toggle('melee', !!w.melee); e.ammoslot.style.setProperty('--n', String(slots)); }
-    this.text('ammo', w.melee ? '' : d.ammo); this.text('other', d.mode.id === 'kette' ? '' : d.other);
+    this.text('ammo', w.melee ? '' : d.ammo); this.text('other', d.mode.id === 'gungame' ? '' : d.other);
     if (this.is('full', full / slots)) e.ammofill.style.transform = `translateX(${(100 - full / slots * 100).toFixed(3)}%)`;
     if (this.is('reload', d.reload > 0)) e.ammoslot.classList.toggle('reload', d.reload > 0);
     const sp = Math.round(d.spring * 100);
-    if (this.is('springv', sp)) { e.springfill.style.transform = `translateY(${100 - sp}%)`; e.springkey.style.transform = `rotate(${(sp * 3.6).toFixed(0)}deg)`; }
+    if (this.is('springv', sp)) { e.springfill.style.transform = `translateY(${100 - sp}%)`; }
     if (this.is('ready', d.spring >= 0.5)) e.spring.classList.toggle('ready', d.spring >= 0.5);
-    // Kette: ein Zahn pro Kniff. Überdreht: alle Zähne lackiert, sie laufen mit der Zeit ab
+    // Ein Feld pro Trick. Turbo: alle Felder farbig, sie laufen mit der Zeit ab
     this.show('flow', d.alive && (d.chain > 0 || d.hot > 0));
-    const teeth = d.hot > 0 ? Math.ceil(d.hot / Move.HOT_TIME * 5) : Math.min(5, d.chain);
-    if (this.is('teeth', teeth)) this.teeth.forEach((t, i) => t.classList.toggle('on', i < teeth));
+    const steps = d.hot > 0 ? Math.ceil(d.hot / Move.HOT_TIME * 5) : Math.min(5, d.chain);
+    if (this.is('steps', steps)) this.steps.forEach((t, i) => t.classList.toggle('on', i < steps));
     if (this.is('hot', d.hot > 0)) e.flow.classList.toggle('hot', d.hot > 0);
     this.speedT -= dt; if (this.speedT <= 0) { this.speedT = 0.1; this.text('speed', d.speed.toFixed(0) + ' m/s'); }
     this.show('scope', d.scoped); this.show('cross', d.alive && !d.scoped && !(d.aim && w.pellets === 1)); this.show('dot', d.alive && d.aim && !d.scoped); this.text('target', d.alive ? d.target : '');
@@ -102,7 +102,7 @@ export class Hud {
     if (this.bannerT > 0 && (this.bannerT -= dt) <= 0) this.show('banner', false);
     for (const n of this.nums) if (n.t > 0) { n.t -= dt; n.bump = Math.max(0, n.bump - dt * 9); if (n.t < 0.5) n.p.y += dt * 1.4; const p = this.v.copy(n.p).project(d.cam); if (n.t <= 0 || p.z > 1) { n.t = 0; n.e.hidden = true; } else { n.e.style.transform = `translate(${((p.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - p.y) / 2 * innerHeight).toFixed(1)}px) translate(30px,-30px) scale(${(1 + n.bump * 0.45).toFixed(2)})`; n.e.style.opacity = Math.min(1, n.t * 3).toFixed(2); } }
     if (e.hurts.firstChild) { const yaw = d.cam.rotation.y; for (const a of Array.from(e.hurts.children) as HTMLElement[]) a.style.transform = `rotate(${(yaw - Number(a.dataset.a)).toFixed(3)}rad)`; }
-    this.show('dead', !d.alive && !d.state?.over); if (!d.alive) { this.text('deadby', d.killer ? `${d.killer} hat dich zerlegt` : 'Auseinandergefallen'); this.text('deadin', `Neu aufgezogen in ${Math.max(0, d.respawn).toFixed(1).replace('.', ',')} s`); }
+    this.show('dead', !d.alive && !d.state?.over); if (!d.alive) { this.text('deadby', d.killer ? `${d.killer} hat dich ausgeschaltet` : 'Du bist raus'); this.text('deadin', `Weiter in ${Math.max(0, d.respawn).toFixed(1).replace('.', ',')} s`); }
     const s = d.state; if (!s) return;
     const t = Math.floor(d.time); if (this.is('sec', t)) this.text('clock', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
     // Platz und Punkte ändern sich nur mit einer neuen Nachricht vom Server
@@ -122,16 +122,16 @@ export class Hud {
     const teams = d.mode.teams; this.show('tred', teams); this.show('tblue', teams);
     const me = s.players.find((p) => p.id === d.id);
     if (teams) {
-      if (this.is('sides', d.mode.id)) (['tred', 'tblue'] as const).forEach((t, i) => { const c = d.mode.sides[i].color; this.e[t].style.background = hex(c); this.e[t].style.color = d.mode.id === 'rost' ? ink(c) : ''; });
+      if (this.is('sides', d.mode.id)) (['tred', 'tblue'] as const).forEach((t, i) => { const c = d.mode.sides[i].color; this.e[t].style.background = hex(c); this.e[t].style.color = d.mode.id === 'infektion' ? ink(c) : ''; });
       this.text('tred', s.teams[0]); this.text('tblue', s.teams[1]);
       const n = me?.carry ?? 0, side = d.mode.sides[d.team]?.name ?? '';
-      this.text('solo', d.mode.id === 'rost' ? (s.teams[0] === 0 ? 'Gleich rostet einer' : d.team === 0 ? 'Rost: steck alle an' : 'Rette deinen Lack') : `bis ${d.mode.goal}, du bist ${side}${n ? `, ${n} Schlüssel dabei` : ''}`); return;
+      this.text('solo', d.mode.id === 'infektion' ? (s.teams[0] === 0 ? 'Gleich ist einer infiziert' : d.team === 0 ? 'Infiziert: steck alle an' : 'Bleib gesund') : `bis ${d.mode.goal}, du bist ${side}${n ? `, ${n} ${n === 1 ? 'Marke' : 'Marken'} dabei` : ''}`); return;
     } if (!me) { this.text('solo', ''); return; }
     const rank = 1 + s.players.filter((p) => p.score > me.score).length;
-    this.text('solo', d.mode.id === 'kette' ? `Platz ${rank}, Waffe ${Math.min(me.score + 1, d.mode.goal)} von ${d.mode.goal}, ${me.score + 1 < LADDER.length ? 'danach ' + WEAPONS[LADDER[me.score + 1]].name : 'letzte Waffe'}` : s.gold === d.id && !d.running ? 'Renn, sonst zählt es nicht' : `Platz ${rank}, ${me.score} von ${d.mode.goal}`);
+    this.text('solo', d.mode.id === 'gungame' ? `Platz ${rank}, Waffe ${Math.min(me.score + 1, d.mode.goal)} von ${d.mode.goal}, ${me.score + 1 < LADDER.length ? 'danach ' + WEAPONS[LADDER[me.score + 1]].name : 'letzte Waffe'}` : s.gold === d.id && !d.running ? 'Renn, sonst zählt es nicht' : `Platz ${rank}, ${me.score} von ${d.mode.goal}`);
   }
 
-  /** Jede Zeile ist ein Blechstreifen, der bis zum Punktestand lackiert ist. Ganz rechts ist das Ziel. */
+  /** Jede Zeile ist ein Balken, der bis zum Punktestand farbig ist. Ganz rechts ist das Ziel. */
   private board(d: HudData, s: NonNullable<HudData['state']>) {
     const teams = d.mode.teams, by = (a: PlayerInfo, b: PlayerInfo) => b.score - a.score || a.deaths - b.deaths, goal = teams ? Math.max(5, ...s.players.map((p) => p.score)) : d.mode.goal;
     $('boardtitle').textContent = s.over ?? d.mode.name; $('boardsub').textContent = s.over ? `Nächste Runde in ${Math.ceil(d.next)} s` : d.room === 'LOKAL' ? 'Übungsspiel mit Bots' : `Raum ${d.room}, Ping ${d.ping} ms`;

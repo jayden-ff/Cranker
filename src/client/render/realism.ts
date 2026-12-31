@@ -43,7 +43,7 @@ const VERT = (extra: string, set: string) => (s: string) => s
   .replace('#include <common>', `#include <common>\n varying vec3 vWp,vWn; ${extra}`)
   .replace('#include <project_vertex>', `#include <project_vertex>\n vWp=(modelMatrix*vec4(transformed,1.)).xyz; vWn=mat3(modelMatrix)*objectNormal; ${set}`);
 
-/** Beim Gedächtnisbild darf jedes Einzelbild schärfere Texturstufen lesen, das Flimmern mittelt sich weg. */
+/** Beim TAA darf jedes Einzelbild schärfere Texturstufen lesen, das Flimmern mittelt sich weg. */
 const sharpen = (s: string, bias: number) => { if (!bias) return s; for (const [c, n] of [['map_fragment', 'map'], ['roughnessmap_fragment', 'roughnessMap'], ['normal_fragment_maps', 'normalMap']] as const) s = s.replace(`#include <${c}>`, `${THREE.ShaderChunk[c].replace(new RegExp(`texture2D\\( ${n}, (\\w+) \\)`), `texture2D( ${n}, $1, ${bias.toFixed(2)} )`)}`); return s; };
 
 /** Karte: Flächen mit bekanntem Abstand zu ihren vier Kanten (Attribut `edge`, +50 heißt: Kante liegt an etwas an). */
@@ -118,7 +118,7 @@ export function wearParts(m: THREE.MeshStandardMaterial, noise: THREE.Texture, w
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(vP.y*(.75+.5*n2.g)+scr*.12*vP.x+chip*.2,.04,1.);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=max(vP.x,chip*.8);')
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n ${coat ? 'material.clearcoat*=(1.-vP.x)*(1.-chip)*step(vP.y,.6);' : ''}`)
-      // Marke für das Gedächtnisbild: hier ist eine Figur, sie hat ihre eigene Bewegung
+      // Marke für das TAA: hier ist eine Figur, sie hat ihre eigene Bewegung
       .replace('#include <dithering_fragment>', world ? '#include <dithering_fragment>' : 'gl_FragColor.a=.5;');
   };
 }

@@ -1,0 +1,70 @@
+import * as THREE from 'three';
+import { Parts } from './geo';
+
+const BLACK = 0x23272b, METAL = 0x5a636a, STEEL = 0x7b868c, TAN = 0xa48c66, OLIVE = 0x57623f, WOOD = 0x9a6638, RUBBER = 0x1d2b30, LENS = 0x2a4b54, RED = 0xc8371f, YELLOW = 0xdd9d26, BRASS = 0xc9962f, WHITE = 0xdfe3e4, X = Math.PI / 2;
+
+// Waffen zeigen nach -z, der Griff liegt im Ursprung.
+/** Pistolengriff mit Abzugsbügel */
+const grip = (p: Parts, z = 0.05, c = RUBBER) => p.box(c, 0.05, 0.16, 0.065, 0, -0.08, z, -0.3).box(BLACK, 0.012, 0.008, 0.09, 0, -0.06, z - 0.09).box(BLACK, 0.012, 0.05, 0.008, 0, -0.035, z - 0.135).box(METAL, 0.01, 0.035, 0.01, 0, -0.03, z - 0.075, 0.3);
+/** Lauf mit Mündungsbremse, endet bei -end */
+const barrel = (p: Parts, y: number, from: number, end: number, r = 0.016) => p.cyl(METAL, r, r, end - from, 0, y, -(from + end) / 2, X).cyl(BLACK, r * 1.75, r * 1.75, 0.08, 0, y, -end + 0.04, X).cyl(METAL, r * 1.85, r * 1.85, 0.012, 0, y, -end + 0.055, X);
+/** Schiene mit Kimme und Korn, Oberkante bei top */
+const sights = (p: Parts, base: number, top: number, front: number, back: number) => { const h = top - base; return p.box(BLACK, 0.016, h, 0.02, 0, base + h / 2, -front).box(BLACK, 0.014, h, 0.024, -0.017, base + h / 2, back).box(BLACK, 0.014, h, 0.024, 0.017, base + h / 2, back); };
+const rail = (p: Parts, y: number, from: number, to: number) => { p.box(BLACK, 0.034, 0.012, to - from, 0, y, -(from + to) / 2); for (let z = from + 0.02; z < to; z += 0.036) p.add(new THREE.BoxGeometry(0.04, 0.01, 0.016), METAL, 0, y + 0.008, -z); return p; };
+/** Schulterstütze mit Gummikappe */
+const stock = (p: Parts, c: number, y = 0.045, len = 0.24) => p.cyl(BLACK, 0.02, 0.02, len, 0, y + 0.015, 0.08 + len / 2, X).box(c, 0.05, 0.1, len * 0.62, 0, y - 0.01, 0.1 + len * 0.62, 0.06).box(RUBBER, 0.054, 0.135, 0.028, 0, y - 0.02, 0.1 + len);
+/** gebogenes Magazin aus drei Stücken */
+const mag = (p: Parts, z: number, c = BLACK, w = 0.036, n = 3) => { for (let i = 0; i < n; i++) p.box(c, w, 0.072, 0.074, 0, -0.03 - i * 0.062, z - i * i * 0.007, 0.08 + i * 0.11); return p; };
+const scope = (p: Parts, y: number, z: number, len: number, r = 0.026) => p.cyl(BLACK, r, r, len, 0, y, z, X, 0, 0, 16).cyl(BLACK, r * 1.5, r * 1.15, 0.08, 0, y, z - len / 2 - 0.03, X, 0, 0, 16).cyl(LENS, r * 1.35, r * 1.35, 0.006, 0, y, z - len / 2 - 0.071, X, 0, 0, 16).cyl(BLACK, r * 1.15, r * 1.3, 0.05, 0, y, z + len / 2 + 0.02, X, 0, 0, 16).cyl(METAL, 0.012, 0.012, 0.03, 0, y + r + 0.01, z).box(METAL, 0.02, 0.035, 0.022, 0, y - r - 0.01, z - len * 0.28).box(METAL, 0.02, 0.035, 0.022, 0, y - r - 0.01, z + len * 0.28);
+
+const makers: (() => Parts)[] = [
+  // Sturmgewehr
+  () => { const p = new Parts().box(BLACK, 0.062, 0.1, 0.34, 0, 0.055, -0.1).box(METAL, 0.066, 0.034, 0.12, 0, 0.075, -0.12).box(TAN, 0.066, 0.076, 0.28, 0, 0.062, -0.4); for (const z of [-0.32, -0.4, -0.48]) p.box(BLACK, 0.07, 0.018, 0.05, 0, 0.07, z); return sights(rail(mag(stock(grip(barrel(p, 0.065, 0.5, 0.78)), TAN), -0.2), 0.108, -0.04, 0.52), 0.11, 0.15, 0.5, 0.02); },
+  // MP: kurz, langes gerades Magazin
+  () => { const p = new Parts().box(BLACK, 0.06, 0.1, 0.36, 0, 0.055, -0.1).box(METAL, 0.064, 0.025, 0.1, 0, 0.08, -0.08).cyl(BLACK, 0.032, 0.032, 0.14, 0, 0.06, -0.34, X, 0, 0, 14).cyl(METAL, 0.016, 0.016, 0.1, 0, 0.06, -0.44, X).box(BLACK, 0.034, 0.24, 0.05, 0, -0.1, -0.16).box(METAL, 0.036, 0.012, 0.052, 0, -0.215, -0.16).box(RUBBER, 0.035, 0.1, 0.04, 0, -0.03, -0.3); for (const x of [-0.024, 0.024]) p.box(METAL, 0.01, 0.014, 0.2, x, 0.07, 0.17); return sights(grip(p.box(RUBBER, 0.062, 0.1, 0.02, 0, 0.04, 0.27)), 0.104, 0.138, 0.26, 0.05); },
+  // Sniper: langer Lauf, Zielfernrohr, Zweibein
+  () => { const p = scope(barrel(new Parts().box(OLIVE, 0.06, 0.075, 0.6, 0, 0.035, -0.12).box(METAL, 0.046, 0.05, 0.32, 0, 0.082, -0.08).box(OLIVE, 0.05, 0.11, 0.2, 0, 0.015, 0.29).box(OLIVE, 0.045, 0.035, 0.14, 0, 0.088, 0.28).box(RUBBER, 0.054, 0.13, 0.03, 0, 0.02, 0.4).box(BLACK, 0.04, 0.07, 0.09, 0, -0.03, -0.14), 0.088, 0.22, 1.12, 0.015), 0.165, -0.1, 0.24); for (const x of [-1, 1]) p.cyl(BLACK, 0.008, 0.008, 0.2, x * 0.035, 0.0, -0.46, 1.25, 0, 0); return grip(p.cyl(STEEL, 0.009, 0.009, 0.07, 0.05, 0.085, 0.03, 0, 0, X).add(new THREE.SphereGeometry(0.016, 8, 6), BLACK, 0.088, 0.085, 0.03), 0.09); },
+  // Schrotflinte: Rohr und Röhrenmagazin, Pumpgriff
+  () => { const p = grip(new Parts().box(BLACK, 0.06, 0.1, 0.28, 0, 0.05, -0.06).box(METAL, 0.064, 0.035, 0.1, 0, 0.07, -0.06).cyl(METAL, 0.022, 0.022, 0.46, 0, 0.082, -0.42, X, 0, 0, 14).cyl(BLACK, 0.019, 0.019, 0.38, 0, 0.036, -0.38, X).cyl(BLACK, 0.017, 0.017, 0.006, 0, 0.082, -0.648, X).box(WOOD, 0.062, 0.056, 0.17, 0, 0.032, -0.37), 0.05); for (let i = 0; i < 5; i++) p.box(BLACK, 0.065, 0.045, 0.006, 0, 0.03, -0.31 - i * 0.03); return p.box(WOOD, 0.05, 0.09, 0.26, 0, 0.0, 0.2, 0.12).box(RUBBER, 0.054, 0.115, 0.025, 0, -0.016, 0.335).box(BLACK, 0.012, 0.02, 0.014, 0, 0.112, -0.62).box(BLACK, 0.03, 0.014, 0.02, 0, 0.107, 0.04); },
+  // Raketenwerfer: dickes Rohr auf der Schulter
+  () => { const p = grip(new Parts().cyl(OLIVE, 0.072, 0.072, 0.78, 0, 0.09, -0.16, X, 0, 0, 18).cyl(BLACK, 0.085, 0.076, 0.08, 0, 0.09, -0.57, X, 0, 0, 18).cyl(RUBBER, 0.066, 0.066, 0.01, 0, 0.09, -0.612, X, 0, 0, 18).cyl(BLACK, 0.076, 0.1, 0.12, 0, 0.09, 0.27, X, 0, 0, 18).cyl(RED, 0.012, 0.045, 0.1, 0, 0.09, -0.64, -X, 0, 0, 14).box(BLACK, 0.04, 0.05, 0.12, 0.075, 0.13, -0.22).cyl(LENS, 0.015, 0.015, 0.01, 0.075, 0.135, -0.284, X), 0.05); for (const z of [-0.38, -0.02, 0.14]) p.cyl(BLACK, 0.076, 0.076, 0.022, 0, 0.09, z, X, 0, 0, 18); return p.box(RUBBER, 0.045, 0.13, 0.05, 0, -0.03, -0.28).box(YELLOW, 0.1, 0.03, 0.002, 0, 0.09, -0.61); },
+  // Pistole
+  () => { const p = new Parts().box(BLACK, 0.044, 0.05, 0.27, 0, 0.065, -0.1).box(METAL, 0.04, 0.03, 0.22, 0, 0.028, -0.09).cyl(METAL, 0.011, 0.011, 0.03, 0, 0.066, -0.245, X); for (let i = 0; i < 4; i++) p.box(METAL, 0.047, 0.034, 0.005, 0, 0.066, -0.012 + i * 0.012); return sights(grip(p, 0.0), 0.088, 0.104, 0.21, 0.02); },
+  // Salvengewehr: Magazin hinter dem Griff
+  () => { const p = new Parts().box(BLACK, 0.064, 0.115, 0.6, 0, 0.045, 0.06).box(STEEL, 0.068, 0.05, 0.3, 0, 0.055, -0.1).box(BLACK, 0.056, 0.07, 0.2, 0, 0.04, -0.32).box(RUBBER, 0.066, 0.13, 0.026, 0, 0.035, 0.37); mag(p, 0.2, BLACK, 0.036, 2); return sights(rail(grip(barrel(p, 0.055, 0.4, 0.71), -0.03), 0.104, -0.2, 0.36), 0.108, 0.128, 0.32, 0.08); },
+  // Maschinengewehr: Kastenmagazin, Zweibein, Tragegriff
+  () => { const p = grip(new Parts().box(BLACK, 0.085, 0.13, 0.44, 0, 0.055, -0.12).box(METAL, 0.09, 0.03, 0.26, 0, 0.125, -0.12).box(OLIVE, 0.13, 0.15, 0.16, -0.02, -0.07, -0.18).cyl(METAL, 0.022, 0.022, 0.3, 0, 0.07, -0.46, X).cyl(BLACK, 0.034, 0.034, 0.2, 0, 0.07, -0.42, X, 0, 0, 14).cyl(BLACK, 0.03, 0.022, 0.05, 0, 0.07, -0.54, X).box(BLACK, 0.02, 0.05, 0.02, 0, 0.16, -0.26).box(RUBBER, 0.026, 0.026, 0.16, 0, 0.19, -0.2), 0.08); for (let i = 0; i < 6; i++) p.cyl(BRASS, 0.008, 0.008, 0.06, -0.055 - i * 0.004, 0.09 - i * 0.022, -0.16, X); for (const x of [-1, 1]) p.cyl(BLACK, 0.008, 0.008, 0.2, x * 0.05, -0.01, -0.44, 0.3, 0, x * 0.35); return stock(p, BLACK, 0.05, 0.22); },
+  // Doppelflinte: zwei Läufe nebeneinander, Holz
+  () => { const p = grip(new Parts().box(WOOD, 0.055, 0.09, 0.26, 0, 0, 0.18, 0.16).box(METAL, 0.086, 0.085, 0.13, 0, 0.055, -0.03).box(WOOD, 0.075, 0.04, 0.2, 0, 0.032, -0.2).box(STEEL, 0.012, 0.01, 0.38, 0, 0.1, -0.27), 0.06, WOOD); for (const x of [-0.024, 0.024]) p.cyl(METAL, 0.024, 0.024, 0.38, x, 0.075, -0.28, X, 0, 0, 14).cyl(RUBBER, 0.018, 0.018, 0.006, x, 0.075, -0.472, X).box(STEEL, 0.012, 0.03, 0.02, x, 0.105, 0.045, 0.5); return p; },
+  // Präzisionsgewehr
+  () => { const p = barrel(new Parts().box(BLACK, 0.058, 0.09, 0.34, 0, 0.045, -0.1).box(TAN, 0.056, 0.066, 0.34, 0, 0.05, -0.42).box(BLACK, 0.036, 0.1, 0.08, 0, -0.04, -0.17, 0.08), 0.062, 0.56, 0.79, 0.014); return scope(rail(stock(grip(p), TAN), 0.093, -0.02, 0.54), 0.13, -0.08, 0.13, 0.021); },
+  // Flammenwerfer: Tank unten, Zündflamme vorn
+  () => { const p = grip(new Parts().box(BLACK, 0.07, 0.09, 0.3, 0, 0.05, -0.04).cyl(METAL, 0.024, 0.024, 0.26, 0, 0.06, -0.3, X).cyl(BLACK, 0.04, 0.032, 0.07, 0, 0.06, -0.4, X, 0, 0, 14).cyl(RED, 0.05, 0.05, 0.24, 0, -0.045, -0.2, X, 0, 0, 16).add(new THREE.SphereGeometry(0.05, 14, 8), RED, 0, -0.045, -0.32).cyl(STEEL, 0.008, 0.008, 0.2, 0.035, 0.02, -0.32, X).box(YELLOW, 0.102, 0.04, 0.03, 0, -0.045, -0.2).box(BLACK, 0.03, 0.03, 0.16, 0, 0.14, -0.08).box(BLACK, 0.02, 0.05, 0.02, 0, 0.11, -0.14).box(BLACK, 0.02, 0.05, 0.02, 0, 0.11, -0.02), 0.05); return p.add(new THREE.ConeGeometry(0.012, 0.04, 8), 0xffb040, 0.035, 0.045, -0.43); },
+  // Abprallgewehr: durchsichtige Kugelkammer
+  () => { const p = grip(new Parts().box(WHITE, 0.066, 0.075, 0.42, 0, 0.03, -0.12).box(BLACK, 0.07, 0.02, 0.38, 0, 0.0, -0.12).cyl(BLACK, 0.036, 0.036, 0.16, 0, 0.055, -0.4, X, 0, 0, 14).cyl(RUBBER, 0.027, 0.027, 0.006, 0, 0.055, -0.483, X)); for (let i = 0; i < 4; i++) p.add(new THREE.SphereGeometry(0.026, 10, 8), 0x59d0d6, 0, 0.09, -0.02 - i * 0.056); for (const x of [-0.03, 0.03]) p.box(BLACK, 0.008, 0.04, 0.25, x, 0.085, -0.1); return stock(p, WHITE, 0.035, 0.2); },
+  // Granatwerfer: Trommel
+  () => { const p = grip(new Parts().cyl(BLACK, 0.036, 0.036, 0.26, 0, 0.07, -0.32, X, 0, 0, 16).cyl(RUBBER, 0.028, 0.028, 0.006, 0, 0.07, -0.452, X, 0, 0, 16).cyl(OLIVE, 0.088, 0.088, 0.15, 0, 0.04, -0.12, X, 0, 0, 18).box(BLACK, 0.05, 0.06, 0.2, 0, 0.09, 0.0).box(RUBBER, 0.04, 0.12, 0.045, 0, -0.03, -0.32), 0.05); for (let i = 0; i < 6; i++) { const w = i / 6 * Math.PI * 2; p.cyl(BRASS, 0.022, 0.022, 0.006, Math.sin(w) * 0.055, 0.04 + Math.cos(w) * 0.055, -0.197, X); } return stock(sights(p, 0.11, 0.146, 0.4, 0.05), BLACK, 0.05, 0.2); },
+  // Luftkanone: Druckflasche und breite Mündung
+  () => { const p = grip(new Parts().box(BLACK, 0.07, 0.09, 0.26, 0, 0.045, -0.02).cyl(YELLOW, 0.045, 0.045, 0.24, 0, 0.115, -0.03, X, 0, 0, 16).cyl(BLACK, 0.047, 0.047, 0.02, 0, 0.115, 0.03, X, 0, 0, 16).cyl(STEEL, 0.04, 0.04, 0.18, 0, 0.045, -0.23, X, 0, 0, 16).cyl(BLACK, 0.06, 0.1, 0.13, 0, 0.045, -0.37, -X, 0, 0, 20).cyl(RUBBER, 0.088, 0.088, 0.006, 0, 0.045, -0.436, X, 0, 0, 20), 0.07); for (const z of [-0.18, -0.23, -0.28]) p.cyl(BLACK, 0.044, 0.044, 0.012, 0, 0.045, z, X, 0, 0, 16); return p.box(RUBBER, 0.04, 0.1, 0.045, 0, -0.04, -0.22); },
+  // Doppelpistole: zwei Läufe übereinander
+  () => { const p = new Parts().box(STEEL, 0.046, 0.105, 0.24, 0, 0.045, -0.08).box(BLACK, 0.05, 0.02, 0.2, 0, 0.045, -0.08); for (const y of [0.018, 0.076]) p.cyl(BLACK, 0.017, 0.017, 0.12, 0, y, -0.25, X).cyl(METAL, 0.02, 0.02, 0.02, 0, y, -0.31, X); return sights(grip(p, 0.0), 0.096, 0.114, 0.18, 0.02); },
+  // Handkanone: großer Revolver
+  () => { const p = new Parts().box(STEEL, 0.05, 0.05, 0.12, 0, 0.05, 0.0).cyl(METAL, 0.042, 0.042, 0.085, 0, 0.05, -0.08, X, 0, 0, 12).box(STEEL, 0.03, 0.02, 0.26, 0, 0.094, -0.18).cyl(STEEL, 0.022, 0.022, 0.24, 0, 0.066, -0.24, X, 0, 0, 14).cyl(RUBBER, 0.015, 0.015, 0.004, 0, 0.066, -0.362, X).box(STEEL, 0.02, 0.022, 0.2, 0, 0.034, -0.22); for (let i = 0; i < 6; i++) { const w = i / 6 * Math.PI * 2; p.cyl(BLACK, 0.007, 0.007, 0.05, Math.sin(w) * 0.041, 0.05 + Math.cos(w) * 0.041, -0.1, X); } return grip(p.box(BLACK, 0.012, 0.03, 0.02, 0, 0.095, 0.05, 0.5).box(RED, 0.008, 0.014, 0.02, 0, 0.109, -0.3), 0.03, WOOD); },
+  // Railgun: zwei Schienen, dazwischen leuchtet es
+  () => { const p = grip(new Parts().box(WHITE, 0.08, 0.1, 0.32, 0, 0.045, -0.02).box(BLACK, 0.084, 0.03, 0.26, 0, 0.03, -0.02).box(0x59d0d6, 0.018, 0.02, 0.46, 0, 0.068, -0.42), 0.06); for (const y of [0.04, 0.096]) p.box(BLACK, 0.044, 0.024, 0.54, 0, y, -0.44); for (let i = 0; i < 4; i++) p.box(METAL, 0.06, 0.085, 0.022, 0, 0.068, -0.24 - i * 0.13); return stock(p.box(0x59d0d6, 0.086, 0.012, 0.12, 0, 0.07, -0.02), WHITE, 0.045, 0.22); },
+  // Kampfgewehr: schwer, Holz und Stahl
+  () => { const p = barrel(new Parts().box(METAL, 0.07, 0.11, 0.36, 0, 0.055, -0.1).box(WOOD, 0.072, 0.07, 0.18, 0, 0.055, -0.36).box(BLACK, 0.045, 0.16, 0.085, 0, -0.06, -0.18, 0.06).cyl(BLACK, 0.012, 0.012, 0.24, 0, 0.1, -0.36, X), 0.062, 0.44, 0.58, 0.022); return sights(grip(p.box(WOOD, 0.052, 0.09, 0.24, 0, 0.012, 0.2, 0.14).box(RUBBER, 0.056, 0.12, 0.026, 0, -0.004, 0.33), 0.05, WOOD), 0.11, 0.155, 0.43, 0.03); },
+  // Plasmawerfer: Ringe um eine leuchtende Kammer
+  () => { const p = grip(new Parts().box(BLACK, 0.08, 0.1, 0.24, 0, 0.04, 0.02).cyl(0x8f7bff, 0.042, 0.042, 0.24, 0, 0.09, -0.2, X, 0, 0, 16).cyl(BLACK, 0.05, 0.062, 0.08, 0, 0.09, -0.36, X, 0, 0, 16).cyl(0x8f7bff, 0.034, 0.034, 0.006, 0, 0.09, -0.402, X, 0, 0, 16).box(WHITE, 0.09, 0.05, 0.2, 0, 0.11, 0.03).box(RUBBER, 0.04, 0.1, 0.045, 0, -0.01, -0.26), 0.05); for (let i = 0; i < 4; i++) p.add(new THREE.TorusGeometry(0.052, 0.012, 8, 20), WHITE, 0, 0.09, -0.11 - i * 0.062); return p.box(BLACK, 0.03, 0.03, 0.3, 0, 0.035, -0.22); },
+  // Messer
+  () => new Parts().box(RUBBER, 0.032, 0.044, 0.17, 0, 0.03, 0.0).box(METAL, 0.036, 0.075, 0.018, 0, 0.03, -0.09).box(STEEL, 0.012, 0.05, 0.3, 0, 0.034, -0.25).add(new THREE.ConeGeometry(0.036, 0.14, 4), STEEL, 0, 0.034, -0.46, -X, 0, 0, 0.22, 1, 1).box(WHITE, 0.006, 0.012, 0.3, 0, 0.007, -0.25).cyl(METAL, 0.02, 0.02, 0.02, 0, 0.03, 0.09, X),
+];
+
+const cache = new Map<number, THREE.BufferGeometry>();
+export function gunGeometry(id: number) { let g = cache.get(id); if (!g) cache.set(id, (g = makers[id]().build())); return g; }
+/** Nach einem Wechsel der Formqualität neu bauen lassen */
+export function clearGuns() { cache.clear(); }
+/** Abstand der Mündung vom Griff */
+export const MUZZLE = [0.8, 0.5, 1.13, 0.66, 0.7, 0.27, 0.73, 0.62, 0.48, 0.8, 0.44, 0.49, 0.46, 0.45, 0.33, 0.37, 0.72, 0.6, 0.41, 0.6];
+/** So weit sinkt die Waffe beim Zielen, damit man knapp darüber hinwegsieht */
+export const SIGHT = [0.15, 0.138, 0.14, 0.125, 0.18, 0.107, 0.13, 0.21, 0.12, 0.16, 0.165, 0.12, 0.15, 0.17, 0.118, 0.12, 0.12, 0.158, 0.15, 0.05];

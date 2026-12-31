@@ -34,7 +34,7 @@ sound.volume(S.volume); sound.musicVolume(S.music, false);
 function newView() { const c = document.createElement('canvas'); $('stage').replaceChildren(c); const v = new View(c, S.gfx); v.onReady = () => ($('loading').hidden = true); return v; }
 let stand = getMap(pick.map).spawns[0];
 function backdrop() { const m = getMap(pick.map), w = new World(m.solids, ...m.area); view.load(m, w, S.gfx);
-  // Für die Werkstatt: der Startpunkt mit dem weitesten freien Blick
+  // Für die Profil: der Startpunkt mit dem weitesten freien Blick
   let far = 0; for (const s of m.spawns) { const d = w.ray(s.x, s.y + 1.4, s.z, -Math.sin(s.yaw), 0, -Math.cos(s.yaw), 40).t; if (d > far) { far = d; stand = s; } }
   view.gun.root.visible = false; $('loading').hidden = view.ready; shown = pick.map; document.body.dataset.map = pick.map; }
 
@@ -47,7 +47,7 @@ function radios(box: HTMLElement, items: [string, string, string?][], get: () =>
   paint(); return paint;
 }
 /** Eine Schublade links; derselbe Knopf schließt sie wieder. */
-const TITLES: Record<string, string> = { shop: 'Werkstatt', arms: 'Waffe', top: 'Rangliste', gfx: 'Grafik', ctl: 'Steuerung' };
+const TITLES: Record<string, string> = { shop: 'Profil', arms: 'Waffe', top: 'Rangliste', gfx: 'Grafik', ctl: 'Steuerung' };
 let tab = 'play';
 function openTab(t: string) {
   tab = t === tab ? 'play' : t; const open = tab !== 'play'; $('sheet').hidden = !open; document.body.classList.toggle('open', open); document.body.classList.toggle('shop', tab === 'shop' && !game); if (tab === 'shop') shop(); else view.show(null); $('sheettitle').textContent = TITLES[tab] ?? '';
@@ -57,7 +57,7 @@ function openTab(t: string) {
 }
 document.querySelectorAll<HTMLElement>('[data-tab]').forEach((t) => (t.onclick = () => openTab(t.dataset.tab!)));
 
-// ---- Werkstatt ----
+// ---- Profil ----
 function looks(id: string, list: typeof HATS, at: () => number, set: (i: number) => void) {
   const box = $(id); box.replaceChildren(...list.map((l, i) => { const b = el('button', '', l.name) as HTMLButtonElement, open = me.level >= l.level; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(at() === i)); b.disabled = !open; if (!open) b.append(el('span', '', `Level ${l.level}`)); b.onclick = () => { set(i); me.save(); game?.loadout(S.primary, me.d.look); sound.reload(true); shop(); $(id).querySelectorAll('button')[i].focus(); }; return b; }));
 }
@@ -71,7 +71,7 @@ function shop() {
   $('stats').replaceChildren(row('Runden, davon gewonnen', `${d.rounds}, ${d.wins}`), row('Abschüsse und Tode', `${d.kills}, ${d.deaths}`), row('Kopftreffer', d.heads || '0'), row('Beste Serie', d.streak || '0'), row('Trefferquote', d.shots ? `${Math.min(100, Math.round(d.hits / d.shots * 100))} %` : 'noch keine'));
 }
 levelName();
-/** Der eigene Blechling steht an einem Startpunkt und dreht sich, die Kamera schaut auf den freien Teil neben der Schublade. */
+/** Die eigene Figur steht an einem Startpunkt und dreht sich, die Kamera schaut auf den freien Teil neben der Schublade. */
 let turn = 0;
 function pose(dt: number) {
   turn += dt * 0.7; const s = stand, c = view.cam, fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), x = s.x + fx * 1.6, z = s.z + fz * 1.6, w = $('sheet').offsetWidth;
@@ -89,7 +89,7 @@ async function ranking() {
   $('toprows').replaceChildren(...list.map((p) => { const r = el('tr'); r.append(el('td', '', p.name), el('td', '', String(p.kills)), el('td', '', String(p.deaths)), el('td', '', String(p.wins))); return r; }));
 }
 
-/** Schieberegler: lackiert bis zum Griff */
+/** Schieberegler: farbig bis zum Griff */
 function fill(i: HTMLInputElement) { i.style.setProperty('--p', ((Number(i.value) - Number(i.min)) / (Number(i.max) - Number(i.min))).toFixed(3)); }
 const name = $<HTMLInputElement>('name'); name.value = S.name; name.oninput = () => { S.name = name.value.trim(); save(); };
 const paintWhere = radios($('where'), [], () => (pick.online ? 'online' : 'local'), (v) => { pick.online = v === 'online'; where(); });
@@ -108,7 +108,7 @@ $('guns').querySelectorAll('button').forEach((b) => {
   b.append(t);
 });
 let tune: number[] = [];
-/** Beim Auswählen spielt der Lochstreifen einmal ab. */
+/** Beim Auswählen hört man die Waffe einmal. */
 function play(i: number) { tune.forEach(clearTimeout); sound.start(); tune = beats(WEAPONS[i]).map((t) => window.setTimeout(() => sound.shot(i, 0.7), t * 1000)); }
 for (const [id, k, f] of [['bots', 'bots', String], ['skill', 'skill', (v: number) => (v < 0.25 ? 'locker' : v < 0.55 ? 'normal' : v < 0.8 ? 'stark' : 'brutal')]] as const) {
   const i = $<HTMLInputElement>(id), o = i.previousElementSibling!; i.value = String(pick[k]); const p = () => { o.textContent = f(Number(i.value)); fill(i); }; i.oninput = () => { pick[k] = Number(i.value); p(); save(); }; p();
@@ -134,11 +134,11 @@ function gfxOptions() {
   $('gfxopts').replaceChildren(
     range('Auflösung', 0.25, 2, 0.05, g.scale, (v) => Math.round(v * 100) + ' %', (v) => own('scale', v), false),
     check('Auflösung bei Rucklern senken', g.autoScale, (v) => own('autoScale', v)),
-    n('shadows', 'Schatten', [[0, 'Eingebacken'], [1, 'Nur Map'], [2, 'Map und Figuren'], [3, 'Ultra (4096)']]),
+    n('shadows', 'Schatten', [[0, 'Fest eingerechnet'], [1, 'Nur Map'], [2, 'Map und Figuren'], [3, 'Ultra (4096)']]),
     n('material', 'Oberflächen', [[0, 'Einfach'], [1, 'Realistisch'], [2, 'Realistisch mit Spiegelpfützen']]),
     n('textures', 'Texturen', [[0, 'Aus'], [1, 'Niedrig'], [2, 'Hoch'], [3, 'Ultra']]),
-    n('msaa', 'Kantenglättung', [[0, 'Aus'], [1, 'Gedächtnisbild'], [4, '4x'], [8, '8x']]),
-    n('ao', 'Umgebungsschatten', [[0, 'Eingebacken'], [1, 'Hoch'], [2, 'Ultra']]),
+    n('msaa', 'Kantenglättung', [[0, 'Aus'], [1, 'Weich (TAA)'], [4, '4x'], [8, '8x']]),
+    n('ao', 'Umgebungsschatten', [[0, 'Fest eingerechnet'], [1, 'Hoch'], [2, 'Ultra']]),
     n('water', 'Wasser', [[0, 'Einfach'], [1, 'Wellen'], [2, 'Echte Spiegelung']]),
     n('particles', 'Partikel', [[0, 'Wenig'], [1, 'Normal'], [2, 'Viel']]),
     n('grass', 'Gras', [[0, 'Aus'], [1, 'Normal'], [2, 'Dicht']]),
@@ -159,20 +159,20 @@ $('ctlopts').replaceChildren(
 );
 const keyName = (c: string) => c.replace(/^Key|^Digit/, '').replace('ShiftLeft', 'Shift links').replace('Space', 'Leertaste').replace('ControlLeft', 'Strg links').replace(/^Arrow/, 'Pfeil ');
 $('tricks').replaceChildren(...([
-  ['Abpraller', 'Federstoß gegen eine Wand: du prallst ab wie eine Murmel und bekommst Spannung zurück. Schau nach oben, dann geht es höher.'],
-  ['Stempel', 'In der Luft auf Rutschen drücken: du stampfst runter und die Feder staucht sich. Gleich danach springen schleudert dich hoch, ein Federstoß nach vorn.'],
-  ['Drehwurm', 'Dreh dich im Flug um dich selbst. Ab einer halben Drehung zieht das deine Feder auf.'],
-  ['Überdreht', 'Fünf verschiedene Kniffe am Stück: vier Sekunden mehr Tempo, und die Feder lädt sich schneller.'],
+  ['Abpraller', 'Dash gegen eine Wand: du prallst ab und bekommst Energie zurück. Schau nach oben, dann geht es höher.'],
+  ['Stampfer', 'In der Luft auf Rutschen drücken: du stampfst runter. Gleich danach springen schleudert dich hoch, ein Dash nach vorn.'],
+  ['Drehung', 'Dreh dich im Flug um dich selbst. Ab einer halben Drehung lädt das deine Energie.'],
+  ['Turbo', 'Fünf verschiedene Tricks am Stück: vier Sekunden mehr Tempo, und die Energie lädt sich schneller.'],
 ] as const).map(([a, t]) => { const p = el('p'); p.append(el('b', '', a), el('span', '', t)); return p; }));
 $('keys').replaceChildren(...(Object.keys(ACTIONS) as Action[]).map((a) => {
   const r = el('div', 'row', ACTIONS[a][1]), b = el('button', '', keyName(S.keys[a])) as HTMLButtonElement; r.append(b);
   b.onclick = () => { b.textContent = 'Taste drücken'; b.classList.add('wait'); addEventListener('keydown', (e) => { e.preventDefault(); e.stopImmediatePropagation(); if (e.code !== 'Escape') S.keys[a] = e.code; b.textContent = keyName(S.keys[a]); b.classList.remove('wait'); save(); }, { once: true, capture: true }); };
   return r;
-}), el('p', 'note', 'Linke Maustaste schießt, rechte zielt, Mausrad wechselt die Waffe, Seitentasten lösen den Federstoß aus.'));
+}), el('p', 'note', 'Linke Maustaste schießt, rechte zielt, Mausrad wechselt die Waffe, Seitentasten lösen den Dash aus.'));
 
 // ---- Spiel starten ----
 const error = (t: string) => ($('error').textContent = t);
-function showMenu(on: boolean) { $('menu').hidden = !on; $('hud').hidden = on; $('touch').hidden = on || !input.touch; $('quit').hidden = !on || !game; $('golabel').textContent = game ? 'Weiter' : 'Aufziehen'; document.body.classList.toggle('pause', !!game); $('invite').hidden = !on || !game || game.local; levelName(); sound.music(on && !game); if (!on && tab !== 'play') openTab('play'); }
+function showMenu(on: boolean) { $('menu').hidden = !on; $('hud').hidden = on; $('touch').hidden = on || !input.touch; $('quit').hidden = !on || !game; $('golabel').textContent = game ? 'Weiter' : 'Spielen'; document.body.classList.toggle('pause', !!game); $('invite').hidden = !on || !game || game.local; levelName(); sound.music(on && !game); if (!on && tab !== 'play') openTab('play'); }
 function leave(why = '') { game?.close(); game = null; hud.spawned(); input.unlock(); backdrop(); showMenu(true); error(why); }
 input.onLock = (l) => showMenu(!l);
 $('quit').onclick = () => leave();
