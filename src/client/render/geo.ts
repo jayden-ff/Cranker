@@ -22,10 +22,13 @@ export class Parts {
   get count() { return this.pos.length / 3; }
   y(i: number) { return this.pos[i * 3 + 1]; }
 
+  /** Blätter und Gras bleiben matt statt lackiert */
+  constructor(private leaf = false) {}
+
   add(g: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
     const s = g.index ? g.toNonIndexed() : g;
     s.applyMatrix4(tmp.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), new THREE.Vector3(sx, sy, sz)));
-    const p = s.getAttribute('position'), n = s.getAttribute('normal'), c = new THREE.Color(color), k = this.stuff ?? PBR[color] ?? [0, 0.4];
+    const p = s.getAttribute('position'), n = s.getAttribute('normal'), c = new THREE.Color(color), k = this.stuff ?? PBR[color] ?? [0, this.leaf && c.g > c.r * 1.1 && c.g > c.b * 1.3 ? 0.88 : 0.4];
     for (let i = 0; i < p.count; i++) {
       this.pos.push(p.getX(i), p.getY(i), p.getZ(i)); this.nor.push(n.getX(i), n.getY(i), n.getZ(i)); this.col.push(c.r, c.g, c.b); this.pbr.push(k[0], k[1]);
       // einfache Weltprojektion für Texturen
@@ -50,21 +53,4 @@ export class Parts {
     g.setAttribute('pbr', new THREE.Float32BufferAttribute(this.pbr, 2));
     return g;
   }
-}
-
-export function gearShape(r: number, teeth: number, depth: number): THREE.BufferGeometry {
-  const s = new THREE.Shape(), n = teeth * 4;
-  for (let i = 0; i <= n; i++) {
-    const a = (i / n) * Math.PI * 2, k = i % 4, rr = k === 1 || k === 2 ? r : r * 0.84;
-    if (i === 0) s.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); else s.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
-  }
-  const holes = 5;
-  for (let i = 0; i < holes; i++) {
-    const a = (i / holes) * Math.PI * 2, h = new THREE.Path();
-    h.absarc(Math.cos(a) * r * 0.48, Math.sin(a) * r * 0.48, r * 0.19, 0, Math.PI * 2, true);
-    s.holes.push(h);
-  }
-  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 8 });
-  g.translate(0, 0, -depth / 2);
-  return g;
 }

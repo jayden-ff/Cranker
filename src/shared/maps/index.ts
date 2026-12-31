@@ -1,14 +1,18 @@
+import { bahnhof } from './bahnhof';
 import type { MapDef } from './builder';
-import { federwerk } from './federwerk';
-import { kesselschlucht } from './kesselschlucht';
-import { nachtexpress } from './nachtexpress';
-import { salzhafen } from './salzhafen';
-import { schneekugel } from './schneekugel';
-import { spieldose } from './spieldose';
+import { canyon } from './canyon';
+import { daecher } from './daecher';
+import { dschungel } from './dschungel';
+import { freibad } from './freibad';
+import { freizeitpark } from './freizeitpark';
+import { hafen } from './hafen';
+import { marktplatz } from './marktplatz';
+import { raumstation } from './raumstation';
+import { winterdorf } from './winterdorf';
 
 export type { MapDef, Decor, Zone, Spawn, MapLook } from './builder';
 
-const makers = { federwerk, salzhafen, kesselschlucht, spieldose, schneekugel, nachtexpress };
+const makers = { marktplatz, freizeitpark, hafen, dschungel, raumstation, canyon, freibad, daecher, winterdorf, bahnhof };
 export type MapId = keyof typeof makers;
 export const MAP_IDS = Object.keys(makers) as MapId[];
 export const isMap = (v: unknown): v is MapId => typeof v === 'string' && MAP_IDS.includes(v as MapId);

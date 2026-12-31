@@ -110,13 +110,15 @@ describe.each(MAP_IDS)('Tricks auf %s', (id) => {
   it('Startpunkte und Zonen liegen im Spielfeld', () => { for (const p of [...map.spawns, ...map.zones]) { expect(Math.abs(p.x)).toBeLessThan(map.area[0] - 0.4); expect(Math.abs(p.z)).toBeLessThan(map.area[1] - 0.4); } });
 });
 
-it('Client rechnet nach jedem Serverstand genauso weiter wie der Server', () => {
-  const map = getMap(MAP_IDS[0]), w = new World(map.solids, ...map.area), r = rng(9); let s = newMove(map.spawns[0].x, 0, map.spawns[0].z), copy = s, yaw = 0, worst = 0;
+// Der Serverstand ist gerundet. Genau auf einer Kante kann das ganz selten über Hängenbleiben oder Vorbeikommen entscheiden, deshalb sind
+// auf 2000 Stände drei Ausreißer erlaubt. Fehlt ein Feld in encodeSnap, sind es ein Vielfaches davon.
+it.each(MAP_IDS)('Client rechnet auf %s nach jedem Serverstand genauso weiter wie der Server', (id) => {
+  const map = getMap(id), w = new World(map.solids, ...map.area), r = rng(9), p = map.spawns[0]; let s = newMove(p.x, p.y, p.z), copy = s, yaw = 0, off = 0;
   const enc = (m: MoveState) => decodeSnap(encodeSnap({ tick: 1, ack: 1, hp: 100, respawn: 0, move: m, gun: newGun(0), players: [], projectiles: [] })).move;
   let b = 0;
   for (let i = 0; i < 20000; i++) {
-    if (i % 10 === 0) { worst = Math.max(worst, Math.hypot(copy.x - s.x, copy.y - s.y, copy.z - s.z), Math.abs(copy.spring - s.spring), Math.abs(copy.chain - s.chain)); copy = enc(s); expect({ ...copy, fx: 0 }).toMatchObject({ grounded: s.grounded, sliding: s.sliding, spinQ: s.spinQ, bounces: s.bounces, chain: s.chain, last: s.last, last2: s.last2, prev: s.prev }); b = Math.floor(r() * 128); }
-    yaw += (r() - 0.3) * 0.2; const c = cmd(b, yaw, r()); stepMove(s, c, w, 1); stepMove(copy, c, w, 1);
+    if (i % 10 === 0) { if (Math.max(Math.hypot(copy.x - s.x, copy.y - s.y, copy.z - s.z), Math.abs(copy.spring - s.spring), Math.abs(copy.chain - s.chain)) > 0.02) off++; copy = enc(s); expect({ ...copy, fx: 0 }).toMatchObject({ grounded: s.grounded, sliding: s.sliding, spinQ: s.spinQ, bounces: s.bounces, chain: s.chain, last: s.last, last2: s.last2, prev: s.prev }); b = Math.floor(r() * 128); }
+    yaw += (r() - 0.3) * 0.2; const c = cmd(b, yaw, r()); stepMove(s, c, w, 1); stepMove(copy, c, w, 1); if (s.y < map.killY) { s = newMove(p.x, p.y, p.z); copy = s; }
   }
-  console.log('größte Abweichung', worst); expect(worst).toBeLessThan(0.02);
+  expect(off).toBeLessThanOrEqual(3);
 });

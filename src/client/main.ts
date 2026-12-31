@@ -36,7 +36,7 @@ let stand = getMap(pick.map).spawns[0];
 function backdrop() { const m = getMap(pick.map), w = new World(m.solids, ...m.area); view.load(m, w, S.gfx);
   // Für die Profil: der Startpunkt mit dem weitesten freien Blick
   let far = 0; for (const s of m.spawns) { const d = w.ray(s.x, s.y + 1.4, s.z, -Math.sin(s.yaw), 0, -Math.cos(s.yaw), 40).t; if (d > far) { far = d; stand = s; } }
-  view.gun.root.visible = false; $('loading').hidden = view.ready; shown = pick.map; document.body.dataset.map = pick.map; }
+  view.gun.root.visible = false; $('loading').hidden = view.ready; shown = pick.map; document.body.style.setProperty('--akzent', m.accent); }
 
 // ---- Menü ----
 const save = () => { saveSettings(S); try { localStorage.setItem('cranker.pick', JSON.stringify(pick)); } catch { /* egal */ } };
@@ -76,7 +76,7 @@ levelName();
 let turn = 0;
 function pose(dt: number) {
   turn += dt * 0.7; const s = stand, c = view.cam, fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), x = s.x + fx * 1.6, z = s.z + fz * 1.6, w = $('sheet').offsetWidth;
-  view.show({ look: cleanLook(me.d.look), color: { federwerk: 0xe07b39, salzhafen: 0xe3a72f }[pick.map as string] ?? 0x3aa6a6, x, y: s.y, z, yaw: s.yaw + turn });
+  view.show({ look: cleanLook(me.d.look), color: parseInt(getMap(pick.map).accent.slice(1), 16), x, y: s.y, z, yaw: s.yaw + turn });
   c.fov = 40; c.updateProjectionMatrix(); const tall = w >= innerWidth * 0.9, far = 4.2; if (tall) { c.fov = 68; c.updateProjectionMatrix(); } c.position.set(x + fx * far, s.y + 1.75, z + fz * far); c.lookAt(x, s.y + 1.05, z);
   if (tall) c.rotateX(0.37); else c.rotateY(Math.atan((w / innerWidth) * Math.tan(c.fov * Math.PI / 360) * c.aspect));
 }
@@ -95,9 +95,9 @@ function fill(i: HTMLInputElement) { i.style.setProperty('--p', ((Number(i.value
 const name = $<HTMLInputElement>('name'); name.value = S.name; name.oninput = () => { S.name = name.value.trim(); save(); };
 const paintWhere = radios($('where'), [], () => (pick.online ? 'online' : 'local'), (v) => { pick.online = v === 'online'; where(); });
 $('roomcode').oninput = () => where();
-function where() { $('localopt').hidden = pick.online; $('onlineopt').hidden = !pick.online; $('maps').dataset.note = pick.online && !$<HTMLInputElement>('roomcode').value.trim() ? 'Online legt der Raum die Map fest' : ''; paintWhere(); }
+function where() { $('localopt').hidden = pick.online; $('onlineopt').hidden = !pick.online; $('maps').dataset.note = pick.online && !$<HTMLInputElement>('roomcode').value.trim() ? 'Online legt der Raum die Map fest' : getMap(pick.map).blurb; paintWhere(); }
 radios($('modes'), MODE_IDS.map((m) => [m, MODES[m].name, MODES[m].blurb]), () => pick.mode, (v) => (pick.mode = v as ModeId));
-radios($('maps'), MAP_IDS.map((m) => [m, getMap(m).name, getMap(m).blurb]), () => pick.map, (v) => { pick.map = v as MapId; if (!game && shown !== pick.map) backdrop(); });
+radios($('maps'), MAP_IDS.map((m) => [m, getMap(m).name]), () => pick.map, (v) => { pick.map = v as MapId; where(); if (!game && shown !== pick.map) backdrop(); });
 radios($('guns'), PRIMARIES.map((i) => [String(i), WEAPONS[i].name, WEAPONS[i].hint]), () => String(S.primary), (v) => { S.primary = Number(v); game?.loadout(S.primary, me.d.look); armName(); play(S.primary); });
 function armName() { $('armname').textContent = WEAPONS[S.primary].name; }
 armName();

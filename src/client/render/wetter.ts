@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import type { World } from '../../shared/collision';
-import type { MapDef } from '../../shared/maps';
 import { rng } from '../../shared/math';
 
 /** Schneefall rund um die Kamera: ein Draw-Call, alles im Vertex-Shader. Unter Dächern schneit es nicht. */
@@ -34,19 +33,4 @@ export class Snow {
   }
   update(time: number, cam: THREE.Camera, height: number) { const u = this.mesh.material.uniforms; u.time.value = time; u.px.value = height; (u.eye.value as THREE.Vector3).setFromMatrixPosition(cam.matrixWorld); }
   dispose() { this.roof.dispose(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
-}
-
-/** Glaskuppel: am Rand fast weiß, in der Mitte durchsichtig, dazu zwei weiche Fensterreflexe. */
-export function domeMesh(map: MapDef) {
-  const { r, y } = map.look.dome!;
-  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.ShaderMaterial({
-    side: THREE.BackSide, transparent: true, depthWrite: false,
-    vertexShader: 'varying vec3 n,w; void main(){ n=normalize(position); vec4 p=modelMatrix*vec4(position,1.); w=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }',
-    fragmentShader: `varying vec3 n,w; void main(){ vec3 v=normalize(w-cameraPosition); float f=pow(1.-abs(dot(v,normalize(n))),2.5); float a=atan(n.z,n.x);
-      float s=smoothstep(.10,.04,abs(a-.7))*smoothstep(.16,.10,abs(n.y-.52))+smoothstep(.05,.01,abs(a-.92))*smoothstep(.16,.10,abs(n.y-.52))+smoothstep(.12,.05,abs(a+2.3))*smoothstep(.12,.07,abs(n.y-.42));
-      gl_FragColor=vec4(1.,1.,1.,clamp(f*.5+s*.22+smoothstep(.2,.02,n.y)*.12,0.,.6));
-      #include <colorspace_fragment>
-    }`,
-  }));
-  m.position.y = y; m.renderOrder = 4; return m;
 }

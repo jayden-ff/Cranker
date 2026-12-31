@@ -95,7 +95,7 @@ describe('Gun Game', () => {
     expect(own).toBeGreaterThan(0);
   });
   it('wer mit der letzten Waffe trifft, gewinnt', () => {
-    const room = new Room({ id: 'T', map: 'salzhafen', mode: 'gungame', fill: 8, botSkill: 1, rotate: false, seed: 4 });
+    const room = new Room({ id: 'T', map: 'hafen', mode: 'gungame', fill: 8, botSkill: 1, rotate: false, seed: 4 });
     room.join('Ich', 0, null, () => {});
     for (let i = 0; i < 30 * 590 && !room.over; i++) room.step();
     const best = Math.max(...[...room.players.values()].map((p) => p.stage));
