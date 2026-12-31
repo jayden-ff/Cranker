@@ -57,8 +57,9 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
     <section data-panel="arms" hidden><p class="note">Jeder Streifen ist eine Sekunde Dauerfeuer. Ein Loch ist ein Schuss, je höher, desto mehr Schaden.</p><div id="guns" role="radiogroup" aria-label="Hauptwaffe"></div><p class="note">Dazu trägst du immer den Bolzer als Zweitwaffe. Ein Wechsel gilt ab dem nächsten Leben. Im Gun Game bestimmt die Reihenfolge deine Waffe, und wer rostet, hat nur den Schraubenschlüssel.</p></section>
     <section data-panel="shop" hidden><div id="xp" class="xpbar"><i></i><span></span></div>
       <h3>Aufträge</h3><div id="jobs"></div>
-      <h3>Aufsatz</h3><div id="hats" class="looks" role="radiogroup" aria-label="Aufsatz"></div>
-      <h3>Aufziehschlüssel</h3><div id="winders" class="looks" role="radiogroup" aria-label="Aufziehschlüssel"></div>
+      <h3>Kopf</h3><div id="heads" class="looks" role="radiogroup" aria-label="Kopf"></div>
+      <h3>Outfit</h3><div id="outfits" class="looks" role="radiogroup" aria-label="Outfit"></div>
+      <h3>Rücken</h3><div id="backs" class="looks" role="radiogroup" aria-label="Rücken"></div>
       <h3>Abzeichen</h3><div id="badgewall"></div>
       <h3>Deine Zahlen</h3><div id="stats" class="opts"></div><p class="note">Nur fürs Aussehen, kein Vorteil im Spiel. Dein Fortschritt liegt in diesem Browser.</p></section>
     <section data-panel="top" hidden><p id="topnote" class="note"></p><table id="toplist" hidden><thead><tr><th>Spieler</th><th>Abschüsse</th><th>Tode</th><th>Siege</th></tr></thead><tbody id="toprows"></tbody></table></section>
@@ -67,7 +68,7 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
   </div>
   <div id="launch">
     <p id="error" role="alert"></p>
-    <label id="nameplate">Dein Name<input id="name" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Blechling"></label>
+    <label id="nameplate">Dein Name<input id="name" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Spieler"></label>
     <button id="go"><span id="golabel">Aufziehen</span><svg viewBox="0 0 170 170" aria-hidden="true"><path transform="matrix(0 -.85 .85 0 0 170)" fill-rule="evenodd" d="M88 230V96C60 122 18 108 18 68S64 16 100 46C136 16 182 28 182 68S140 122 112 96V230ZM58 51a17 17 0 1 0 0 34a17 17 0 1 0 0-34zM142 51a17 17 0 1 0 0 34a17 17 0 1 0 0-34z"/></svg></button>
     <button id="invite" hidden>Einladungslink kopieren</button>
     <button id="quit" hidden>Runde verlassen</button>

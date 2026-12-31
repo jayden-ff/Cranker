@@ -6,7 +6,8 @@ import type { MapDef } from '../../shared/maps';
 import type { PlayerInfo, RemoteState } from '../../shared/protocol';
 import type { Gfx } from '../settings';
 import { Effects } from './effects';
-import { clearShapes, Figure, ViewModel } from './figures';
+import { Figure } from './fighter';
+import { clearShapes, ViewModel } from './figures';
 import { grass } from './foliage';
 import { Items } from './items';
 import { setFine } from './geo';
@@ -21,7 +22,7 @@ import { shoreMap, skyline, skyMesh, WATER_FRAGMENT, waterMesh, waveNormals } fr
 /** Alles, was gezeichnet wird. Wird bei neuer Map oder neuen Grafikoptionen komplett neu aufgebaut. */
 export class View {
   renderer: THREE.WebGLRenderer; scene!: THREE.Scene; cam = new THREE.PerspectiveCamera(75, 1, 0.05, 420);
-  fx!: Effects; items!: Items; private team = -1; gun!: ViewModel; private map: MapMesh | null = null; private post: Post | null = null; private figs = new Map<number, Figure>(); private figMat!: THREE.Material;
+  fx!: Effects; items!: Items; private team = -1; gun!: ViewModel; private map: MapMesh | null = null; private post: Post | null = null; private figs = new Map<number, Figure>(); private figMat!: THREE.Material; private bodyMat!: THREE.Material;
   private zone!: THREE.Mesh; private sky!: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>; private water: THREE.Object3D | null = null; private waves: THREE.Texture | null = null; private light!: THREE.DirectionalLight; private env: THREE.WebGLRenderTarget | null = null;
   private gfx!: Gfx; private dyn = 1; private ema = 16; private hold = 0; private time = 0; private antialias: boolean; private low = false;
   private noise: THREE.Texture | null = null; private shore: THREE.Texture | null = null; private mirror: { r: Reflector; u: Mirror; hide: THREE.Object3D[] } | null = null; private clock = { value: 0 }; private snow: Snow | null = null;
@@ -41,7 +42,7 @@ export class View {
 
   load(def: MapDef, world: World, g: Gfx) {
     // Vom Menü ins Spiel und zurück bleibt alles stehen, wenn sich nichts geändert hat
-    const key = def.id + JSON.stringify(g); if (key === this.key) { for (const f of this.figs.values()) this.scene.remove(f.root); this.figs.clear(); this.lastPos.clear(); this.setZone(null, 0); this.items.update(0, []); this.show(null); return; }
+    const key = def.id + JSON.stringify(g); if (key === this.key) { for (const f of this.figs.values()) f.dispose(); this.figs.clear(); this.lastPos.clear(); this.setZone(null, 0); this.items.update(0, []); this.show(null); return; }
     this.key = key; this.ready = false; this.calls = 0; const run = ++this.run;
     this.clear(); this.gfx = g; this.dyn = 1; this.ceil = 1; this.n = 0; this.ema = 16; this.hold = 2; this.low = g.material === 0;
     const r = this.renderer, l = def.look, sc = (this.scene = new THREE.Scene());
@@ -68,8 +69,13 @@ export class View {
       this.mirror = { r: m, hide: [], u: { tex: { value: m.getRenderTarget().texture }, mat: (m.material as THREE.ShaderMaterial).uniforms.textureMatrix as { value: THREE.Matrix4 } } };
     }
     this.map = buildMap(def, g, g.textures > 1 ? r.capabilities.getMaxAnisotropy() : 2, real ? this.noise : null, this.mirror?.u ?? null); if (this.mirror) this.mirror.hide = this.map.group.children.filter((o) => o.name === 'pflaster' || o.name === 'tiefe'); sc.add(this.map.group);
-    this.figMat = g.material === 0 ? new THREE.MeshLambertMaterial({ vertexColors: true }) : g.material === 1 ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.05 }) : new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.12 });
-    if (real) wearParts(this.figMat as THREE.MeshStandardMaterial, this.noise!, false);
+    const parts = (skin: boolean) => {
+      const m = g.material === 0 ? new THREE.MeshLambertMaterial({ vertexColors: true }) : g.material === 1 ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.05 }) : new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.12 });
+      if (real) wearParts(m as THREE.MeshStandardMaterial, this.noise!, false, skin); return m;
+    };
+    this.figMat = parts(false); this.bodyMat = parts(true);
+    // Unsichtbare Figur, damit ihr Shader schon übersetzt ist, wenn der erste Gegner auftaucht
+    const dummy = new Figure(this.bodyMat, this.figMat, 0x3aa6a6, g.shadows > 1); dummy.root.visible = false; sc.add(dummy.root);
     if (g.grass) { const l = grass(def, world, g.grass, this.clock); if (l) { sc.add(l); if (g.msaa === 1) this.mirror?.hide.push(l); } }
     if (g.material > 0) {
       const pm = new THREE.PMREMGenerator(r), only = new THREE.Scene(), k = skyMesh(def, false); k.material.toneMapped = false; only.add(k); this.env = pm.fromScene(only, 0.02, 0.1, 50); sc.environment = this.env.texture; sc.environmentIntensity = 0.62; k.geometry.dispose(); k.material.dispose();
@@ -112,8 +118,8 @@ export class View {
   }
   /** Ausstellungsstück für die Werkstatt im Menü */
   show(o: { look: number; color: number; x: number; y: number; z: number; yaw: number } | null) {
-    if (this.doll && (!o || this.doll.look !== o.look || this.doll.color !== o.color || !this.doll.root.parent)) { this.doll.root.removeFromParent(); this.doll = null; }
-    if (!o) return; if (!this.doll) { this.doll = new Figure(this.figMat, o.color, this.gfx.shadows > 1, o.look); this.scene.add(this.doll.root); }
+    if (this.doll && (!o || this.doll.look !== o.look || this.doll.color !== o.color || !this.doll.root.parent)) { this.doll.dispose(); this.doll = null; }
+    if (!o) return; if (!this.doll) { this.doll = new Figure(this.bodyMat, this.figMat, o.color, this.gfx.shadows > 1, o.look); this.scene.add(this.doll.root); }
     this.doll.update({ id: 0, x: o.x, y: o.y, z: o.z, yaw: o.yaw, pitch: 0, grounded: true, crouched: false, sliding: false, alive: true, aim: false, shield: false, hot: false, weapon: 0, hp: 100 }, 0.016);
     this.bodies = [{ x: o.x, y: o.y, z: o.z, dx: 0, dy: 0, dz: 0 }]; this.movers.push({ x: o.x, y: o.y + 1, z: o.z, r: 1.9 });
   }
@@ -122,20 +128,23 @@ export class View {
 
   players(list: RemoteState[], info: Map<number, PlayerInfo>, team: number, dt: number) {
     // Nach einem Seitenwechsel stimmen die Namensschilder nicht mehr
-    if (team !== this.team) { this.team = team; for (const f of this.figs.values()) this.scene.remove(f.root); this.figs.clear(); }
-    const seen = new Set<number>(); this.bodies = []; this.movers = [];
+    if (team !== this.team) { this.team = team; for (const f of this.figs.values()) f.dispose(); this.figs.clear(); }
+    const seen = new Set<number>(); let fresh = 0; this.bodies = []; this.movers = [];
     for (const p of list) {
       seen.add(p.id); const i = info.get(p.id); if (!i) continue;
       let f = this.figs.get(p.id);
-      const look = i.look ?? 0; if (f && (f.color !== i.color || f.look !== look)) { this.scene.remove(f.root); this.figs.delete(p.id); f = undefined; }
-      if (!f) { f = new Figure(this.figMat, i.color, this.gfx.shadows > 1, look); if (team >= 0 && i.team === team) f.root.add((f.tag = nameTag(i.name))); this.figs.set(p.id, f); this.scene.add(f.root); }
-      f.update(p, dt); if (!p.alive) { this.lastPos.delete(p.id); continue; }
+      const look = i.look ?? 0; if (f && (f.color !== i.color || f.look !== look)) { f.dispose(); this.figs.delete(p.id); f = undefined; }
+      // Formen bauen kostet Zeit: höchstens eine neue Figur pro Bild, dann ruckelt nichts
+      if (!f && fresh++) continue;
+      if (!f) { f = new Figure(this.bodyMat, this.figMat, i.color, this.gfx.shadows > 1, look); if (team >= 0 && i.team === team) f.root.add((f.tag = nameTag(i.name))); this.figs.set(p.id, f); this.scene.add(f.root); }
+      f.update(p, dt); f.detail(Math.hypot(p.x - this.cam.position.x, p.y - this.cam.position.y, p.z - this.cam.position.z) * this.cam.fov / 75); if (!p.alive) { this.lastPos.delete(p.id); continue; }
       const o = this.lastPos.get(p.id); this.bodies.push({ x: p.x, y: p.y, z: p.z, dx: o ? p.x - o.x : 0, dy: o ? p.y - o.y : 0, dz: o ? p.z - o.z : 0 }); if (o) o.set(p.x, p.y, p.z); else this.lastPos.set(p.id, new THREE.Vector3(p.x, p.y, p.z));
       this.movers.push({ x: p.x, y: p.y + 1, z: p.z, r: 1.9 });
     }
-    for (const [id, f] of this.figs) if (!seen.has(id)) { this.scene.remove(f.root); this.figs.delete(id); }
+    for (const [id, f] of this.figs) if (!seen.has(id)) { f.dispose(); this.figs.delete(id); }
   }
   jolt(id: number, k: number) { this.figs.get(id)?.hit(k); }
+  shot(id: number) { this.figs.get(id)?.shot(); }
   color(id: number) { return this.figs.get(id)?.color ?? 0xefe3c8; }
 
   resize() {
@@ -179,7 +188,7 @@ export class View {
   private clear() {
     this.doll = null; this.snow?.dispose(); this.snow = null; this.patch?.dispose(); this.patch = null; this.lastPos.clear(); this.bodies = []; this.movers = []; this.post?.dispose(); this.post = null; this.map?.dispose(); this.map = null; this.fx?.dispose(); this.env?.dispose(); this.env = null; this.waves?.dispose(); this.waves = null; this.shore?.dispose(); this.shore = null; this.mirror?.r.dispose(); this.mirror?.r.geometry.dispose(); this.mirror = null; this.water = null; this.figs.clear(); this.light?.dispose();
     if (this.gun) this.cam.remove(this.gun.root);
-    this.scene?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); if (m.material && !Array.isArray(m.material)) this.late.push(m.material); } });
+    this.scene?.traverse((o) => { const m = o as THREE.Mesh; if ((m as THREE.SkinnedMesh).isSkinnedMesh) (m as THREE.SkinnedMesh).skeleton.dispose(); if (m.isMesh) { m.geometry.dispose(); if (m.material && !Array.isArray(m.material)) this.late.push(m.material); } });
   }
   dispose() { this.gone = true; this.clear(); this.noise?.dispose(); this.noise = null; this.renderer.dispose(); this.renderer.forceContextLoss(); }
 }

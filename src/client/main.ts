@@ -8,7 +8,7 @@ import { isMode, MODES, MODE_IDS, type ModeId } from '../shared/modes';
 import { PRIMARIES, WEAPONS, type Weapon } from '../shared/weapons';
 import { Sound } from './audio';
 import { badgeArt, BADGES } from './badges';
-import { cleanLook, HATS, hatOf, KEYS, keyOf, packLook } from '../shared/looks';
+import { backOf, BACKS, cleanLook, HEADS, headOf, OUTFITS, outfitOf, packLook } from '../shared/looks';
 import { Feats } from './feats';
 import { Game } from './game';
 import { el, Hud } from './hud';
@@ -58,20 +58,21 @@ function openTab(t: string) {
 document.querySelectorAll<HTMLElement>('[data-tab]').forEach((t) => (t.onclick = () => openTab(t.dataset.tab!)));
 
 // ---- Werkstatt ----
-function looks(id: string, list: typeof HATS, at: () => number, set: (i: number) => void) {
+function looks(id: string, list: typeof HEADS, at: () => number, set: (i: number) => void) {
   const box = $(id); box.replaceChildren(...list.map((l, i) => { const b = el('button', '', l.name) as HTMLButtonElement, open = me.level >= l.level; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(at() === i)); b.disabled = !open; if (!open) b.append(el('span', '', `Level ${l.level}`)); b.onclick = () => { set(i); me.save(); game?.loadout(S.primary, me.d.look); sound.reload(true); shop(); $(id).querySelectorAll('button')[i].focus(); }; return b; }));
 }
 function levelName() { $('levelname').textContent = `Level ${me.level}`; }
 function shop() {
   levelName(); const d = me.d, bar = $('xp'); (bar.firstElementChild as HTMLElement).style.transform = `scaleX(${me.part.toFixed(3)})`; bar.lastElementChild!.textContent = `Level ${me.level}, ${Math.floor(me.part * 100)} % bis zum nächsten`;
   $('jobs').replaceChildren(...me.jobs.map((j) => { const r = el('div', 'xpbar job'), f = el('i'); f.style.transform = `scaleX(${(j.n / j.of).toFixed(3)})`; r.append(f, el('span', '', j.text), el('b', '', `${j.n} von ${j.of}`)); return r; }));
-  looks('hats', HATS, () => hatOf(d.look), (i) => (d.look = packLook(i, keyOf(d.look)))); looks('winders', KEYS, () => keyOf(d.look), (i) => (d.look = packLook(hatOf(d.look), i)));
+  const wear = (head: number, back: number, outfit: number) => (d.look = packLook(head, back, outfit)), l = d.look;
+  looks('heads', HEADS, () => headOf(d.look), (i) => wear(i, backOf(l), outfitOf(l))); looks('outfits', OUTFITS, () => outfitOf(d.look), (i) => wear(headOf(l), backOf(l), i)); looks('backs', BACKS, () => backOf(d.look), (i) => wear(headOf(l), i, outfitOf(l)));
   $('badgewall').replaceChildren(...Object.entries(BADGES).map(([t, b]) => { const n = d.badges[t] ?? 0, e = el('div', n ? '' : 'leer'); e.append(badgeArt(t), el('span', '', n > 1 ? `${n}x ${t}` : t), el('small', '', b.how)); return e; }));
   const row = (a: string, b: string | number) => { const r = el('div', 'row', a); r.append(el('output', '', String(b))); return r; };
   $('stats').replaceChildren(row('Runden, davon gewonnen', `${d.rounds}, ${d.wins}`), row('Abschüsse und Tode', `${d.kills}, ${d.deaths}`), row('Kopftreffer', d.heads || '0'), row('Beste Serie', d.streak || '0'), row('Trefferquote', d.shots ? `${Math.min(100, Math.round(d.hits / d.shots * 100))} %` : 'noch keine'));
 }
 levelName();
-/** Der eigene Blechling steht an einem Startpunkt und dreht sich, die Kamera schaut auf den freien Teil neben der Schublade. */
+/** Die eigene Figur steht an einem Startpunkt und dreht sich, die Kamera schaut auf den freien Teil neben der Schublade. */
 let turn = 0;
 function pose(dt: number) {
   turn += dt * 0.7; const s = stand, c = view.cam, fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), x = s.x + fx * 1.6, z = s.z + fz * 1.6, w = $('sheet').offsetWidth;

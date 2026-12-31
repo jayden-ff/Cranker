@@ -15,7 +15,7 @@ export interface Env {
 const MAX_PLAYERS = 10;
 const ROOM_ID = /^[A-Z0-9]{4,12}$/;
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-const cleanName = (n: unknown) => (typeof n === 'string' ? n.replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 16) : '') || 'Blechling';
+const cleanName = (n: unknown) => (typeof n === 'string' ? n.replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 16) : '') || 'Spieler';
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {

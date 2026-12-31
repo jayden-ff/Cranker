@@ -12,14 +12,20 @@ let fine = false;
 /** Feinere Formen mit gerundeten Kanten für die höheren Grafikstufen */
 export function setFine(on: boolean) { const c = fine !== on; fine = on; return c; }
 
+export const isFine = () => fine;
+
 /** Sammelt viele kleine Formen in einer Geometrie mit Farbe pro Ecke. So bleibt alles bei wenigen Draw-Calls. */
 export class Parts {
   private pos: number[] = []; private nor: number[] = []; private col: number[] = []; private uv: number[] = []; private pbr: number[] = [];
+  /** Metall und Rauheit für alles Folgende, statt sie an der Farbe abzulesen */
+  stuff: [number, number] | null = null;
+  get count() { return this.pos.length / 3; }
+  y(i: number) { return this.pos[i * 3 + 1]; }
 
   add(g: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
     const s = g.index ? g.toNonIndexed() : g;
     s.applyMatrix4(tmp.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), new THREE.Vector3(sx, sy, sz)));
-    const p = s.getAttribute('position'), n = s.getAttribute('normal'), c = new THREE.Color(color), k = PBR[color] ?? [0, 0.4];
+    const p = s.getAttribute('position'), n = s.getAttribute('normal'), c = new THREE.Color(color), k = this.stuff ?? PBR[color] ?? [0, 0.4];
     for (let i = 0; i < p.count; i++) {
       this.pos.push(p.getX(i), p.getY(i), p.getZ(i)); this.nor.push(n.getX(i), n.getY(i), n.getZ(i)); this.col.push(c.r, c.g, c.b); this.pbr.push(k[0], k[1]);
       // einfache Weltprojektion für Texturen
@@ -31,6 +37,8 @@ export class Parts {
   }
   box(color: number, w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) { const e = Math.min(w, h, d); return this.add(fine && e > 0.012 && e < 0.3 ? new RoundedBoxGeometry(w, h, d, 1, Math.min(0.012, e * 0.22)) : new THREE.BoxGeometry(w, h, d), color, x, y, z, rx, ry, rz); }
   cyl(color: number, r0: number, r1: number, h: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, seg = 12) { return this.add(new THREE.CylinderGeometry(r0, r1, h, fine && seg > 8 ? Math.round(seg * 1.7) : seg), color, x, y, z, rx, ry, rz); }
+  /** Fertige Geometrie aus einem anderen `Parts` übernehmen */
+  merge(g: THREE.BufferGeometry) { for (const [n, to] of [['position', this.pos], ['normal', this.nor], ['color', this.col], ['uv', this.uv], ['pbr', this.pbr]] as const) for (const x of g.getAttribute(n).array) to.push(x); g.dispose(); return this; }
   get empty() { return this.pos.length === 0; }
 
   build() {

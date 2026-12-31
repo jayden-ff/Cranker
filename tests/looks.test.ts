@@ -1,12 +1,14 @@
 import { expect, test } from 'vitest';
 import { levelOf, Profile, xpFor } from '../src/client/profile';
-import { cleanLook, HATS, KEYS, packLook } from '../src/shared/looks';
+import { anyLook, backOf, BACKS, cleanLook, HEADS, headOf, OUTFITS, outfitOf, packLook } from '../src/shared/looks';
 import { Room } from '../src/shared/room';
 
 test('Aussehen: nur gültige Werte kommen durch', () => {
-  expect(HATS.length).toBeLessThanOrEqual(16);
-  expect(cleanLook(packLook(HATS.length - 1, KEYS.length - 1))).toBe(packLook(HATS.length - 1, KEYS.length - 1));
-  for (const bad of [-1, 1.5, 15, 9999, NaN, '3', null, undefined]) expect(cleanLook(bad)).toBe(0);
+  expect(HEADS.length).toBeLessThanOrEqual(16); expect(BACKS.length).toBeLessThanOrEqual(8);
+  const top = packLook(HEADS.length - 1, BACKS.length - 1, OUTFITS.length - 1);
+  expect(cleanLook(top)).toBe(top); expect([headOf(top), backOf(top), outfitOf(top)]).toEqual([HEADS.length - 1, BACKS.length - 1, OUTFITS.length - 1]);
+  for (const bad of [-1, 1.5, 15, 5 << 4, OUTFITS.length << 7, 9999, NaN, '3', null, undefined]) expect(cleanLook(bad)).toBe(0);
+  for (let i = 0; i < 50; i++) { const l = anyLook(Math.random); expect(cleanLook(l)).toBe(l); }
 });
 
 test('Der Raum schickt das Aussehen an alle weiter, auch nach einem Wechsel', () => {

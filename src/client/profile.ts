@@ -1,4 +1,4 @@
-import { HATS, KEYS, cleanLook, hatOf, keyOf } from '../shared/looks';
+import { backOf, BACKS, cleanLook, HEADS, headOf, OUTFITS, outfitOf } from '../shared/looks';
 import { WEAPONS } from '../shared/weapons';
 
 /** Was im Spiel passiert und für Aufträge zählt */
@@ -29,7 +29,7 @@ export class Profile {
       if (!Array.isArray(this.d.jobs) || this.d.jobs.length !== 3 || this.d.jobs.some((j) => !Array.isArray(j) || !JOBS[j[0]])) this.d.jobs = [[0, 0], [1, 0], [2, 0]];
       for (const [k, n] of Object.entries(this.d.badges)) if (!Number.isInteger(n) || n < 1) delete this.d.badges[k];
       this.d.look = cleanLook(this.d.look); if (!(this.d.xp >= 0)) this.d.xp = 0;
-      if (HATS[hatOf(this.d.look)].level > this.level || KEYS[keyOf(this.d.look)].level > this.level) this.d.look = 0;
+      if (HEADS[headOf(this.d.look)].level > this.level || BACKS[backOf(this.d.look)].level > this.level || OUTFITS[outfitOf(this.d.look)].level > this.level) this.d.look = 0;
     } catch { /* neu anfangen */ }
   }
   get level() { return levelOf(this.d.xp); }
@@ -39,7 +39,7 @@ export class Profile {
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.d)); } catch { /* privater Modus */ } }
   add(xp: number) {
     const was = this.level; this.d.xp += xp; const now = this.level;
-    if (now > was) this.onLevel(now, [...HATS, ...KEYS].filter((l) => l.level > was && l.level <= now).map((l) => l.name));
+    if (now > was) this.onLevel(now, [...HEADS, ...OUTFITS, ...BACKS].filter((l) => l.level > was && l.level <= now).map((l) => l.name));
   }
   badge(name: string) { this.d.badges[name] = (this.d.badges[name] ?? 0) + 1; }
   deed(d: Deed) {
