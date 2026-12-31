@@ -139,6 +139,8 @@ export class EnergyFx {
     else if (k === 'frost') { s.nova(x, y + 0.3, z, 60, 0x9fefff, r, 0.7, 0.06, 0.2); s.spray(x, y + 0.8, z, 30, 0xffffff, 4, 0.9, 0.05, 0, 0.5, 0, 6); }
     else if (k === 'blink') { s.suck(x, y + 0.9, z, 40, 0xb56bff, 1.4, 0.45, 0.06); s.spray(x, y + 0.9, z, 24, 0xff7bf0, 3, 0.6, 0.045, 0, 0.4, 0, -2); }
     else if (k === 'brood') { s.nova(x, y + 0.2, z, 60, 0xff5a8a, r, 0.7, 0.07, 0.1); s.spray(x, y + 1, z, 30, 0xff9ab8, 4, 0.8, 0.06); }
+    else if (k === 'shield') { s.nova(x, y + 0.4, z, 120, 0x5ac8ff, r, 0.8, 0.08, 0.1); s.spray(x, y + 2.4, z, 60, 0xbfeaff, 7, 0.8, 0.06); }
+    else if (k === 'mark') return;
     else s.spray(x, y + 1, z, 26, 0xffd890, 6, 0.5, 0.04);
   }
   /** Entdeckung */

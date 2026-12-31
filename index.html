@@ -8,7 +8,7 @@
 // Während eines Updates kann die alte Seite auf eine Datei zeigen, die es nicht mehr gibt: dann einmal frisch laden
 addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; try { if (Date.now() - (sessionStorage.frisch || 0) < 20000) return; sessionStorage.frisch = Date.now(); } catch { return; } setTimeout(() => location.reload(), 3000); }, true);
 </script>
-<meta name="claude:search" content="Cranker, ein schneller 3D-Arena-Shooter im Browser. Viele verschiedene Maps, viele Modi mit Party-Modi, Gun Game über 38 Waffen, Zombie-Wellen mit Upgrades, Bots, Grafik von Potato bis Extrem, Maus und Tastatur oder Touch. Ego-Shooter, Multiplayer-FPS.">
+<meta name="claude:search" content="Cranker, ein schneller 3D-Arena-Shooter im Browser. Viele verschiedene Maps, viele Modi mit Party-Modi, Gun Game über 38 Waffen, Zombie-Wellen mit Upgrades, Zombie-Story mit Endboss, Bots, Grafik von Potato bis Extrem, Maus und Tastatur oder Touch. Ego-Shooter, Multiplayer-FPS.">
 <meta name="description" content="Schneller Arena-Shooter im Browser. Seite öffnen, Namen eingeben, losspielen.">
 <meta name="theme-color" content="#1b2224"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -30,6 +30,8 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
     <div id="spring" title="Energie: die Hälfte reicht für einen Dash"><i id="springfill"></i><svg viewBox="0 0 24 30" aria-hidden="true"><path d="M14 2L3 17h7L8 28l13-16h-8z"/></svg></div>
     <div class="slot" id="ammoslot"><i id="ammofill"></i></div><p><span id="gun"></span><small id="other"></small></p><b id="ammo">0</b>
   </div>
+  <div id="quest" hidden><p><b id="pot">0</b> Punkte in der Kasse</p><span id="questtext"></span></div>
+  <div id="use" hidden><kbd id="usekey"></kbd><span id="usetext"></span><b id="usecost"></b></div>
   <div id="boss" hidden><span id="bossname"></span><div><i id="bossfill"></i></div></div>
   <div id="cards" hidden><p id="cardhead"></p><div id="cardlist"></div></div>
   <div id="dead" hidden><b id="deadby"></b><span id="deadin"></span></div>

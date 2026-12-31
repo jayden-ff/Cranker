@@ -1,16 +1,18 @@
 import { Btn, EYE, HEIGHT, SERVER_HZ, type Cmd } from './constants';
+import type { Solid } from './collision';
 import { sizeOf } from './looks';
 import { clamp } from './math';
 import { Fx, heightOf } from './movement';
 import type { Nav } from './nav';
 import type { Player, Room } from './room';
 import type { Aura } from './protocol';
+import { Story } from './story';
 import { held, magOf, newGun, NO_PERKS, topUp, WEAPONS, type Perks } from './weapons';
 
 // ---- Gegner ----
 
 export interface Kind { name: string; hp: number; /** Anteil vom Lauftempo der Spieler */ speed: number; damage: number; scale: number; reach: number; /** Sekunden vom Ausholen bis zum Schlag */ wind: number; cool: number; /** ab welcher Welle und wie häufig */ from: number; often: (wave: number) => number; colors: number[]; /** so viele kommen auf einmal */ pack?: number; /** Abstand, den er zum Spieler hält */ keep?: number; /** Mehrzahl, wenn nur diese Sorte kommt */ many?: string; /** wirft einen beim Schlag um */ heavy?: boolean; /** Ansage. Wer eine hat, ist ein Boss */ boss?: string }
-export const RUNNER = 0, SPRINTER = 1, BRUTE = 2, SPITTER = 3, BOMBER = 4, BOSS = 5, IMP = 6, LEAPER = 7, GUARD = 8, HEALER = 9, SCREAMER = 10, SPLITTER = 11, BLINKER = 12, FROST = 13, QUEEN = 14;
+export const RUNNER = 0, SPRINTER = 1, BRUTE = 2, SPITTER = 3, BOMBER = 4, BOSS = 5, IMP = 6, LEAPER = 7, GUARD = 8, HEALER = 9, SCREAMER = 10, SPLITTER = 11, BLINKER = 12, FROST = 13, QUEEN = 14, FOREMAN = 15;
 export const KINDS: Kind[] = [
   { name: 'Läufer', hp: 55, speed: 0.5, damage: 12, scale: 1, reach: 1.8, wind: 0.38, cool: 0.7, from: 1, often: () => 10, colors: [0x7da05a, 0x8fa86a] },
   { name: 'Sprinter', hp: 36, speed: 0.84, damage: 9, scale: 0.92, reach: 1.7, wind: 0.26, cool: 0.55, from: 2, often: (w) => 3 + w * 0.4, colors: [0xa8b08c, 0x9aa67a] },
@@ -27,6 +29,8 @@ export const KINDS: Kind[] = [
   { name: 'Teleporter', hp: 55, speed: 0.5, damage: 13, scale: 1, reach: 1.8, wind: 0.36, cool: 0.7, from: 12, often: () => 1.6, colors: [0x7a5fa8], many: 'Teleporter' },
   { name: 'Eiszombie', hp: 85, speed: 0.46, damage: 12, scale: 1.05, reach: 1.9, wind: 0.42, cool: 0.8, from: 10, often: () => 1.6, colors: [0x9fd0e0], many: 'Eiszombies' },
   { name: 'Königin', hp: 1150, speed: 0.42, damage: 30, scale: 1.75, reach: 3.1, wind: 0.6, cool: 1, from: 99, often: () => 0, colors: [0x8a4058], heavy: true, boss: 'Die Königin kommt' },
+  // Endboss der Zombie-Story, seine Angriffe stehen in story.ts
+  { name: 'Vorarbeiter', hp: 6500, speed: 0.5, damage: 34, scale: 2.5, reach: 4.3, wind: 0.6, cool: 1, from: 99, often: () => 0, colors: [0x8a7a5c], heavy: true, boss: 'Der Vorarbeiter kommt' },
 ];
 /** Wellen, in denen nur eine Sorte kommt. Winzlinge und Sprinter gibt es schon früh */
 const THEMED = [IMP, SPRINTER, LEAPER, SPLITTER, BLINKER, BOMBER, FROST];
@@ -111,7 +115,7 @@ export class Flow {
     for (const g of goals) if (g >= 0 && cost[g] !== 0) { cost[g] = 0; this.up(g); }
     while (this.size) {
       const c = heap[0], last = heap[--this.size]; pos[c] = -2; if (this.size) { heap[0] = last; pos[last] = 0; this.down(0); }
-      for (let k = this.start[c]; k < this.start[c + 1]; k++) { const o = this.to[k], d = cost[c] + this.w[k]; if (d < cost[o]) { cost[o] = d; next[o] = c; this.up(o); } }
+      for (let k = this.start[c]; k < this.start[c + 1]; k++) { const o = this.to[k]; if (this.nav.shut[o]) continue; const d = cost[c] + this.w[k]; if (d < cost[o]) { cost[o] = d; next[o] = c; this.up(o); } }
     }
   }
   private up(n: number) {
@@ -138,10 +142,25 @@ export class Horde {
   private todo: number[] = []; private spawnT = 0; private flow: Flow; private flowT = 0; private mobs: Player[] = []; private busy = false;
   private births: { kind: number; x: number; y: number; z: number }[] = []; private hp = 1; private dmg = 1; private quick = 1;
 
-  constructor(private room: Room, private nav: Nav, private rnd: () => number, private skill: number) { this.flow = new Flow(nav); }
+  /** Türen, Aufgaben und Endboss, nur in der Zombie-Story */ readonly story: Story | null;
+
+  constructor(private room: Room, private nav: Nav, private rnd: () => number, private skill: number) { this.flow = new Flow(nav); this.story = room.mode === 'story' ? new Story(room, this, room.map, rnd) : null; }
+
+  // ---- Was die Story dazu braucht ----
+  /** Türen haben sich geändert: Wege neu sperren */
+  reroute(l: Solid[]) { this.nav.close(l); this.flowT = 0; for (const m of this.mobs) m.mob!.re = 0; }
+  get crowd() { return this.mobs.reduce((n, m) => n + (m.alive ? 1 : 0), 0); }
+  /** Karten außer der Reihe */
+  gift(p: Player, n: number) { p.run!.due += n; this.deal(p); }
+  /** Drei Zweitwaffen zur Wahl. false = er sucht gerade noch eine Karte aus */
+  arsenal(p: Player): boolean { const r = p.run!; if (r.offer) return false; const g = GUN_CARDS.filter((w) => !p.gun.weapons.includes(w)); r.offer = [0, 1, 2].map(() => GUN_CARD + g.splice(Math.floor(this.rnd() * g.length), 1)[0]); this.tell(p); return true; }
+  burst(x: number, y: number, z: number, r: number, d: number, from: Player | null) { this.blast(x, y, z, r, d, null, from, true); }
+  /** Ab hier gibt es keine Wellen mehr. Wer schon da ist, bleibt */
+  clearWave() { this.todo = []; this.births = []; this.pause = 0; }
+  clearAll() { for (const m of this.mobs) if (m.alive) { m.alive = false; m.hp = 0; m.respawn = 0.35; this.room.emit({ e: 'kill', by: 0, id: m.id, w: -1, head: false, x: r2(m.move.x), y: r2(m.move.y), z: r2(m.move.z) }); } this.todo = []; this.births = []; }
 
   get left() { return this.todo.reduce((n, k) => n + (KINDS[k].pack ?? 1), 0) + this.births.length + this.mobs.filter((m) => m.alive).length; }
-  private people() { return [...this.room.players.values()].filter((p) => !p.mob); }
+  people() { return [...this.room.players.values()].filter((p) => !p.mob); }
 
   /** Jemand steigt ein. Wer später kommt, darf die verpassten Upgrades nachholen */
   enter(p: Player) { p.run = newRun(); p.perks = NO_PERKS; p.maxHp = 100; p.side = -1; p.run.due = Math.min(8, Math.max(1, this.wave)); this.deal(p); }
@@ -149,7 +168,7 @@ export class Horde {
   /** Zurück nach einem Abbruch: mit allem, was man schon hatte */
   resume(p: Player, run: Run, side: number) { p.run = run; p.side = side; p.perks = perksOf(run.lv); p.maxHp = 100 + run.lv[U.HP] * 25; this.deal(p); }
   /** Gespeicherten Durchlauf fortsetzen: diese Welle ist geschafft */
-  jump(wave: number) { this.wave = Math.max(0, wave); this.pause = 12; }
+  jump(wave: number) { this.wave = Math.max(0, wave); this.pause = 12; if (this.wave) this.scale(this.wave); }
 
   // ---- Upgrades ----
 
@@ -188,7 +207,9 @@ export class Horde {
     this.flowT -= dt; if (this.flowT <= 0 && alive.length) { this.flowT = 0.35; this.flow.update(alive.map((p) => this.nav.nearest(p.move.x, p.move.y, p.move.z))); }
     // Nachwuchs erst hier, damit ihn die Explosion, die ihn freisetzt, nicht gleich mit erwischt
     for (const b of this.births.splice(0)) this.put(b.kind, b);
-    if (this.pause > 0) {
+    if (this.story) this.story.step(dt, alive);
+    if (this.story?.fighting) { /* Endboss: keine Wellen mehr */ }
+    else if (this.pause > 0) {
       if (folk.every((p) => !p.run!.offer && p.run!.due <= 0)) this.pause = Math.min(this.pause, 3);
       if ((this.pause -= dt) <= 0) this.start(folk);
     } else {
@@ -200,12 +221,15 @@ export class Horde {
     for (const p of alive) this.help(p, dt);
   }
 
+  /** So stark sind Zombies in Welle n */
+  private scale(n: number) { const s = this.skill; this.hp = (1 + 0.11 * (n - 1)) * 1.06 ** Math.max(0, n - 10) * (0.65 + 0.7 * s); this.dmg = 0.55 + 0.8 * s + 0.025 * n; this.quick = 1 + Math.min(0.25, n * 0.012); }
+
   private start(folk: Player[]) {
     this.pause = 0; const n = ++this.wave, crew = folk.length, s = this.skill;
     // Wer sich nicht entschieden hat, bekommt die erste Karte
     for (const p of folk) for (let i = 0; i < 12 && p.run!.offer; i++) this.pick(p, 0);
-    this.hp = (1 + 0.11 * (n - 1)) * 1.06 ** Math.max(0, n - 10) * (0.65 + 0.7 * s); this.dmg = 0.55 + 0.8 * s + 0.025 * n; this.quick = 1 + Math.min(0.25, n * 0.012);
-    const boss = n % 5 === 0 ? 1 + Math.floor(n / 15) : 0, size = Math.min(100, Math.round((5 + 2.4 * n) * (0.75 + 0.5 * s) * (1 + 0.6 * (crew - 1)) * (boss ? 0.6 : 1)));
+    this.scale(n);
+    const boss = n % 5 === 0 && !this.story ? 1 + Math.floor(n / 15) : 0, size = Math.min(100, Math.round((5 + 2.4 * n) * (0.75 + 0.5 * s) * (1 + 0.6 * (crew - 1)) * (boss ? 0.6 : 1)));
     const only = n >= 8 && n % 5 === 3 ? THEMED[Math.floor(this.rnd() * THEMED.length)] : -1, pool = KINDS.map((k, i) => [i, only >= 0 ? (i === only ? 1 : 0) : n >= k.from ? k.often(n) : 0] as const), sum = pool.reduce((a, [, w]) => a + w, 0);
     this.todo = Array.from({ length: size }, () => { let x = this.rnd() * sum; for (const [i, w] of pool) if ((x -= w) < 0) return i; return RUNNER; });
     // Rudel zählen als mehrere, sonst wird die Welle zu voll
@@ -217,7 +241,7 @@ export class Horde {
 
   /** Welle geschafft: alle heilen, Tote stehen auf, neue Karten */
   private rest(folk: Player[]) {
-    this.pause = BREAK; this.room.news('rest', 0, this.wave);
+    this.pause = BREAK; this.room.news('rest', 0, this.wave); this.story?.rested();
     for (const p of folk) {
       p.run!.second = false; p.run!.due++;
       if (!p.alive) this.room.spawn(p); p.hp = p.maxHp;
@@ -227,7 +251,8 @@ export class Horde {
   }
 
   private place(alive: Player[]): { x: number; y: number; z: number } {
-    const { nodes, main } = this.nav, w = this.room.world; let best = nodes[main[0]], bs = -Infinity;
+    const { nodes } = this.nav, w = this.room.world, all = this.nav.main, main = this.story ? all.filter((k) => Number.isFinite(this.flow.cost[k])) : all; if (!main.length) return this.room.map.spawns[Math.floor(this.rnd() * this.room.map.spawns.length)]; // Spieler steht irgendwo, wo keiner hinkommt
+    let best = nodes[main[0]], bs = -Infinity;
     for (let i = 0; i < (this.room.map.big ? 60 : 26); i++) {
       const k = main[Math.floor(this.rnd() * main.length)], n = nodes[k], c = this.flow.cost[k]; if (!Number.isFinite(c)) continue;
       let near = Infinity, seen = 0; for (const p of alive) { near = Math.min(near, Math.hypot(p.move.x - n.x, p.move.z - n.z)); if (w.sees(p.move.x, p.move.y + EYE, p.move.z, n.x, n.y + 1.4, n.z)) seen = 1; }
@@ -236,7 +261,7 @@ export class Horde {
     return best;
   }
 
-  private raise(kind: number, alive: Player[]) {
+  raise(kind: number, alive: Player[]) {
     const at = this.place(alive), n = KINDS[kind].pack ?? 1, w = this.room.world;
     for (let i = 0; i < n; i++) this.put(kind, i ? this.beside(at, i * 2.1, 0.9, w) : at);
   }
@@ -244,15 +269,18 @@ export class Horde {
   private beside(at: { x: number; y: number; z: number }, a: number, r: number, w = this.room.world) {
     const x = at.x + Math.cos(a) * r, z = at.z + Math.sin(a) * r, y = w.floor(x, at.y + 0.5, z); return Math.abs(y - at.y) < 0.6 && w.free(x, y + 0.02, z, HEIGHT) && w.sees(at.x, at.y + 0.6, at.z, x, y + 0.6, z) ? { x, y, z } : at;
   }
-  private put(kind: number, at: { x: number; y: number; z: number }) {
+  put(kind: number, at: { x: number; y: number; z: number }): Player {
     const k = KINDS[kind], crew = k.boss ? 1 + 0.7 * (this.people().length - 1) : 1;
-    this.mobs.push(this.room.addMob(k.name, newMob(kind, k.hp * this.hp * crew, k.speed * this.quick * (0.92 + this.rnd() * 0.16), at.x, at.z), k.colors[Math.floor(this.rnd() * k.colors.length)], at.x, at.y, at.z));
+    const p = this.room.addMob(k.name, newMob(kind, k.hp * this.hp * crew, k.speed * this.quick * (0.92 + this.rnd() * 0.16), at.x, at.z), k.colors[Math.floor(this.rnd() * k.colors.length)], at.x, at.y, at.z); this.mobs.push(p); return p;
   }
 
   // ---- Was die Upgrades im Kampf tun ----
 
   /** Schaden an einem Zombie: hier wirken die Upgrades des Schützen. Gibt den fertigen Schaden zurück */
   boost(o: Player, by: Player, d: number, head: boolean, x: number, y: number, z: number, w = -1): number {
+    d = this.boosted(o, by, d, head, x, y, z, w); return o.mob!.kind === FOREMAN && this.story ? this.story.armor(o, d) : d;
+  }
+  private boosted(o: Player, by: Player, d: number, head: boolean, x: number, y: number, z: number, w: number): number {
     d = this.guard(o, by, d, head, w);
     const lv = by.run?.lv; if (!lv || this.busy) return d;
     d *= 1 + lv[U.DAMAGE] * 0.25; if (head) d *= 1 + lv[U.HEAD] * 0.4;
@@ -281,8 +309,8 @@ export class Horde {
     r.second = true; p.hp = p.maxHp / 2; p.shield = 1.5; this.room.news('second', p.id); this.shove(p, 6, 13, 0); return true;
   }
 
-  died(o: Player, by: Player | null) {
-    const m = o.mob!, { x, y, z } = o.move; o.respawn = 0.35;
+  died(o: Player, by: Player | null, head = false) {
+    const m = o.mob!, { x, y, z } = o.move; o.respawn = 0.35; if (this.story) { if (by && !by.mob) this.story.earn(m.kind, head); this.story.died(o); }
     if (m.kind === BOMBER && by) this.blast(x, y + 0.8, z, 3.6, 70 * this.hp, by, o, false);
     if (m.kind === SPLITTER) for (let i = 0; i < 3; i++) this.births.push({ kind: IMP, ...this.beside(o.move, i * 2.1 + 0.5, 0.8) });
     if (m.kind === FROST) { this.aura('frost', o.move, 3); for (const p of this.people()) if (p.alive && Math.hypot(p.move.x - x, p.move.y - y, p.move.z - z) < 3) p.move.slow = Math.max(p.move.slow, 1); }
@@ -292,13 +320,13 @@ export class Horde {
   }
 
   /** Explosion: gegen Zombies (wenn ein Spieler sie ausgelöst hat) oder gegen Spieler */
-  private blast(x: number, y: number, z: number, r: number, d: number, by: Player | null, from: Player, folk: boolean) {
-    this.room.emit({ e: 'boom', w: 4, r, x: r2(x), y: r2(y), z: r2(z), by: by?.id ?? from.id });
+  private blast(x: number, y: number, z: number, r: number, d: number, by: Player | null, from: Player | null, folk: boolean) {
+    this.room.emit({ e: 'boom', w: 4, r, x: r2(x), y: r2(y), z: r2(z), by: by?.id ?? from?.id ?? 0 });
     this.quietly(() => { for (const o of [...this.room.players.values()]) {
       if (o === from || !o.alive || !!o.mob === folk) continue;
       const dx = o.move.x - x, dy = o.move.y + 0.9 - y, dz = o.move.z - z, l = Math.hypot(dx, dy, dz); if (l > r + 0.4 || !this.room.world.sees(x, y, z, o.move.x, o.move.y + 0.9, o.move.z)) continue;
       const k = 1 - Math.min(1, l / r) * 0.6, h = this.room.heft(o); o.move.vx += dx / (l || 1) * 8 * k * h; o.move.vz += dz / (l || 1) * 8 * k * h; if (h) { o.move.vy = Math.max(o.move.vy, 5 * k * h); o.move.grounded = false; }
-      this.room.damage(o, by ?? from, d * k, -1, false, o.move.x, o.move.y + 0.9, o.move.z);
+      this.room.damage(o, by ?? from ?? o, d * k, -1, false, o.move.x, o.move.y + 0.9, o.move.z);
     } });
   }
 
@@ -339,8 +367,9 @@ export class Horde {
       for (const o of room.players.values()) if (!o.mob && o.alive) { const d = Math.hypot(o.move.x - m.x, (o.move.y - m.y) * 2, o.move.z - m.z); if (d < bd) { bd = d; b.target = o; } }
       b.sees = !!b.target && w.sees(m.x, m.y + EYE, m.z, b.target.move.x, b.target.move.y + 1.2, b.target.move.z);
     }
+    if (b.kind === FOREMAN && this.story?.drive(p, c, dt)) return c;
     const t = b.target; if (!t) { b.wind = 0; return c; }
-    const tx = t.move.x - m.x, ty = t.move.y - m.y, tz = t.move.z - m.z, d = Math.hypot(tx, tz), face = Math.atan2(-tx, -tz), boss = b.kind === BOSS, keep = k.keep ?? 0, close = 0.62 * (1 + k.scale);
+    const tx = t.move.x - m.x, ty = t.move.y - m.y, tz = t.move.z - m.z, d = Math.hypot(tx, tz), face = Math.atan2(-tx, -tz), boss = b.kind === BOSS || b.kind === FOREMAN, keep = k.keep ?? 0, close = 0.62 * (1 + k.scale);
 
     // Ausholen, dann zuschlagen
     if (boss) b.stompT -= dt;
@@ -399,6 +428,7 @@ export class Horde {
     switch (b.kind) {
       case LEAPER: return b.sees && m.grounded && d > 4.5 && d < 14 && Math.abs(ty) < 5 && wind(0.5);
       case SCREAMER: return b.sees && d < 20 && this.mobs.some((o) => o !== p && o.alive && Math.hypot(o.move.x - m.x, o.move.z - m.z) < 12) && wind(0.9);
+      case FOREMAN: return !!this.story && b.sees && m.grounded && this.story.trick(p, d);
       case QUEEN: return b.sees && d < 24 && wind(0.9);
       case HEALER: {
         const path: number[] = [];
@@ -411,7 +441,7 @@ export class Horde {
       case BLINKER: {
         if (d < 7 || d > 32) return false; const { nodes, main } = this.nav; let best = -1, bs = Infinity;
         // Nah heran, aber nie direkt in den Rücken
-        for (let i = 0; i < 40; i++) { const k = main[Math.floor(this.rnd() * main.length)], n = nodes[k], l = Math.hypot(n.x - t.move.x, n.z - t.move.z); if (l < 4.5 || l > d - 2 || Math.abs(n.y - t.move.y) > 2) continue; const s = l + this.rnd() * 3; if (s < bs) { bs = s; best = k; } }
+        for (let i = 0; i < 40; i++) { const k = main[Math.floor(this.rnd() * main.length)], n = nodes[k], l = Math.hypot(n.x - t.move.x, n.z - t.move.z); if (l < 4.5 || (this.story && !Number.isFinite(this.flow.cost[k])) || l > d - 2 || Math.abs(n.y - t.move.y) > 2) continue; const s = l + this.rnd() * 3; if (s < bs) { bs = s; best = k; } }
         if (best < 0) return false; const n = nodes[best]; this.aura('blink', m, 1); Object.assign(m, { x: n.x, y: n.y, z: n.z, vx: 0, vy: 0, vz: 0, grounded: true }); this.aura('blink', m, 1);
         b.node = -1; b.re = 0; b.stuck = 0; b.cool = 0.7; b.trickT = 4 + this.rnd() * 2; p.hist = []; return true;
       }
@@ -427,7 +457,8 @@ export class Horde {
       m.vx = (t.move.x - m.x) / d * Math.max(0, d - 1.2) / T; m.vz = (t.move.z - m.z) / d * Math.max(0, d - 1.2) / T; m.vy = ty / T + g * T / 2; m.grounded = false;
     } else if (b.kind === SCREAMER) {
       b.trickT = 8; this.aura('scream', m, 12); for (const o of this.mobs) if (o.alive && o !== p && Math.hypot(o.move.x - m.x, o.move.z - m.z) < 12) o.mob!.rush = 4;
-    } else if (b.kind === QUEEN) {
+    } else if (b.kind === FOREMAN) this.story?.perform(p, t);
+    else if (b.kind === QUEEN) {
       b.trickT = 5.5; b.stomp = false;
       // Abwechselnd Nachwuchs und ein Fächer aus Säure
       if (this.rnd() < 0.5 && this.mobs.length < ALIVE - 2) { this.aura('brood', m, 2.5); for (let i = 0; i < 4; i++) this.births.push({ kind: IMP, ...this.beside(m, i * 1.57, 2) }); }
@@ -442,13 +473,17 @@ export class Horde {
   /** Neu auftauchen, ohne dass es als erledigt zählt */
   move(p: Player) { const at = this.place(this.people().filter((q) => q.alive)); Object.assign(p.move, { x: at.x, y: at.y, z: at.z, vx: 0, vy: 0, vz: 0, grounded: true }); p.mob!.node = -1; p.hist = []; this.room.emit({ e: 'rise', x: r2(at.x), y: r2(at.y), z: r2(at.z), r: scaleOf(p.look) }); }
 
+  /** Druckwelle am Boden. Wer in der Luft ist, dem passiert nichts */
+  quake(p: Player, r: number) {
+    const m = p.move; this.room.emit({ e: 'stomp', x: r2(m.x), y: r2(m.y), z: r2(m.z), r });
+    for (const o of this.people()) if (o.alive && o.move.grounded && Math.abs(o.move.y - m.y) < 1.6 && Math.hypot(o.move.x - m.x, o.move.z - m.z) < r) { o.move.vy = 7; o.move.grounded = false; this.room.damage(o, p, 26, -1, false, o.move.x, o.move.y + 1, o.move.z); }
+  }
+
   private strike(p: Player, t: Player, d: number, ty: number) {
     const b = p.mob!, k = KINDS[b.kind], m = p.move, room = this.room; b.cool = k.cool;
     if (b.trick) { this.perform(p, t, d, ty); return; }
     if (b.stomp) {
-      b.stomp = false; b.stompT = 6; room.emit({ e: 'stomp', x: r2(m.x), y: r2(m.y), z: r2(m.z), r: STOMP_R });
-      // Wer in der Luft ist, dem passiert nichts
-      for (const o of this.people()) if (o.alive && o.move.grounded && Math.abs(o.move.y - m.y) < 1.6 && Math.hypot(o.move.x - m.x, o.move.z - m.z) < STOMP_R) { o.move.vy = 7; o.move.grounded = false; room.damage(o, p, 26, -1, false, o.move.x, o.move.y + 1, o.move.z); }
+      b.stomp = false; b.stompT = 6; this.quake(p, STOMP_R); if (b.kind === FOREMAN) this.story?.stomped();
       return;
     }
     if (b.kind === BOMBER) { this.blast(m.x, m.y + 0.9, m.z, 3.6, k.damage, null, p, true); room.kill(p, null, -1, false); return; }

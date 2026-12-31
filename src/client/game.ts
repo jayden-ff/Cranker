@@ -3,7 +3,7 @@ import { World } from '../shared/collision';
 import { Btn, CMDS_PER_PACKET, DT, EYE, EYE_CROUCH, LEAN_OUT, SERVER_HZ, type Cmd } from '../shared/constants';
 import { getMap, type MapDef, type MapId } from '../shared/maps';
 import { clamp, dirFrom, lerp, wrapAngle } from '../shared/math';
-import { GOLD_SPEED, MAX_KEYS, MODES, type ModeId } from '../shared/modes';
+import { GOLD_SPEED, isHorde, MAX_KEYS, MODES, type ModeId } from '../shared/modes';
 import { eyeOf, Fx, newMove, stepMove, Trick, TRICK_NAMES, type MoveState } from '../shared/movement';
 import type { Clip } from '../shared/replay';
 import { encodeCmds, type ClientMsg, type GameEvent, type PlayerInfo, type RemoteState, type ServerMsg, type Snapshot } from '../shared/protocol';
@@ -16,6 +16,8 @@ import { isBoss, isMob, KINDS, scaleOf } from '../shared/zombies';
 import { skullOf } from '../shared/looks';
 import { propOf } from '../shared/looks';
 import { GIANT_HP, lavaY, ringR } from '../shared/party';
+import { closedDoors, offer, reachable, Step, task } from '../shared/story';
+import { storyNews } from './story';
 import { partyLine, partyNews, Ticker } from './party';
 import type { Sound } from './audio';
 import type { Feats } from './feats';
@@ -68,8 +70,18 @@ export class Game {
   get local() { return this.conn.local; }
   constructor(private conn: Conn, private view: View, private input: Input, private hud: Hud, private sound: Sound, private s: Settings, private feats: Feats) {
     conn.onStatus = (t) => { this.away = !!t; this.hud.link(t); }; conn.onUpdate = () => this.onUpdate();
-    hud.vote([], -1, false, this.vote); hud.link(null); conn.onMsg = (m) => this.msg(m); conn.onSnap = (q) => this.snap(q); conn.onClip = (c) => this.clip(c); conn.onClose = (w) => { if (!this.closed) this.onEnd(w); }; addEventListener('keydown', this.onKey, true); hud.cards(null, [], 0, false, this.pick); input.onLook = () => this.view.gun.inspect();
+    hud.vote([], -1, false, this.vote); hud.link(null); conn.onMsg = (m) => this.msg(m); conn.onSnap = (q) => this.snap(q); conn.onClip = (c) => this.clip(c); conn.onClose = (w) => { if (!this.closed) this.onEnd(w); }; addEventListener('keydown', this.onKey, true); hud.cards(null, [], 0, false, this.pick); input.onLook = () => this.view.gun.inspect(); input.onUse = () => this.use(); document.getElementById('use')!.onpointerdown = (e) => { e.preventDefault(); this.use(); };
   }
+  /** Zombie-Story: woran man gerade steht, -1 = nichts */
+  private spotAt = -1; private doors = -1;
+  /** Benutzen. Der Server prüft alles noch einmal */
+  private use(): boolean {
+    const st = this.state?.story, m = this.map?.story; if (!st || !m || !this.alive || this.spotAt < 0) return false; const o = offer(m, st, this.spotAt); if (!o) return false;
+    if (o.hint) return true; if (st.pot < o.cost) { this.hud.note(`Dafür fehlen noch ${o.cost - st.pot} Punkte`, 1.8); this.sound.empty(); return true; }
+    this.sound.clink(1, 0); this.say({ t: 'use', i: this.spotAt }); return true;
+  }
+  /** Tore stehen in jeder Welt einzeln: auf und zu, sobald der Server es sagt */
+  private gates(st: State) { const s = st.story, m = this.map?.story; if (!s || !m || s.doors === this.doors) return; this.doors = s.doors; this.world.close(closedDoors(m, s.doors)); }
   setView(v: View) { this.view = v; this.cues(); }
   /** Geräusche und Hülsen kommen genau dann, wenn die Hand es im Bild tut */
   private cues() {
@@ -96,7 +108,7 @@ export class Game {
 
   private load(map: MapId, mode: ModeId) {
     this.stopReel(); this.top = null; this.overT = 99;
-    this.map = getMap(map); this.world = new World(this.map.solids, ...this.map.area); this.mode = mode; this.snaps = []; this.pending = []; this.out = []; this.views = []; this.hasClock = false; this.idle = false; this.folk = null; this.dealt.clear();
+    this.map = getMap(map); this.world = new World(this.map.solids, ...this.map.area); this.doors = -1; this.spotAt = -1; if (this.map.story) this.world.close(closedDoors(this.map.story, 0)); this.mode = mode; this.snaps = []; this.pending = []; this.out = []; this.views = []; this.hasClock = false; this.idle = false; this.folk = null; this.dealt.clear();
     this.view.load(this.map, this.world, gfxOf(this.s)); this.cues(); this.onLoad();
   }
 
@@ -105,7 +117,7 @@ export class Game {
     else if (m.t === 'room') { if (!m.vote.length) this.ballot = -1; this.lobby = m; this.showVote(); }
     else if (m.t === 'round') { this.load(m.map, m.mode); this.feats.reset(); this.sound.bell(); }
     else if (m.t === 'state') {
-      const was = this.state?.over; this.state = m; this.crowd(m); this.onRoom(); this.stateAt = performance.now(); this.info = new Map(m.players.map((p) => [p.id, p])); if (m.over && !was) { if (was === null && m.top) { this.overT = 0; this.stopReel(); this.hud.note(m.over, TOP_AT + 0.2); } else this.stopReel(); this.sound.bell(); this.feats.over(m, this.id, this.mode); }
+      const was = this.state?.over; this.state = m; this.gates(m); this.crowd(m); this.onRoom(); this.stateAt = performance.now(); this.info = new Map(m.players.map((p) => [p.id, p])); if (m.over && !was) { if (was === null && m.top) { this.overT = 0; this.stopReel(); this.hud.note(m.over, TOP_AT + 0.2); } else this.stopReel(); this.sound.bell(); this.feats.over(m, this.id, this.mode); }
       const z = m.zone >= 0 ? this.map.zones[m.zone] : null; this.view.setZone(z, [0xd8432b, 0x2a78b5, 0xffffff][m.holder] ?? 0xe3a72f);
     } else if (m.t === 'perks') { this.perks = m.k; this.maxHp = m.maxHp; this.lv = m.lv; this.offer = m.offer; this.hud.cards(m.offer, m.lv, m.more, this.input.touch, this.pick);
     } else if (m.t === 'ev') {
@@ -143,7 +155,7 @@ export class Game {
     } else if (e.e === 'hole') { this.view.fx.hole(e.x, e.y, e.z, e.r, e.t); const [n, pan] = this.hear(e.x, e.z); this.sound.hole(n, pan);
     } else if (e.e === 'rise') { this.view.fx.energy.rise(e.x, e.y, e.z, e.r); const [n, pan] = this.hear(e.x, e.z); this.sound.growl(n, pan, e.r);
     } else if (e.e === 'aura') {
-      const [n, pan] = this.hear(e.x, e.z); this.view.fx.energy.aura(e.k, e.x, e.y, e.z, e.r);
+      const [n, pan] = this.hear(e.x, e.z); if (e.k === 'mark') { this.view.story?.mark(e.x, e.y, e.z, e.r, e.r > 2.5); this.sound.tick(n, pan, true); return; } this.view.fx.energy.aura(e.k, e.x, e.y, e.z, e.r);
       if (e.k === 'scream') { this.sound.scream(n, pan); this.view.fx.wave(e.x, e.y + 1.4, e.z, 0, 1, 0, e.r, 0.12, 0.6, 2); } else if (e.k === 'blink') this.sound.zap(n, pan); else if (e.k === 'break') { this.sound.clink(n, pan); this.view.fx.burst(e.x, e.y + 1, e.z, 14, 0x6b7680, 5, 0.12, 0.9); } else this.sound.growl(n, pan, 1.6);
     } else if (e.e === 'heal') { this.view.fx.energy.heal(e.p);
     } else if (e.e === 'stomp') {
@@ -225,6 +237,7 @@ export class Game {
   /** Was in den Modi mit Marken, Krone und Infektion passiert */
   private news(e: Extract<GameEvent, { e: 'mode' }>, name: (id: number) => string) {
     const me = e.id === this.id;
+    if (e.k === 'story') { storyNews(e, this.id, name, this.state?.story, this.hud, this.sound); return; }
     if (e.k === 'whistle') { const p = me ? this.move : this.views.find((q) => q.id === e.id); if (p) { const [n, pan] = me ? [1, 0] : this.hear(p.x, p.z); this.sound.whistle(n, pan); } if (me) this.hud.note('Gepfiffen', 1); return; }
     if (partyNews(e, this.id, name, this.hud, this.sound, this.info.get(this.id)?.team ?? -1)) return;
     if (e.k === 'gold') { this.hud.note(me ? 'Du hast die Krone: renn!' : `${name(e.id)} hat die Krone`); if (me) this.sound.stage(); else this.sound.clink(1, 0); }
@@ -274,6 +287,8 @@ export class Game {
   /** Wohin der Pfeil zeigt und was daran steht */
   private marker(list: RemoteState[], team: number): { x: number; y: number; z: number; text: string } | null {
     const s = this.state; if (!s || s.over) return null;
+    // Story: der Pfeil zeigt zur Aufgabe, bei den letzten Zombies einer Welle zu denen
+    if (s.story && this.map.story) { const t = task(this.map.story, s.story).at; if (t && (s.wave?.pause || (s.wave?.left ?? 9) > 3 || s.story.step === Step.BOSS)) return { ...t, text: t.name }; if (s.story.step === Step.BOSS) return null; }
     if (s.zone >= 0) return { ...this.map.zones[s.zone], text: this.mode === 'marken' ? 'Abgabe' : '' };
     // Die letzten Zombies soll man nicht suchen müssen
     if (s.wave) { if (s.wave.pause || s.wave.left > 3) return null; let b: RemoteState | null = null, bd = Infinity; for (const p of list) if (p.alive && isMob(this.info.get(p.id)?.look)) { const d = Math.hypot(p.x - this.move.x, p.z - this.move.z); if (d < bd) { bd = d; b = p; } } return b && { x: b.x, y: b.y, z: b.z, text: this.info.get(b.id)!.name }; }
@@ -399,7 +414,7 @@ export class Game {
     } else {
       // Blick auf den Gegner, der einen erwischt hat
       // Bei den Zombie-Wellen schaut man bis zum Ende der Welle einem Mitspieler über die Schulter
-      const pal = this.mode === 'zombies' || this.mode === 'letzter' ? list.find((p) => p.alive && !isMob(this.info.get(p.id)?.look)) : undefined; if (pal) { const sx = Math.sin(pal.yaw), sz = Math.cos(pal.yaw), far = Math.max(0.3, this.world.ray(pal.x, pal.y + 1.9, pal.z, sx, 0.12, sz, 3.4).t - 0.2); cam.position.set(pal.x + sx * far, pal.y + 1.95 + far * 0.12, pal.z + sz * far); cam.rotation.set(pal.pitch * 0.5 - 0.12, pal.yaw, 0); this.input.yaw = pal.yaw; } else {
+      const pal = isHorde(this.mode) || this.mode === 'letzter' ? list.find((p) => p.alive && !isMob(this.info.get(p.id)?.look)) : undefined; if (pal) { const sx = Math.sin(pal.yaw), sz = Math.cos(pal.yaw), far = Math.max(0.3, this.world.ray(pal.x, pal.y + 1.9, pal.z, sx, 0.12, sz, 3.4).t - 0.2); cam.position.set(pal.x + sx * far, pal.y + 1.95 + far * 0.12, pal.z + sz * far); cam.rotation.set(pal.pitch * 0.5 - 0.12, pal.yaw, 0); this.input.yaw = pal.yaw; } else {
       const q = list.find((p) => p.id === this.killer && p.alive), d = this.deathCam, h = this.world.ray(d.x, d.y + 1, d.z, 0, 1, 0, 2.6).t; cam.position.set(d.x, Math.max(d.y, this.map.killY + 4) + 0.6 + h * 0.8, d.z);
       if (q) { const dx = q.x - d.x, dz = q.z - d.z, y = Math.atan2(-dx, -dz), p = Math.atan2(q.y + 1 - cam.position.y, Math.hypot(dx, dz)); this.input.yaw += wrapAngle(y - this.input.yaw) * Math.min(1, dt * 6); this.input.pitch += (p - this.input.pitch) * Math.min(1, dt * 6); } cam.rotation.set(this.input.pitch, this.input.yaw, 0); }
     }
@@ -413,7 +428,9 @@ export class Game {
     const st = this.state, boss = st?.wave ? list.find((p) => p.alive && isBoss(this.info.get(p.id)?.look)) : undefined;
     const big = this.mode === 'riese' && st?.gold !== this.id ? list.find((p) => p.alive && p.id === st?.gold) : undefined;
     const pause = !!reel || this.overT < 99;
+    const tale = st?.story, plan = this.map.story; v.story?.update(dt, tale, boss ?? null); this.spotAt = tale && plan && this.alive && !st!.over ? reachable(plan, tale, m.x, m.y, m.z) : -1; const can = this.spotAt >= 0 ? offer(plan!, tale!, this.spotAt) : null;
     this.hud.update(dt, { film: !!film, skip: reel ? this.skipLine(reel) : '',
+      quest: tale && plan ? task(plan, tale).text : '', use: can && { text: can.text, key: can.hint ? '' : this.input.touch ? 'Tippen' : keyName(this.s.keys.ansehen), cost: can.cost ? `${can.cost} Punkte` : '', poor: !!tale && tale.pot < can.cost }, fuse: Math.max(0, (tale?.t ?? 0) - (performance.now() - this.stateAt) / 1000),
       maxHp: this.maxHp, boss: boss ? boss.hp : big ? Math.min(100, big.hp / GIANT_HP * 100) : -1, bossName: big ? `Riese: ${this.info.get(big.id)?.name ?? ''}` : boss ? this.info.get(boss.id)!.name : '', lv: this.lv,
       hp: this.hp, alive: this.alive, respawn: this.respawn, killer: this.killer && this.killer !== this.id ? this.info.get(this.killer)?.name ?? '' : '', ammo: this.gun.ammo[this.gun.slot], mag: magOf(w, this.perks), weapon: w, other: this.nextName(), reload: this.gun.reload > 0 ? 1 - this.gun.reload / w.reload * this.perks.reload : 0,
       spring: m.spring, speed, scoped, aim: aim && zoomed > 0.45, optic: partOf(this.gun.kits[this.gun.slot], Slot.OPTIC) > 0, spread: (w.spread + w.moveSpread * Math.min(1.6, speed / 8.6)) / (cam.fov * Math.PI / 180) * innerHeight, mode: MODES[this.mode], state: st, time: st ? Math.max(0, st.time - (st.over ? 0 : (performance.now() - this.stateAt) / 1000)) : 0, next: st?.over ? Math.max(0, st.next - (performance.now() - this.stateAt) / 1000) : 0,

@@ -1,5 +1,6 @@
 import { Btn, SERVER_HZ } from './constants';
 import { clamp, wrapAngle } from './math';
+import { isHorde } from './modes';
 import type { GameEvent, PartyState, PlayerInfo, ProjState, RemoteState } from './protocol';
 import type { Player, Room } from './room';
 import { WEAPONS } from './weapons';
@@ -43,7 +44,7 @@ export class Recorder {
   private rows = new Map<number, { n: number; first: number; last: number }>(); private born = new Map<number, number>(); private early = new Map<number, number>();
   private on: boolean;
   /** Bei den Zombie-Wellen gibt es keine Aufnahmen: dort fallen ständig Dutzende Gegner */
-  constructor(private room: Room) { this.on = room.mode !== 'zombies'; }
+  constructor(private room: Room) { this.on = !isHorde(room.mode); }
 
   /** Kommt am Ende dieser Runde noch der beste Abschuss? */
   get coming() { return this.over && !!this.best; }

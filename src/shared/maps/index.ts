@@ -1,4 +1,5 @@
 import { bahnhof } from './bahnhof';
+import { bergwerk } from './bergwerk';
 import { burg } from './burg';
 import type { MapDef } from './builder';
 import { canyon } from './canyon';
@@ -12,12 +13,20 @@ import { marktplatz } from './marktplatz';
 import { raumstation } from './raumstation';
 import { winterdorf } from './winterdorf';
 
+import type { ModeId } from '../modes';
+
 export type { MapDef, Decor, Zone, Spawn, MapLook } from './builder';
 
-const makers = { marktplatz, freizeitpark, hafen, dschungel, raumstation, canyon, freibad, daecher, winterdorf, bahnhof, burg, insel };
+const makers = { marktplatz, freizeitpark, hafen, dschungel, raumstation, canyon, freibad, daecher, winterdorf, bahnhof, burg, insel, bergwerk };
 export type MapId = keyof typeof makers;
-export const MAP_IDS = Object.keys(makers) as MapId[];
-export const isMap = (v: unknown): v is MapId => typeof v === 'string' && MAP_IDS.includes(v as MapId);
+const ALL = Object.keys(makers) as MapId[];
+/** Hier spielt nur die Zombie-Story, und die Zombie-Story nur hier */
+export const STORY_MAP: MapId = 'bergwerk';
+/** Maps zum Aussuchen */
+export const MAP_IDS: MapId[] = ALL.filter((m) => m !== STORY_MAP);
+export const isMap = (v: unknown): v is MapId => typeof v === 'string' && ALL.includes(v as MapId);
+/** Die Map, auf der dieser Modus wirklich läuft */
+export const mapFor = (mode: ModeId, map: MapId): MapId => (mode === 'story' ? STORY_MAP : map === STORY_MAP ? MAP_IDS[0] : map);
 
 const cache = new Map<MapId, MapDef>();
 export function getMap(id: MapId): MapDef {

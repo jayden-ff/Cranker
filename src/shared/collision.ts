@@ -60,12 +60,17 @@ export class World {
     this.nx = Math.floor(x1 / CELL) - this.gx0 + 1;
     this.nz = Math.floor(z1 / CELL) - this.gz0 + 1;
     for (let i = 0; i < this.nx * this.nz; i++) this.cells.push([]);
-    for (const s of solids) {
-      const ax = Math.floor(s.x0 / CELL) - this.gx0, bx = Math.floor(s.x1 / CELL) - this.gx0;
-      const az = Math.floor(s.z0 / CELL) - this.gz0, bz = Math.floor(s.z1 / CELL) - this.gz0;
-      for (let z = az; z <= bz; z++) for (let x = ax; x <= bx; x++) this.cells[z * this.nx + x].push(s);
-    }
+    for (const s of solids) this.at(s, (c) => c.push(s));
   }
+  private at(s: Solid, f: (cell: Solid[]) => void) {
+    const ax = Math.floor(s.x0 / CELL) - this.gx0, bx = Math.floor(s.x1 / CELL) - this.gx0;
+    const az = Math.floor(s.z0 / CELL) - this.gz0, bz = Math.floor(s.z1 / CELL) - this.gz0;
+    for (let z = az; z <= bz; z++) for (let x = ax; x <= bx; x++) f(this.cells[z * this.nx + x]);
+  }
+
+  private gates: Solid[] = [];
+  /** Genau diese Türen sind zu, alle vorherigen weg. Gehören nur zu dieser Welt und stehen nicht in `solids`. Müssen innerhalb der Map liegen */
+  close(l: Solid[]) { for (const s of this.gates) this.at(s, (c) => { c.splice(c.indexOf(s), 1); }); this.gates = l; for (const s of l) { s.mark = 0; this.at(s, (c) => c.push(s)); } }
 
   /** Alle Körper in der Nähe. Das Array wird wiederverwendet, also nicht behalten. */
   near(x0: number, z0: number, x1: number, z1: number): Solid[] {

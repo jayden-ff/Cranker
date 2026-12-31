@@ -1,4 +1,4 @@
-export type ModeId = 'ffa' | 'team' | 'zone' | 'gungame' | 'marken' | 'krone' | 'infektion' | 'zombies'
+export type ModeId = 'ffa' | 'team' | 'zone' | 'gungame' | 'marken' | 'krone' | 'infektion' | 'zombies' | 'story'
   | 'bombe' | 'einekugel' | 'zufall' | 'schubsen' | 'lava' | 'riese' | 'eis' | 'verstecken' | 'letzter' | 'flagge' | 'mix';
 /** Wonach die Moduswahl sortiert: Party, das Übliche und zusammen gegen Gegner */
 export type ModeGroup = 'party' | 'klassisch' | 'koop';
@@ -21,6 +21,7 @@ export const MODES: Record<ModeId, Mode> = {
   krone: { id: 'krone', group: 'klassisch', name: 'Kronenjagd', blurb: 'Alle jagen eine Krone. Wer sie trägt, sammelt Sekunden, aber nur solange er rennt.', teams: false, goal: 30, time: 300, unit: 'Sekunden', sides: RB },
   infektion: { id: 'infektion', group: 'klassisch', name: 'Infektion', blurb: 'Einer ist infiziert und steckt mit dem Messer alle an. Bleib gesund, bis die Zeit um ist.', teams: true, goal: 0, time: 100, unit: 'Punkte', sides: INFECTED },
   zombies: { id: 'zombies', group: 'koop', name: 'Zombie-Wellen', blurb: 'Haltet zusammen durch, solange es geht. Nach jeder Welle suchst du dir ein Upgrade aus, jede fünfte bringt einen Boss.', teams: true, goal: 0, time: 0, unit: 'Abschüsse', sides: UNDEAD },
+  story: { id: 'story', group: 'koop', name: 'Zombie-Story', blurb: 'Eingesperrt im Bergwerk: Verdient Punkte, kauft Türen frei, löst die Rätsel und besiegt am Ende den Boss.', teams: true, goal: 0, time: 0, unit: 'Abschüsse', sides: UNDEAD },
   flagge: { id: 'flagge', group: 'klassisch', name: 'Flagge klauen', blurb: 'Hol die Flagge aus der Basis der anderen und bring sie zu eurer. Drei Flaggen gewinnen.', teams: true, goal: 3, time: 480, unit: 'Flaggen', sides: RB },
   mix: { id: 'mix', group: 'party', name: 'Party-Mix', blurb: 'Jede Runde ein anderer Party-Modus auf einer anderen Map. Kurze Runden, viel Chaos.', teams: false, goal: 0, time: 0, unit: 'Punkte', sides: RB },
   bombe: { id: 'bombe', group: 'party', name: 'Heiße Bombe', blurb: 'Einer hat die Bombe und muss sie loswerden: hinrennen und berühren. Wer nicht mit hochgeht, bekommt einen Punkt.', teams: false, goal: 10, time: 300, unit: 'Punkte', sides: RB },
@@ -33,6 +34,8 @@ export const MODES: Record<ModeId, Mode> = {
   letzter: { id: 'letzter', group: 'party', name: 'Letzter übrig', blurb: 'Ein Leben pro Runde, und der Kreis wird immer enger. Wer als Letzter steht, holt drei Punkte.', teams: false, goal: 12, time: 480, unit: 'Punkte', sides: RB },
   eis: { id: 'eis', group: 'party', name: 'Einfrieren', blurb: 'Zwei Teams. Wer getroffen wird, friert ein, Mitspieler tauen ihn auf. Ist ein ganzes Team eingefroren, gibt es einen Punkt.', teams: true, goal: 5, time: 420, unit: 'Punkte', sides: RB },
 };
+/** Alle zusammen gegen Zombies, mit Wellen und Upgrades */
+export const isHorde = (m: ModeId) => m === 'zombies' || m === 'story';
 export const MODE_IDS = Object.keys(MODES) as ModeId[];
 export const isMode = (v: unknown): v is ModeId => typeof v === 'string' && MODE_IDS.includes(v as ModeId);
 export const ZONE_TIME = 45;

@@ -1,4 +1,5 @@
 import type { Mat, RampDir, Solid } from '../collision';
+import type { StoryMap } from '../story';
 
 export interface Spawn { x: number; y: number; z: number; yaw: number; team: 0 | 1 }
 export interface Zone { x: number; y: number; z: number; r: number }
@@ -48,6 +49,8 @@ export interface MapLook {
 }
 
 export interface MapDef {
+  /** Türen und Aufgaben, nur für die Zombie-Story */
+  story?: StoryMap;
   id: string;
   name: string;
   blurb: string;

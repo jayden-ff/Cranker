@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { Reel } from '../src/client/replay';
 import { MAP_IDS } from '../src/shared/maps';
-import { MODE_IDS, type ModeId } from '../src/shared/modes';
+import { isHorde, MODE_IDS, type ModeId } from '../src/shared/modes';
 import type { ClientMsg, ServerMsg } from '../src/shared/protocol';
 import { clipTime, decodeClip, encodeFrame, isClip, type Clip } from '../src/shared/replay';
 import { Room } from '../src/shared/room';
@@ -51,6 +51,6 @@ it('Aufnahme läuft durch und zielt dabei auf den Getroffenen', () => {
   expect(near).toBeGreaterThanOrEqual(4); expect(Math.max(...a.sizes)).toBeLessThan(80000);
 }, 30000);
 
-it('läuft in jedem Modus, bei den Zombie-Wellen gibt es keine Aufnahmen', () => {
-  for (const m of MODE_IDS) { const g = raum(m), a = g.join('A'), b = g.join('B'); a.say({ t: 'pick', i: 0 }); g.run(400); if (m !== 'mix' && m !== 'zombies') { g.room.kill(a.p, b.p, 0, false); g.run(14); expect(a.clips.length, m).toBeGreaterThan(0); g.room.time = 0.01; g.run(30); expect(a.clips.some((c) => c.k === 'top'), m).toBe(true); } if (m === 'zombies') expect(a.clips).toHaveLength(0); }
+it('läuft in jedem Modus, mit Zombies gibt es keine Aufnahmen', () => {
+  for (const m of MODE_IDS) { const g = raum(m), a = g.join('A'), b = g.join('B'); a.say({ t: 'pick', i: 0 }); g.run(400); if (m !== 'mix' && !isHorde(m)) { g.room.kill(a.p, b.p, 0, false); g.run(14); expect(a.clips.length, m).toBeGreaterThan(0); g.room.time = 0.01; g.run(30); expect(a.clips.some((c) => c.k === 'top'), m).toBe(true); } if (isHorde(m)) expect(a.clips).toHaveLength(0); }
 }, 30000);

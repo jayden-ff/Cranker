@@ -13,6 +13,7 @@ import { Figure } from './fighter';
 import { clearShapes } from './figures';
 import { grass } from './foliage';
 import { Items } from './items';
+import { StoryProps } from './story';
 import { Decoys } from './props';
 import { setFine } from './geo';
 import { buildMap, type MapMesh } from './mapmesh';
@@ -54,7 +55,7 @@ export class View {
   load(map: MapDef, world: World, g: Gfx) {
     const def = atTime(map, g.time);
     // Vom Menü ins Spiel und zurück bleibt alles stehen, wenn sich nichts geändert hat
-    const key = def.id + JSON.stringify(g); if (key === this.key) { for (const f of this.figs.values()) f.dispose(); this.figs.clear(); this.lastPos.clear(); this.setZone(null, 0); this.setLava(null); this.setRing(null); this.decoys.set(undefined); this.items.update(0, []); this.show(null); return; }
+    const key = def.id + JSON.stringify(g); if (key === this.key) { for (const f of this.figs.values()) f.dispose(); this.figs.clear(); this.lastPos.clear(); this.setZone(null, 0); this.setLava(null); this.setRing(null); this.decoys.set(undefined); this.story?.reset(); this.items.update(0, []); this.show(null); return; }
     this.key = key; this.ready = false; this.calls = 0; const run = ++this.run;
     this.clear(); this.gfx = g; this.dyn = 1; this.ceil = 1; this.n = 0; this.ema = 16; this.hold = 2; this.low = g.material === 0;
     const r = this.renderer, l = def.look, sc = (this.scene = new THREE.Scene());
@@ -68,7 +69,7 @@ export class View {
     sc.add(new THREE.HemisphereLight(l.ambient, real ? new THREE.Color(l.ambientGround).lerp(new THREE.Color(0x8a8a8a), 0.4) : l.ambientGround, l.ambientPower * (this.low ? 2.3 : 0.62)));
     const sun = (this.light = new THREE.DirectionalLight(real ? new THREE.Color(l.sunColor).lerp(new THREE.Color(0xfff6ea), 0.35) : l.sunColor, l.sunPower * (this.low ? 0.72 : 1.3))); sun.position.set(...l.sun).normalize().multiplyScalar(80); sc.add(sun);
     if (g.shadows) {
-      const b = new THREE.Box3(); for (const s of def.solids) { b.expandByPoint(new THREE.Vector3(s.x0, Math.max(-1, s.y0), s.z0)); b.expandByPoint(new THREE.Vector3(s.x1, s.y1, s.z1)); }
+      const b = new THREE.Box3(); for (const s of def.solids) if (!s.clip) { b.expandByPoint(new THREE.Vector3(s.x0, Math.max(-1, s.y0), s.z0)); b.expandByPoint(new THREE.Vector3(s.x1, s.y1, s.z1)); }
       const cam = sun.shadow.camera; sun.updateMatrixWorld(); const m = new THREE.Matrix4().lookAt(sun.position, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)); m.setPosition(sun.position); b.applyMatrix4(m.invert());
       cam.left = b.min.x; cam.right = b.max.x; cam.bottom = b.min.y; cam.top = b.max.y; cam.near = -b.max.z; cam.far = -b.min.z; cam.updateProjectionMatrix();
       sun.castShadow = true; const s = Math.min([0, 1536, 2048, 4096][g.shadows], r.capabilities.maxTextureSize); sun.shadow.mapSize.set(s, s); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035; sun.shadow.radius = g.shadows === 3 ? 2.2 : 1.5;
@@ -118,6 +119,7 @@ export class View {
     this.zone = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })); this.zone.visible = false; sc.add(this.zone);
     this.ring = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 72, 1, true), new THREE.MeshBasicMaterial({ color: 0xff4a2a, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false })); this.ring.visible = false; sc.add(this.ring);
     this.decoys = new Decoys(this.figMat, g.shadows > 0); sc.add(this.decoys.group);
+    this.story = def.story ? new StoryProps(def.story, this.figMat, g.shadows > 0, g.bloom ? 2.2 : 1.15) : null; if (this.story) { sc.add(this.story.group); this.story.onMove = (x, y, z, r) => { this.movers.push({ x, y, z, r }); if (g.shadows === 1) sun.shadow.needsUpdate = true; }; }
     this.lava = lavaMesh(sc.fog as THREE.Fog); sc.add(this.lava);
     this.post = View.wantsPost(g) ? new Post(r, g, l.sun, l.sunColor, l.skyHorizon, sun, l.water?.y ?? (l.mist !== undefined ? -6 : 0)) : null; r.autoClear = true;
     this.patch = g.shadows > 1 ? new ShadowPatch(r, sun, g.soft > 0) : null;
@@ -160,7 +162,7 @@ export class View {
 
   private lava!: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   /** eigene Figur von außen (als Gegenstand): ohne Namensschild */ self = -1;
-  private ring!: THREE.Mesh; decoys!: Decoys;
+  private ring!: THREE.Mesh; decoys!: Decoys; /** Tore und Aufgaben der Zombie-Story */ story: StoryProps | null = null;
   /** Wand um den Kreis, der enger wird */
   setRing(o: { x: number; y: number; z: number } | null, r = 1) { this.ring.visible = !!o; if (o) { this.ring.position.set(o.x, o.y + 14, o.z); this.ring.scale.set(r, 40, r); } }
   setLava(y: number | null) { this.lava.visible = y !== null; if (y !== null) { this.lava.position.y = y; this.lava.material.uniforms.time.value = this.time; } }

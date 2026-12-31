@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { propGeometry } from './props';
 import { propOf, backOf, Form, formOf, headOf, outfitOf, skullOf } from '../../shared/looks';
-import { BLINKER, BOMBER, BOSS, BROKEN, BRUTE, FROST, GUARD, HEALER, IMP, isMob, KINDS, LEAPER, QUEEN, SCREAMER, scaleOf, SPITTER, SPLITTER, SPRINTER } from '../../shared/zombies';
+import { BLINKER, BOMBER, BOSS, FOREMAN, BROKEN, BRUTE, FROST, GUARD, HEALER, IMP, isMob, KINDS, LEAPER, QUEEN, SCREAMER, scaleOf, SPITTER, SPLITTER, SPRINTER } from '../../shared/zombies';
 import type { RemoteState } from '../../shared/protocol';
 import { WEAPONS } from '../../shared/weapons';
 import { kitShapes } from './attachments';
@@ -334,9 +334,9 @@ const BACKS: ((s: Skin, t: Tint) => void)[] = [
 /** Ein Körper pro Art: zerrissene Kleidung, nackte Unterarme, glühende Augen. Die Farbe ist die Haut. */
 function zombie(s: Skin, kind: number, color: number, broken = false) {
   const c = new THREE.Color(color), mix = (o: number, k: number) => c.clone().lerp(new THREE.Color(o), k).getHex(), skin = color, dark = mix(0x1c2418, 0.55), raw = 0x8c2f2a, bone = 0xd9cfae;
-  const big = !!KINDS[kind].heavy, thin = kind === SPRINTER || kind === LEAPER || kind === IMP || kind === SCREAMER, wide = kind === BRUTE ? 1.42 : kind === BOSS ? 1.5 : kind === QUEEN ? 1.2 : kind === SPLITTER ? 1.3 : thin ? 0.86 : 1;
-  const glow = [0xffd23a, 0xff3b2a, 0xff8a1e, 0xc8ff2e, 0xffa21e, 0xff2a5a, 0xffe14a, 0x4ab8ff, 0xffa03a, 0x5dff8a, 0xff4a5a, 0xff7a9a, 0xc06bff, 0xbff6ff, 0xff4a8a][kind];
-  const shirt = [0x4d5a66, 0x7a3038, 0x4a4338, 0x5c5470, 0x6e6a4a, 0x2c2f38, 0x6a4a34, 0x2f4a63, 0x2b3440, 0xe4e6df, 0x3a2030, 0x6a5a3a, 0x231a3a, 0x4a6478, 0x3a1428][kind], pants = [0x33383f, 0x2a2d33, 0x3d3326, 0x33383f, 0x2f3440, 0x1f2126, 0x3a2f26, 0x23303f, 0x20262e, 0x5a6a68, 0x201820, 0x4a3a30, 0x171226, 0x3a4c5c, 0x240e1a][kind];
+  const big = !!KINDS[kind].heavy, thin = kind === SPRINTER || kind === LEAPER || kind === IMP || kind === SCREAMER, wide = kind === BRUTE ? 1.42 : kind === BOSS || kind === FOREMAN ? 1.5 : kind === QUEEN ? 1.2 : kind === SPLITTER ? 1.3 : thin ? 0.86 : 1;
+  const glow = [0xffd23a, 0xff3b2a, 0xff8a1e, 0xc8ff2e, 0xffa21e, 0xff2a5a, 0xffe14a, 0x4ab8ff, 0xffa03a, 0x5dff8a, 0xff4a5a, 0xff7a9a, 0xc06bff, 0xbff6ff, 0xff4a8a, 0xffd070][kind];
+  const shirt = [0x4d5a66, 0x7a3038, 0x4a4338, 0x5c5470, 0x6e6a4a, 0x2c2f38, 0x6a4a34, 0x2f4a63, 0x2b3440, 0xe4e6df, 0x3a2030, 0x6a5a3a, 0x231a3a, 0x4a6478, 0x3a1428, 0xd8601c][kind], pants = [0x33383f, 0x2a2d33, 0x3d3326, 0x33383f, 0x2f3440, 0x1f2126, 0x3a2f26, 0x23303f, 0x20262e, 0x5a6a68, 0x201820, 0x4a3a30, 0x171226, 0x3a4c5c, 0x240e1a, 0x2c3a4a][kind];
   legs(s, { pants, shoe: 0x2a2420, sole: 0x14120f, wide: big ? 1.25 : 0.96 });
   // Hosenbeine unten ausgefranst: das Schienbein schaut heraus
   both((k, i) => { if (kind !== BOSS) s.on(B.SHIN_R + i).tube(i ? skin : dark, SKIN, [[0.36, 0.08, 0.094, k * LX, 0.014], [0.26, 0.07, 0.08, k * LX, 0.01], [0.17, 0.062, 0.068, k * LX, 0.004]]); });
@@ -374,6 +374,19 @@ function zombie(s: Skin, kind: number, color: number, broken = false) {
     for (let i = 0; i < 6; i++) for (const k of [-1, 1]) s.add(new THREE.ConeGeometry(0.036 - i * 0.003, 0.3 - i * 0.03, 6), bone, SKIN, k * (0.05 + i * 0.045), 1.38 - i * 0.055, 0.2, 1.05, 0, -k * i * 0.16);
     both((k, i) => { s.on(B.ARM_R + i); for (let j = 0; j < 3; j++) s.add(new THREE.ConeGeometry(0.032, 0.19, 6), bone, SKIN, k * (SX + 0.06), SY + 0.06 - j * 0.07, (j - 1) * 0.05, 0, 0, -k * (0.7 + j * 0.35)); s.on(B.FORE_R + i).tube(0x23262d, STEEL, [[SY - ARM - 0.08, 0.085, 0.09, k * SX], [SY - ARM - 0.17, 0.08, 0.085, k * SX]]); });
     s.on(B.HEAD); for (const k of [-1, 1]) s.add(new THREE.ConeGeometry(0.03, 0.26, 8), bone, SKIN, k * 0.14, 1.79, -0.02, -0.35, 0, -k * 0.75).add(new THREE.ConeGeometry(0.02, 0.15, 6), bone, SKIN, k * 0.09, 1.82, 0.0, -0.2, 0, -k * 0.35);
+  }
+  if (kind === FOREMAN) { // Bergmann: Helm mit Lampe, Warnweste, Ketten, Spitzhacke auf dem Rücken, eine Bohrer-Hand
+    const Y = 0xf0b429, refl = 0xe8eef0, iron = 0x3a3f45;
+    s.on(B.HEAD).tube(Y, PAINT, [[1.64, 0.205, 0.235, 0, -0.012], [1.665, 0.2, 0.228, 0, -0.008], [1.68, 0.17, 0.188, 0, 0.004], [1.76, 0.14, 0.158, 0, 0.008], [1.82, 0.07, 0.085, 0, 0.01], [1.835, 0.002, 0.002, 0, 0.01]], undefined, undefined, 22).box(0xc88f18, PAINT, 0.04, 0.03, 0.3, 0, 1.825, 0.01)
+      .cyl(iron, STEEL, 0.062, 0.05, 0.07, 0, 1.735, -0.18, Math.PI / 2, 0, 0, 16).ball(glow, GLOW, 0.05, 0, 1.735, -0.215, 1, 1, 0.4);
+    for (let i = 0; i < 9; i++) { const a = (i - 4) * 0.26; s.box(0x4a4038, KNIT, 0.045, 0.15 - Math.abs(i - 4) * 0.012, 0.035, Math.sin(a) * 0.125, 1.41, -Math.cos(a) * 0.13, 0.15, -a); }
+    s.on(B.CHEST); for (const h of [1.06, 1.2]) s.tube(refl, PAINT, [[h, 0.208 * wide, 0.168 * wide, 0, 0, 2.4], [h + 0.045, 0.216 * wide, 0.172 * wide, 0, 0, 2.4]], undefined, undefined, 20);
+    both((k) => s.box(refl, PAINT, 0.05, 0.3, 0.02, k * 0.15, 1.26, -0.262, 0.05));
+    for (let i = 0; i < 11; i++) s.box(iron, STEEL, 0.062, 0.035, 0.034, -0.27 + i * 0.054, 1.36 - i * 0.032, -0.285, i % 2 ? 0.9 : 0, 0, -0.55);
+    s.box(0x7a4e2c, LEATHER, 0.05, 1.05, 0.05, 0.02, 1.2, 0.3, 0, 0, 0.6).add(new THREE.TorusGeometry(0.42, 0.036, 8, 18, 1.7), iron, STEEL, -0.05, 1.23, 0.3, 0, 0, 1.32);
+    s.on(B.HIP).tube(0x3a2a1c, LEATHER, [[0.9, 0.17 * wide, 0.14 * wide], [0.97, 0.175 * wide, 0.145 * wide]], undefined, undefined, 18).box(0xc9962f, STEEL, 0.12, 0.08, 0.03, 0, 0.935, -0.215);
+    both((k, i) => { s.on(B.ARM_R + i).cap(iron, STEEL, 0.19, k * Math.PI / 2, 3, 0.1, 1.5, k * (SX + 0.02), SY, 0, 1, 0.9, 1); s.on(B.FORE_R + i).tube(iron, STEEL, [[SY - ARM - 0.06, 0.1, 0.105, k * SX], [SY - ARM - 0.19, 0.092, 0.098, k * SX]]); });
+    s.on(B.FORE_R); const by = SY - ARM - FORE; s.cyl(Y, PAINT, 0.12, 0.12, 0.16, SX, by + 0.02, 0, 0, 0, 0, 18).add(new THREE.ConeGeometry(0.11, 0.42, 14), 0x9aa4aa, STEEL, SX, by - 0.27, 0, Math.PI, 0, 0); for (let i = 0; i < 4; i++) s.add(new THREE.TorusGeometry(0.1 - i * 0.022, 0.014, 6, 16), iron, STEEL, SX, by - 0.12 - i * 0.085, 0, Math.PI / 2 + 0.25, 0, 0);
   }
   const cone = (c0: number, m: Stuff, r0: number, h: number, x: number, y: number, z: number, rx: number, rz: number, seg = 5) => s.add(new THREE.ConeGeometry(r0, h, seg), c0, m, x, y, z, rx, 0, rz);
   if (kind === IMP) { // große Ohren, breites Grinsen
