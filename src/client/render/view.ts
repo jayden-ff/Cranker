@@ -26,7 +26,7 @@ import { lavaMesh, shoreMap, skyline, skyMesh, WATER_FRAGMENT, waterMesh, waveNo
 
 /** Alles, was gezeichnet wird. Wird bei neuer Map oder neuen Grafikoptionen komplett neu aufgebaut. */
 export class View {
-  renderer: THREE.WebGLRenderer; scene!: THREE.Scene; cam = new THREE.PerspectiveCamera(75, 1, 0.05, 420);
+  renderer: THREE.WebGLRenderer; scene!: THREE.Scene; cam = new THREE.PerspectiveCamera(75, 1, 0.04, 420);
   fx!: Effects; items!: Items; private team = -1; gun!: ViewModel; private map: MapMesh | null = null; private post: Post | null = null; private figs = new Map<number, Figure>(); private figMat!: THREE.Material; private bodyMat!: THREE.Material;
   private zone!: THREE.Mesh; private sky!: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>; private water: THREE.Object3D | null = null; private waves: THREE.Texture | null = null; private light!: THREE.DirectionalLight; private env: THREE.WebGLRenderTarget | null = null;
   private gfx!: Gfx; private dyn = 1; private ema = 16; private hold = 0; private time = 0; private antialias: boolean; private low = false;

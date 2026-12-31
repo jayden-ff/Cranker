@@ -570,7 +570,7 @@ export class Figure {
     if (this.weapon !== r.weapon || this.kit !== r.kit) { this.weapon = r.weapon; this.kit = r.kit; this.gun.geometry = gunGeometry(r.weapon, kitShapes(r.weapon, r.kit)); }
     // Hände: rechts am Griff, links unter dem Lauf oder bei kurzen Waffen an der anderen Hand
     pole.set(0.75, -0.7, 0.35); S.set(SX, SY - 1, 0).applyQuaternion(chestQ).add(chest); T.set(0.012, -0.06, 0.075).applyQuaternion(gunQ).add(gun); this.limb(B.ARM_R, B.FORE_R, ARM, FORE);
-    pole.set(-0.6, -0.85, 0.1); S.set(-SX, SY - 1, 0).applyQuaternion(chestQ).add(chest); if (small) T.set(-0.05, -0.09, 0.045); else T.set(-0.035, -0.035, -Math.min(0.36, len * 0.48)); T.applyQuaternion(gunQ).add(gun); this.limb(B.ARM_L, B.FORE_L, ARM, FORE);
+    pole.set(-0.6, -0.85, 0.1); S.set(-SX, SY - 1, 0).applyQuaternion(chestQ).add(chest); if (small) T.set(-0.05, -0.09, 0.045); else T.set(-0.03, -0.014, -Math.min(0.36, len * 0.48)); T.applyQuaternion(gunQ).add(gun); this.limb(B.ARM_L, B.FORE_L, ARM, FORE);
 
     // Flügel klappen in der Luft auf
     this.flap += (Math.max(air, slide * 0.4, r.hot ? 0.8 : 0) - this.flap) * ease(9); const w = this.flap * (0.95 + Math.sin(this.t * 13) * 0.12 * air) + 0.06 + breath * 0.02;
