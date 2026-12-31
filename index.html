@@ -65,9 +65,8 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
       <h3>Pistole und Waffen aus den Modi</h3><div id="sideguns" class="rack" role="radiogroup" aria-label="Weitere Waffen"></div>
       <div id="gunhead"><h2 id="gunname"></h2><p id="gunhint" class="note"></p><div id="guntape" class="tape" title="Eine Sekunde Dauerfeuer: ein Strich pro Schuss, je höher, desto mehr Schaden"></div></div>
       <div id="gunxp" class="xpbar"><i></i><span></span><b></b></div><p id="guncount" class="note"></p>
-      <div id="slots"></div>
-      <h3>Skin</h3><div id="skins" role="radiogroup" aria-label="Skin"></div>
-      <h3>Werte</h3><div id="values" class="opts"></div>
+      <div id="benchtabs" class="seg" role="radiogroup" aria-label="Was du ändern willst"></div>
+      <div id="slots"></div><div id="skins" role="radiogroup" aria-label="Skin"></div><div id="values" class="opts"></div>
       <p class="note">Jeder Aufsatz macht etwas besser und etwas schlechter. Aufsätze gelten ab dem nächsten Leben und nur für Waffen, die du dir selbst aussuchst. Skins siehst du in jedem Modus, deine Mitspieler auch. Zombies zählen für den Fortschritt als Viertel.</p>
       <p id="trial" role="status" hidden></p></section>
     <section data-panel="shop" hidden><div id="xp" class="xpbar"><i></i><span></span></div>

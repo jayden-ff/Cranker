@@ -45,7 +45,7 @@ const VALUES: { name: string; up: boolean; of: (w: Weapon) => number; text: (w: 
 /** Arsenal im Menü: Waffe aussuchen, Aufsätze anbauen, Skin wählen. Gesperrtes lässt sich vorher ansehen. */
 export class Arsenal {
   /** Waffe, die gerade auf der Werkbank liegt, und was man an ihr ansieht */
-  weapon: number; private look: number | null = null; private hint = '';
+  weapon: number; private look: number | null = null; private hint = ''; private page: 'slots' | 'skins' | 'values' = 'slots';
   constructor(private me: Profile, private primary: () => number, private choose: (w: number) => void, private changed: () => void, private play: (w: number) => void, private click: () => void) { this.weapon = primary(); }
   /** So sieht die Waffe gerade aus, auch wenn man etwas nur anprobiert */
   get kit() { return this.look ?? this.me.kit(this.weapon); }
@@ -91,7 +91,11 @@ export class Arsenal {
       for (const { p, n } of list) { const open = this.me.hasPart(id, s, n); add(n, p.name, p.good, p.bad, open, open ? '' : `noch ${Math.ceil(p.kills - k)} Abschüsse`); }
       return [row];
     });
-    $('slots').replaceChildren(...slots); $('slots').hidden = !slots.length;
+    // Das Messer hat keine Aufsätze
+    const page = this.page === 'slots' && !slots.length ? 'skins' : this.page;
+    $('benchtabs').replaceChildren(...([['slots', 'Aufsätze'], ['skins', 'Skins'], ['values', 'Werte']] as const).filter(([p]) => p !== 'slots' || slots.length).map(([p, t]) => { const b = el('button', '', t) as HTMLButtonElement; b.dataset.k = p; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(p === page)); b.onclick = () => { this.page = p; this.paint(); }; return b; }));
+    for (const p of ['slots', 'skins', 'values']) $(p).hidden = p !== page;
+    $('slots').replaceChildren(...slots);
     $('values').replaceChildren(...VALUES.filter((v) => v.when?.(base) ?? true).map((v) => {
       const a = v.of(base), b = v.of(w), r = el('div', 'row', v.name), o = el('output', '', v.text(w)), same = Math.abs(a - b) < 1e-9; if (!same) { o.className = b > a === v.up ? 'besser' : 'schlechter'; o.title = `ohne Aufsätze ${v.text(base)}`; o.prepend(el('small', '', v.text(base))); } r.append(o); return r;
     }));

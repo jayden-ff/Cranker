@@ -91,7 +91,7 @@ let swing = 0, yaw = 0, tip = 0.12, spinning = false;
 function bench(dt: number) {
   swing += dt; const s = stand, c = view.cam, w = $('sheet').offsetWidth, tall = w >= innerWidth * 0.9, part = tall ? 1 : 1 - w / innerWidth; if (!spinning) { yaw += (Math.sin(swing * 0.6) * 0.35 - yaw) * Math.min(1, dt * 2); tip += (0.12 - tip) * Math.min(1, dt * 2); }
   const y = s.y + 1.5, fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), long = MUZZLE[arsenal.weapon] + 0.4, x = s.x + fx * 2.4, z = s.z + fz * 2.4;
-  c.fov = 36; c.updateProjectionMatrix(); const far = Math.min(2.2, Math.max(0.5, long * 0.68 / (Math.tan(c.fov * Math.PI / 360) * c.aspect * part)));
+  c.fov = 36; c.updateProjectionMatrix(); const far = Math.min(tall ? 4 : 2.2, Math.max(0.5, long * 0.68 / (Math.tan(c.fov * Math.PI / 360) * c.aspect * part)));
   c.position.set(x + fx * far, y, z + fz * far); c.lookAt(x, y, z); if (tall) c.rotateX(0.2); else c.rotateY(Math.atan((w / innerWidth) * Math.tan(c.fov * Math.PI / 360) * c.aspect));
   view.showGun({ weapon: arsenal.weapon, kit: arsenal.kit, x, y, z, yaw: s.yaw - Math.PI / 2 + yaw, tip });
 }
