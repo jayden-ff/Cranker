@@ -128,6 +128,7 @@ export class View {
   }
 
   private lava!: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  /** eigene Figur von außen (als Gegenstand): ohne Namensschild */ self = -1;
   private ring!: THREE.Mesh; decoys!: Decoys;
   /** Wand um den Kreis, der enger wird */
   setRing(o: { x: number; y: number; z: number } | null, r = 1) { this.ring.visible = !!o; if (o) { this.ring.position.set(o.x, o.y + 14, o.z); this.ring.scale.set(r, 40, r); } }
@@ -144,7 +145,7 @@ export class View {
       const look = i.look ?? 0; if (f && (f.color !== i.color || f.look !== look)) { f.dispose(); this.figs.delete(p.id); f = undefined; }
       // Formen bauen kostet Zeit: höchstens eine neue Figur pro Bild, dann ruckelt nichts
       if (!f && fresh++) continue;
-      if (!f) { f = new Figure(this.bodyMat, this.figMat, i.color, this.gfx.shadows > 1, look); if (team >= 0 && i.team === team) f.root.add((f.tag = nameTag(i.name))); this.figs.set(p.id, f); this.scene.add(f.root); }
+      if (!f) { f = new Figure(this.bodyMat, this.figMat, i.color, this.gfx.shadows > 1, look); if (team >= 0 && i.team === team && p.id !== this.self) f.root.add((f.tag = nameTag(i.name))); this.figs.set(p.id, f); this.scene.add(f.root); }
       f.update(p, dt); f.detail(Math.hypot(p.x - this.cam.position.x, p.y - this.cam.position.y, p.z - this.cam.position.z) * this.cam.fov / 75); if (!p.alive) { this.lastPos.delete(p.id); continue; }
       const o = this.lastPos.get(p.id); this.bodies.push({ x: p.x, y: p.y, z: p.z, dx: o ? p.x - o.x : 0, dy: o ? p.y - o.y : 0, dz: o ? p.z - o.z : 0 }); if (o) o.set(p.x, p.y, p.z); else this.lastPos.set(p.id, new THREE.Vector3(p.x, p.y, p.z));
       this.movers.push({ x: p.x, y: p.y + 1, z: p.z, r: 1.9 });

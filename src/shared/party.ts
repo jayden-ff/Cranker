@@ -270,9 +270,10 @@ function ice(r: Room): Rules {
 export const RING = { WAIT: 6, SHRINK: 55, END: 3, PAUSE: 3.5, HURT: 6 };
 export const ringR = (l: { r: number; t: number }, ahead = 0) => lerp(l.r, RING.END, clamp((l.t + ahead - RING.WAIT) / RING.SHRINK, 0, 1));
 function lastOne(r: Room, _nav: Nav, rnd: () => number): Rules {
-  let t = 0, pause = 0, tick = 0, c = r.map.zones[0];
-  const start = () => { t = 0; c = r.map.zones[Math.floor(rnd() * r.map.zones.length)]; }; start();
-  const size = Math.hypot(...r.map.area) + 4, ring = () => ({ x: c.x, y: c.y, z: c.z, r: size, t }), away = (p: Player) => Math.hypot(p.move.x - c.x, p.move.z - c.z);
+  let t = 0, pause = 0, tick = 0, c = r.map.zones[0], size = 0;
+  // Die Mitte liegt oft am Rand: der Kreis muss am Anfang auch den fernsten Startpunkt fassen
+  const start = () => { t = 0; c = r.map.zones[Math.floor(rnd() * r.map.zones.length)]; size = Math.max(...r.map.spawns.map((s) => Math.hypot(s.x - c.x, s.z - c.z))) + 6; }; start();
+  const ring = () => ({ x: c.x, y: c.y, z: c.z, r: size, t }), away = (p: Player) => Math.hypot(p.move.x - c.x, p.move.z - c.z);
   return {
     died(o) { o.respawn = 9999; },
     scored(by) { by.score++; },

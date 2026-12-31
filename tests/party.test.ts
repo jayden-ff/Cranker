@@ -3,7 +3,7 @@ import { Btn, type Cmd } from '../src/shared/constants';
 import { Form, formOf } from '../src/shared/looks';
 import { MAP_IDS } from '../src/shared/maps';
 import { MIX, MODES, type ModeId } from '../src/shared/modes';
-import { AIR, BOMB, GIANT_HP, ICE, KNIFE, LAVA, lavaLevel, lavaY, MAX_BULLETS, RULE_TIME, RULES } from '../src/shared/party';
+import { AIR, BOMB, GIANT_HP, ICE, KNIFE, LAVA, lavaLevel, lavaY, MAX_BULLETS, ringR, RULE_TIME, RULES } from '../src/shared/party';
 import { encodeCmds, type ServerMsg } from '../src/shared/protocol';
 import { HIDE } from '../src/shared/hide';
 import { PROPS, propOf } from '../src/shared/looks';
@@ -112,6 +112,13 @@ describe('Verstecken', () => {
     shoot(s, 1); room.step(); expect(s.hp).toBeCloseTo(100 - HIDE.MISS); const q = { x: 0, y: 0, z: -5, crouched: false, lean: 0, yaw: 0, prop: 3 }; expect(hitFigure(0, 1.2, 0, 0, 0, -1, q, 0).t).toBe(Infinity); expect(hitFigure(0, 0.5, 0, 0, 0, -1, q, 0).t).toBeCloseTo(5 - PROPS[3].w); expect(h.alive).toBe(true);
   });
   it('wer übrig bleibt, gewinnt', () => { const { room, all, secs, apart } = table('verstecken', 3); apart(); secs(MODES.verstecken.time + 1); expect(room.over).toBe(MODES.verstecken.sides[1].wins); expect(all.filter((p) => p.team === 1).length).toBe(2); });
+});
+
+it('Letzter übrig: am Anfang liegt auf jeder Map jeder Startpunkt im Kreis', () => {
+  for (const map of MAP_IDS) for (let seed = 1; seed < 7; seed++) {
+    const room = new Room({ id: 'T', map, mode: 'letzter', fill: 0, botSkill: 0, rotate: false, seed }), o = room["party"]!.state!().ring!;
+    for (const q of room.map.spawns) expect(Math.hypot(q.x - o.x, q.z - o.z), map).toBeLessThan(ringR(o, 5));
+  }
 });
 
 it('Letzter übrig: ein Leben, Kreis tut weh, der Letzte bekommt drei Punkte', () => {

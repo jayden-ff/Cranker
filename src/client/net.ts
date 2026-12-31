@@ -6,6 +6,8 @@ import { Room } from '../shared/room';
 
 export interface Conn {
   onMsg: (m: ServerMsg) => void; onSnap: (s: Snapshot) => void; onClose: (why: string) => void;
+  /** Text, solange neu verbunden wird; null = wieder da */ onStatus: (t: string | null) => void;
+  /** Es gibt eine neue Version, die Seite muss neu laden */ onUpdate: () => void;
   send(d: string | ArrayBuffer): void;
   update(dt: number): void;
   close(): void;
@@ -13,7 +15,7 @@ export interface Conn {
   /** nur im Übungsmodus, für automatische Tests */
   room?: Room;
 }
-const base = () => ({ onMsg: () => {}, onSnap: () => {}, onClose: () => {} });
+const base = () => ({ onMsg: () => {}, onSnap: () => {}, onClose: () => {}, onStatus: () => {}, onUpdate: () => {} });
 
 /** Übungsmodus: derselbe Server-Code läuft direkt im Browser. */
 export function localConn(name: string, primary: number, map: MapId, mode: ModeId, skill: number, bots: number, look = 0): Conn {
@@ -38,21 +40,78 @@ export async function onlineAvailable(): Promise<boolean> {
   try { const r = await fetch('/api/health', { signal: AbortSignal.timeout(15000) }); return r.ok && ((await r.json()) as { ok?: boolean }).ok === true; } catch { return false; }
 }
 
-export async function onlineConn(name: string, token: string, primary: number, mode: ModeId, room: string | null, map: MapId | null, look = 0): Promise<Conn> {
-  if (!room) { const r = await fetch(`/api/join?mode=${mode}`); if (!r.ok) throw new Error('Kein Raum gefunden'); room = ((await r.json()) as { room: string }).room; }
-  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?room=${room}&mode=${mode}${map ? `&map=${map}` : ''}`);
-  ws.binaryType = 'arraybuffer';
-  await new Promise<void>((ok, no) => { const t = setTimeout(() => { ws.close(); no(new Error('Keine Antwort vom Server')); }, 8000); ws.onopen = () => { clearTimeout(t); ok(); }; ws.onerror = () => { clearTimeout(t); no(new Error('Raum ist voll oder nicht erreichbar')); }; });
-  let t = 0;
+/** Was der Server über einen Raum weiß. mode null = den Raum gab es noch nie */
+export interface RoomPeek { names: string[]; mode: ModeId | null; map: MapId | null; full: boolean }
+export async function peekRoom(code: string): Promise<RoomPeek | null> {
+  try { const r = await fetch(`/api/room?room=${code}`, { signal: AbortSignal.timeout(6000) }); return r.ok ? ((await r.json()) as RoomPeek) : null; } catch { return null; }
+}
+
+/** Kennung des Spielcodes, den diese Seite geladen hat. Ein Update ändert sie, dann muss die Seite neu laden. */
+const stamp = (d: Document) => d.querySelector<HTMLMetaElement>('meta[name=stand]')?.content ?? '';
+export async function outdated(): Promise<boolean> {
+  const mine = stamp(document); if (!mine) return false;
+  try { const r = await fetch('/', { cache: 'no-store', signal: AbortSignal.timeout(6000) }), now = r.ok ? stamp(new DOMParser().parseFromString(await r.text(), 'text/html')) : ''; return now !== '' && now !== mine; } catch { return false; }
+}
+
+/** Kennung dieses Tabs: damit bekommt man nach einem Abbruch oder Neuladen seinen Platz und seine Punkte zurück */
+function seatKey(): string {
+  try { let k = sessionStorage.getItem('cranker.platz'); if (!k) sessionStorage.setItem('cranker.platz', (k = crypto.randomUUID())); return k; } catch { return crypto.randomUUID?.() ?? ''; }
+}
+
+/** Gründe, bei denen neu verbinden nichts bringt */
+const FINAL: Record<number, string> = { 4001: 'Du spielst in einem anderen Tab weiter.', 4002: 'Du warst 10 Minuten weg und hast Platz gemacht. Mit einem Klick bist du wieder drin.', 4003: 'Der Raum ist voll.' };
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export interface Join { name: string; token: string; primary: number; look: number; room: string | null; mode: ModeId; map: MapId | null; fill: number; skill: number }
+
+/** Verbindung zu einem Raum. Reißt sie ab, verbindet sie sich von selbst neu; das Spiel merkt nur eine kurze Pause. */
+export async function onlineConn(j: Join): Promise<Conn> {
+  let room = j.room;
+  if (!room) { const r = await fetch(`/api/join?mode=${j.mode}`); if (!r.ok) throw new Error('Kein Raum gefunden'); room = ((await r.json()) as { room: string }).room; }
+  const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?room=${room}&mode=${j.mode}${j.map ? `&map=${j.map}` : ''}&fill=${j.fill}&skill=${j.skill}`, seat = seatKey();
+  const early: ServerMsg[] = []; let ready = false;
+  let ws!: WebSocket, closed = false, heard = 0, beat = 0;
+  /** fertig, sobald der Server einen begrüßt hat */
+  const dial = () => new Promise<void>((ok, no) => {
+    const s = new WebSocket(url); let in_ = false; ws = s; s.binaryType = 'arraybuffer';
+    const t = setTimeout(() => { s.close(); no(new Error('Keine Antwort vom Server')); }, 8000);
+    s.onopen = () => s.send(JSON.stringify({ t: 'join', name: j.name, primary: j.primary, token: j.token, look: j.look, seat }));
+    s.onmessage = (e) => {
+      heard = performance.now(); if (s !== ws || closed) return;
+      if (typeof e.data !== 'string') { if (ready) c.onSnap(decodeSnap(e.data)); return; }
+      const m: ServerMsg = JSON.parse(e.data);
+      if (m.t === 'pong') { c.ping = Math.round(performance.now() - m.at); return; }
+      if (ready) c.onMsg(m); else early.push(m); if (m.t === 'welcome') { in_ = true; clearTimeout(t); ok(); }
+    };
+    s.onclose = (e) => { clearTimeout(t); const why = FINAL[e.code]; if (!in_) no(Object.assign(new Error(why ?? 'Der Raum ist nicht erreichbar'), { final: !!why })); else if (s === ws && !closed) { if (why) end(why); else void again(); } };
+  });
+  const end = (why: string) => { closed = true; clearInterval(beat); c.onClose(why); };
+  let busy = false;
+  const again = async () => {
+    if (busy) return; busy = true;
+    for (let i = 0; i < 14 && !closed; i++) {
+      c.onStatus('Verbindung weg, du bist gleich wieder drin'); await wait(i ? Math.min(4000, 700 * i) + Math.random() * 400 : 250); if (closed) return;
+      // Das Spiel wurde inzwischen erneuert: die alte Seite passt nicht mehr zum Server
+      if (await outdated()) { closed = true; clearInterval(beat); c.onUpdate(); return; }
+      try { await dial(); busy = false; c.onStatus(null); return; } catch (e) { if ((e as { final?: boolean }).final) { end((e as Error).message); return; } }
+    }
+    if (!closed) end('Die Verbindung ist weg. Ein Klick auf Beitreten bringt dich zurück in den Raum.');
+  };
   const c: Conn = {
     ...base(), local: false, ping: 0,
-    send: (d) => { if (ws.readyState === 1) ws.send(d); },
-    update(dt) { t -= dt; if (t <= 0) { t = 3; c.send(JSON.stringify({ t: 'ping', at: performance.now() })); } },
-    close() { ws.onclose = null; ws.close(); },
+    send: (d) => { if (ws.readyState === 1 && !busy) ws.send(d); },
+    // erst mit dem ersten Bild zustellen, vorher hört das Spiel noch nicht zu
+    update() { if (!ready) { ready = true; for (const m of early.splice(0)) c.onMsg(m); } },
+    close() { closed = true; clearInterval(beat); ws.onclose = null; ws.close(); },
   };
-  ws.onmessage = (e) => { if (typeof e.data === 'string') { const m: ServerMsg = JSON.parse(e.data); if (m.t === 'pong') c.ping = Math.round(performance.now() - m.at); else c.onMsg(m); } else c.onSnap(decodeSnap(e.data)); };
-  ws.onclose = () => c.onClose('Verbindung verloren');
-  ws.send(JSON.stringify({ t: 'join', name, primary, token, look }));
+  await dial();
+  // Läuft auch im Hintergrund weiter, wo das Bild steht. 30 Nachrichten pro Sekunde kommen immer, Stille heißt: Leitung tot
+  let asleep = performance.now();
+  beat = window.setInterval(() => {
+    const now = performance.now(), slept = now - asleep > 4000; asleep = now; if (busy) return;
+    if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'ping', at: now }));
+    if (!slept && now - heard > 6000) { ws.onclose = null; ws.close(); void again(); }
+  }, 3000);
   return c;
 }
 

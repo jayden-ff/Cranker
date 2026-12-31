@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Move } from '../shared/movement';
 import { cardOf, UPGRADES } from '../shared/zombies';
-import type { Mode } from '../shared/modes';
+import { getMap, type MapId } from '../shared/maps';
+import { MODES, type Mode, type ModeId } from '../shared/modes';
 import { BY_MISS } from '../shared/hide';
 import { BY_BOMB, BY_LAVA, BY_RING } from '../shared/party';
 import type { PlayerInfo, ServerMsg } from '../shared/protocol';
@@ -17,6 +18,10 @@ const light = (c: number) => 0.2126 * lin(c >> 16) + 0.7152 * lin((c >> 8) & 255
 const ink = (c: number) => (light(c) > 0.18 ? '#12181a' : '#fff');
 /** Farbe so weit aufhellen, dass dunkle Schrift darauf lesbar bleibt */
 function pale(c: number) { let k = 0, o = c; while (light(o) < 0.3 && k < 1) { k += 0.05; o = [16, 8, 0].reduce((n, s) => n | (Math.round(((c >> s) & 255) + (255 - ((c >> s) & 255)) * k) << s), 0); } return hex(o); }
+
+export function voteButtons(list: { mode: ModeId; map: MapId; n: number }[], mine: number, pick: (i: number) => void) {
+  return list.map((c, i) => { const b = el('button') as HTMLButtonElement; b.setAttribute('aria-pressed', String(i === mine)); b.append(el('kbd', '', String(i + 1)), el('b', '', MODES[c.mode].name), el('span', '', getMap(c.map).name), el('i', '', c.n ? `${c.n} ${c.n === 1 ? 'Stimme' : 'Stimmen'}` : '')); b.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); pick(i); }; b.onclick = (e) => { if (e.detail === 0) pick(i); }; return b; });
+}
 
 export interface HudData {
   hp: number; alive: boolean; respawn: number; killer: string; ammo: number; mag: number; weapon: Weapon; other: string; reload: number; spring: number; speed: number; scoped: boolean; aim: boolean; spread: number;
@@ -84,6 +89,24 @@ export class Hud {
     this.say(head ? `Kopftreffer: ${name}` : `${name} ausgeschaltet`, 1.5);
     this.e.banner.animate([{ transform: 'translateX(-50%) scale(1.18)' }, { transform: 'translateX(-50%)' }], { duration: 130, easing: 'ease-out' });
   }
+  /** Hinweis über allem, solange die Verbindung weg ist */
+  link(t: string | null) { $('link').textContent = t ?? ''; $('link').hidden = !t; }
+  /** Zeile in der Liste oben rechts, die nichts mit einem Abschuss zu tun hat */
+  line(who: string, what: string) { const l = el('li'); l.append(el('b', '', who), el('span', '', what)); this.e.feed.prepend(l); while (this.e.feed.children.length > 5) this.e.feed.lastChild!.remove(); setTimeout(() => l.remove(), 5500); }
+  /** Abstimmung über die nächste Runde, unter der Tafel */
+  vote(list: { mode: ModeId; map: MapId; n: number }[], mine: number, touch: boolean, pick: (i: number) => void) {
+    const box = $('vote'); box.hidden = !list.length; if (!list.length) return;
+    box.replaceChildren(el('p', '', touch ? 'Was kommt als Nächstes? Tipp an, was du willst' : 'Was kommt als Nächstes? Stimm ab mit 1 bis 4'), ...voteButtons(list, mine, pick));
+  }
+  private tagPool: { e: HTMLElement; name: string }[] = [];
+  tags(list: { id: number; x: number; y: number; z: number; name: string; hp: number }[], cam: THREE.PerspectiveCamera) {
+    while (this.tagPool.length < list.length) { const e = el('span', 'tag'); e.hidden = true; $('tags').append(e); this.tagPool.push({ e, name: '' }); }
+    this.tagPool.forEach((t, i) => {
+      const p = list[i], v = p && this.v.set(p.x, p.y + 2.15, p.z).project(cam), on = !!v && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1; if (t.e.hidden === on) t.e.hidden = !on; if (!on) return;
+      if (t.name !== p.name) t.e.textContent = t.name = p.name; t.e.classList.toggle('low', p.hp <= 35);
+      t.e.style.transform = `translate(${((v.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - v.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
+    });
+  }
   note(t: string, s = 1.6) { this.say(t, s); }
   stage(n: number, of: number, name: string) { this.say(`Waffe ${n} von ${of}: ${name}`, 1.6); }
   feed(by: string, who: string, w: number, head: boolean, c1: number, c2: number, mine: boolean) {
@@ -100,8 +123,8 @@ export class Hud {
     this.show('boss', d.boss >= 0); if (d.boss >= 0 && this.is('bosshp', d.boss)) { this.text('bossname', d.bossName); e.bossfill.style.transform = `scaleX(${d.boss / 100})`; }
     // Bei großen Magazinen steht ein Loch für mehrere Schuss, sonst werden die Löcher zu fein
     const per = Math.ceil(d.mag / this.holes), slots = Math.ceil(d.mag / per), full = d.reload > 0 ? Math.floor(d.reload * slots) : Math.ceil(Math.min(d.ammo, d.mag) / per);
-    if (this.is('gunid', d.calm ? -1 : w.id)) { this.text('gun', d.calm ? 'Schießen pfeift' : w.name); e.belt.classList.toggle('melee', !!w.melee || d.calm); e.ammoslot.style.setProperty('--n', String(slots)); }
-    this.text('ammo', w.melee || d.calm ? '' : d.ammo); this.text('other', d.calm ? 'Laden wechselt den Gegenstand' : d.mode.id === 'gungame' ? '' : d.other);
+    if (this.is('gunid', d.calm ? -1 : w.id)) { this.text('gun', d.calm ? 'Laden: tauschen' : w.name); e.belt.classList.toggle('melee', !!w.melee || d.calm); e.ammoslot.style.setProperty('--n', String(slots)); }
+    this.text('ammo', w.melee || d.calm ? '' : d.ammo); this.text('other', d.calm ? '' : d.mode.id === 'gungame' ? '' : d.other);
     if (this.is('full', full / slots)) e.ammofill.style.transform = `translateX(${(100 - full / slots * 100).toFixed(3)}%)`;
     if (this.is('reload', d.reload > 0)) e.ammoslot.classList.toggle('reload', d.reload > 0);
     const sp = Math.round(d.spring * 100);
@@ -153,7 +176,7 @@ export class Hud {
   /** Jede Zeile ist ein Balken, der bis zum Punktestand farbig ist. Ganz rechts ist das Ziel. */
   private board(d: HudData, s: NonNullable<HudData['state']>) {
     const teams = d.mode.teams && !s.wave, by = (a: PlayerInfo, b: PlayerInfo) => b.score - a.score || a.deaths - b.deaths, folk = s.wave ? s.players.filter((p) => p.team === 1) : s.players, goal = d.mode.teams ? Math.max(5, ...folk.map((p) => p.score)) : d.mode.goal;
-    $('boardtitle').textContent = s.over ?? d.mode.name; $('boardsub').textContent = s.over ? `${s.wave ? 'Neuer Versuch' : 'Nächste Runde'} in ${Math.ceil(d.next)} s` : d.room === 'LOKAL' ? (s.wave ? `Welle ${s.wave.n}` : 'Übungsspiel mit Bots') : `Raum ${d.room}, Ping ${d.ping} ms`;
+    $('boardtitle').textContent = s.over ?? d.mode.name; $('boardsub').textContent = s.over ? `Nächste Runde in ${Math.ceil(d.next)} s` : d.room === 'LOKAL' ? (s.wave ? `Welle ${s.wave.n}` : 'Übungsspiel mit Bots') : `Raum ${d.room}, Ping ${d.ping} ms`;
     const cell = (t: string | number) => el('span', '', String(t));
     const list = (l: PlayerInfo[], head: string) => {
       const box = el('div', 'half'), h = el('div', 'head'); h.append(cell(head), cell('Abschüsse'), cell('Tode'), cell('Punkte'));
