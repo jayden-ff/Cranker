@@ -27,7 +27,7 @@ const COLORS = [0xd8432b, 0x2a78b5, MUSTARD, 0x3b9b6d, 0x8a4f9e, 0xe07b39, 0x3aa
 export interface Pose { x: number; y: number; z: number; crouched: boolean; lean: number; yaw: number; /** Größe, 1 = Mensch */ scale?: number; /** Größe des Kopfs dazu */ skull?: number; /** Gegenstand statt Figur, -1 = keiner */ prop?: number }
 
 export interface Player {
-  id: number; name: string; team: number; bot: Bot | null; color: number; look: number; token: string | null;
+  id: number; name: string; /** Konto, falls angemeldet */ acc?: string; team: number; bot: Bot | null; color: number; look: number; token: string | null;
   send: ((d: string | ArrayBuffer) => void) | null;
   move: MoveState; gun: GunState; yaw: number; pitch: number; buttons: number;
   hp: number; alive: boolean; respawn: number; hurtAgo: number; shield: number;
@@ -692,7 +692,7 @@ export class Room {
     });
     let state: string | null = null;
     if (this.dirty || this.tick % SERVER_HZ === 0) {
-      const players: PlayerInfo[] = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: teams ? p.team : -1, bot: !!p.bot, idle: p.idle || undefined, kills: p.kills, deaths: p.deaths, score: Math.floor(p.score), drone: p.run?.lv[U.DRONE] || undefined, color: teams && !this.horde ? sides[p.team].color : p.id === this.gold ? (this.mode === 'bombe' ? BOMB_RED : GOLD) : p.color, carry: p.carry, look: this.shape(p) }));
+      const players: PlayerInfo[] = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, acc: p.acc, team: teams ? p.team : -1, bot: !!p.bot, idle: p.idle || undefined, kills: p.kills, deaths: p.deaths, score: Math.floor(p.score), drone: p.run?.lv[U.DRONE] || undefined, color: teams && !this.horde ? sides[p.team].color : p.id === this.gold ? (this.mode === 'bombe' ? BOMB_RED : GOLD) : p.color, carry: p.carry, look: this.shape(p) }));
       state = JSON.stringify({ t: 'state', players, time: Math.max(0, this.time), teams: [Math.floor(this.teams[0]), Math.floor(this.teams[1])], zone: this.zone, holder: this.holder, over: this.over, tick: this.tick, next: this.next, items: this.items.map(({ id, kind, x, y, z }) => ({ id, kind, x, y, z })), loot: this.loot?.bits ?? 0, gold: this.gold, wave: this.horde ? { n: this.horde.wave, left: this.horde.left, pause: this.horde.pause > 0 } : undefined, party: this.party?.state?.() } satisfies ServerMsg);
       this.dirty = false;
     }

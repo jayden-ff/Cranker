@@ -259,3 +259,14 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 #account .ask { background: var(--hell); padding: 14px 16px 16px; display: grid; gap: 10px; font-weight: 700; } .acts { display: flex; gap: 4px; } #account .ask button { background: var(--tinte0); color: #fff; } #account .ask button:hover { background: var(--tief); }
 #account summary { font-weight: 700; padding: 8px 0; cursor: pointer; } #account details form { padding: 6px 0 12px; }
 @media (max-height: 560px) { #accbtn { padding: 7px 10px 8px; font-size: 13px; } }
+
+/* ---- Freunde und Clan ---- */
+#friends > div, #clanbox { display: grid; gap: 14px; } #friends > [hidden], #clanbox[hidden] { display: none; } #friends button { font-weight: 700; padding: 8px 12px 10px; background: var(--flaeche); } #friends button:hover { background: #fff; } #friends button:disabled { background: none; cursor: default; }
+#friends .main, #friends .main:hover { background: var(--akzent); color: var(--tinte); } #signin, #clanbox > button { justify-self: start; } #friends #clanbox > button { background: var(--hell); } #friends #clanbox > button:hover { background: #fff; }
+.line { display: grid; grid-template-columns: 1fr auto; gap: 4px; } #friends [role=status] { font-weight: 700; margin-top: -6px; }
+.pals { list-style: none; padding: 0; display: grid; gap: 4px; } .pals li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 7px 8px 8px 12px; background: var(--hell); border-left: 6px solid var(--tief); } .pals .on { border-left-color: var(--akzent); } .pals div { flex: 1 1 150px; min-width: 0; } .pals b, .pals span { display: block; overflow-wrap: anywhere; } .pals span { font-size: 14px; }
+#friendbtn { position: relative; } #friendbtn:not([data-n=""])::after { content: attr(data-n); display: inline-block; min-width: 20px; margin: -2px -6px -2px 8px; padding: 1px 6px; background: var(--rot); color: #fff; text-align: center; } #menu nav [hidden]::before { display: none; }
+#crew button { flex-basis: 100%; margin-top: 4px; padding: 5px 8px 6px; font-size: 13px; background: var(--flaeche); }
+@media (max-width: 1290px) and (min-width: 821px) { #menu nav button { padding-left: 12px; padding-right: 12px; } }
+@media (max-width: 820px) and (min-height: 561px) { #menu nav button { font-size: 13px; padding-left: 2px; padding-right: 2px; } }
+.open #menu nav b { display: none; }
