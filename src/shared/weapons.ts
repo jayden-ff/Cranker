@@ -1,4 +1,4 @@
-import { cleanKit, fit, SKIN_BITS } from './kits';
+import { cleanKit, fit, looksOf } from './kits';
 
 export interface Weapon {
   id: number;
@@ -46,6 +46,8 @@ export interface Weapon {
   wide?: number;
   /** Schalldämpfer: leise und ohne Mündungsfeuer */
   quiet?: boolean;
+  /** Energiewaffe: keine Aufsätze auf der Mündung, eigener Strahl statt Leuchtspur */
+  sci?: boolean;
 }
 
 export const WEAPONS: Weapon[] = [
@@ -107,7 +109,7 @@ export const cleanKits = (v: unknown): number[] => (Array.isArray(v) ? WEAPONS.m
 /** Waffe in der Hand samt Aufsätzen */
 export const held = (g: GunState, slot = g.slot): Weapon => fit(WEAPONS[g.weapons[slot]], g.kits[slot]);
 /** Vom Spiel gestellte Waffen (Gun Game, Party-Modi) tragen den eigenen Skin, aber keine Aufsätze */
-export function wear(g: GunState, kits: Kits) { for (let i = 0; i < 2; i++) if (!g.kits[i] && g.weapons[i] >= 0) g.kits[i] = (kits[g.weapons[i]] ?? 0) & SKIN_BITS; }
+export function wear(g: GunState, kits: Kits) { for (let i = 0; i < 2; i++) if (!g.kits[i] && g.weapons[i] >= 0) g.kits[i] = looksOf(kits[g.weapons[i]] ?? 0); }
 /** Beide Magazine voll */
 export function topUp(g: GunState, k: Perks) { for (let i = 0; i < 2; i++) if (g.weapons[i] >= 0) g.ammo[i] = magOf(held(g, i), k); }
 

@@ -1,5 +1,5 @@
 import { backOf, BACKS, cleanLook, HEADS, headOf, OUTFITS, outfitOf, type Look } from '../shared/looks';
-import { cleanKit, GOLD_SKIN, PARTS, partOf, SKINS, skinOf, SLOTS, withPart, withSkin, type Skin } from '../shared/kits';
+import { CHARMS, cleanKit, decoOf, DECOS, FINISHES, GOLD_SKIN, PARTS, partOf, SKINS, skinOf, SLOTS, TRACERS, withDeco, withPart, withSkin, type Need } from '../shared/kits';
 import { getMap, isMap, MAP_IDS, type MapId } from '../shared/maps';
 import { DUCKS, DUCKS_PER_MAP } from '../shared/secrets';
 import { WEAPONS } from '../shared/weapons';
@@ -69,7 +69,7 @@ export class Profile {
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.d)); } catch { /* privater Modus */ } }
   add(xp: number) {
     const was = this.level; this.d.xp += xp; const now = this.level;
-    if (now > was) this.onLevel(now, [...[...HEADS, ...OUTFITS, ...BACKS].filter((l) => l.level > was && l.level <= now).map((l) => l.name), ...SKINS.filter((s) => s.level && s.level > was && s.level <= now).map((s) => `Skin ${s.name}`)]);
+    if (now > was) this.onLevel(now, [...[...HEADS, ...OUTFITS, ...BACKS].filter((l) => l.level > was && l.level <= now).map((l) => l.name), ...([['Skin', SKINS], ['Oberfläche', FINISHES], ['Anhänger', CHARMS], ['Leuchtspur', TRACERS]] as const).flatMap(([k, l]) => l.filter((s) => s.level && s.level > was && s.level <= now).map((s) => `${k} ${s.name}`))]);
   }
 
   // ---- Arsenal ----
@@ -77,10 +77,10 @@ export class Profile {
   gun(w: number): [number, number] { return this.d.guns[w] ?? [0, 0]; }
   /** Waffen, mit denen man Gold geschafft hat */
   get golds() { return Object.values(this.d.guns).filter((g) => g[0] >= SKINS[GOLD_SKIN].kills!).length; }
-  hasSkin(w: number, s: Skin) { const [k, h] = this.gun(w); return this.level >= (s.level ?? 0) && k >= (s.kills ?? 0) && h >= (s.heads ?? 0) && this.ducks() >= (s.ducks ?? 0) && this.golds >= (s.golds ?? 0); }
+  earned(w: number, s: Need) { const [k, h] = this.gun(w); return this.level >= (s.level ?? 0) && k >= (s.kills ?? 0) && h >= (s.heads ?? 0) && this.ducks() >= (s.ducks ?? 0) && this.golds >= (s.golds ?? 0) && this.d.wins >= (s.wins ?? 0) && this.d.kills >= (s.total ?? 0); }
   hasPart(w: number, slot: number, i: number) { return i === 0 || this.gun(w)[0] >= PARTS[slot][i - 1].kills; }
   /** Nur was schon freigeschaltet ist */
-  private owned(w: number, kit: number) { if (!this.hasSkin(w, SKINS[skinOf(kit)])) kit = withSkin(kit, 0); SLOTS.forEach((_, s) => { if (!this.hasPart(w, s, partOf(kit, s))) kit = withPart(kit, s, 0); }); return kit; }
+  owned(w: number, kit: number) { if (!this.earned(w, SKINS[skinOf(kit)])) kit = withSkin(kit, 0); for (const d of DECOS) if (!this.earned(w, d.list[decoOf(kit, d.field)])) kit = withDeco(kit, d.field, 0); SLOTS.forEach((_, s) => { if (!this.hasPart(w, s, partOf(kit, s))) kit = withPart(kit, s, 0); }); return kit; }
   kit(w: number) { return this.d.kits[w] ?? 0; }
   setKit(w: number, kit: number) { const k = this.owned(w, cleanKit(WEAPONS[w], kit)); if (k) this.d.kits[w] = k; else delete this.d.kits[w]; this.save(); }
   get kits() { return WEAPONS.map((w) => this.kit(w.id)); }
@@ -90,6 +90,7 @@ export class Profile {
     const [k, h] = this.gun(w), n = k + part, m = h + (head ? part : 0), was = this.golds; this.d.guns[w] = [n, m];
     const hit = (goal: number | undefined, a: number, b: number) => !!goal && a < goal && b >= goal, fresh = PARTS.flat().filter((p) => p.fits(WEAPONS[w]) && hit(p.kills, k, n)).map((p) => p.name);
     for (const s of SKINS) if (hit(s.kills, k, n) || hit(s.heads, h, m)) fresh.push(`Skin ${s.name}`); else if (hit(s.golds, was, this.golds)) fresh.push(`Skin ${s.name} für alle Waffen`);
+    for (const [k, l] of [['Anhänger', CHARMS], ['Leuchtspur', TRACERS]] as const) for (const s of l) if (hit(s.golds, was, this.golds)) fresh.push(`${k} ${s.name}`);
     if (fresh.length) this.onGun(w, fresh);
   }
   /** Was es mit dieser Waffe als Nächstes gibt */
