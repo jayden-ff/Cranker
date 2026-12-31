@@ -8,7 +8,7 @@ const MAX = 64;
 /** Marken und Krone, liegend oder getragen. Ein Draw-Call pro Art, egal wie viele es sind. */
 export class Items {
   group = new THREE.Group();
-  private drones: THREE.InstancedMesh; private tags: THREE.InstancedMesh; private crowns: THREE.InstancedMesh; private bombs: THREE.InstancedMesh; private t = 0;
+  private drones: THREE.InstancedMesh; private ducks: THREE.InstancedMesh; private packs: THREE.InstancedMesh[]; private tags: THREE.InstancedMesh; private crowns: THREE.InstancedMesh; private bombs: THREE.InstancedMesh; private t = 0;
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private p = new THREE.Vector3(); private s = new THREE.Vector3(); private up = new THREE.Vector3(0, 1, 0); private colors = MODES.marken.sides.map((c) => new THREE.Color(c.color));
 
   constructor() {
@@ -27,19 +27,30 @@ export class Items {
     // Bombe: schwarze Kugel mit rotem Band, Zündkappe und glühender Schnur
     const bomb = new Parts().add(new THREE.SphereGeometry(0.3, 20, 14), 0x1d1f24, 0, 0, 0).cyl(0xff3b2a, 0.306, 0.306, 0.07, 0, 0, 0, 0, 0, 0, 24).cyl(0x6b6f78, 0.09, 0.11, 0.09, 0, 0.31, 0, 0, 0, 0, 14).cyl(0xd9c08a, 0.02, 0.02, 0.17, 0.03, 0.42, 0, 0, 0, -0.35, 8).add(new THREE.SphereGeometry(0.055, 10, 8), 0xffc23a, 0.07, 0.52, 0);
     this.bombs = make(bomb.build(), 0xffffff); (this.bombs.material as THREE.MeshLambertMaterial).emissive.set(0x3a1a12);
+    // Goldene Ente: Bauch, Kopf, Schnabel, Flügel, Bürzel
+    const Y = 0xffc92e, sp = (r: number) => new THREE.SphereGeometry(r, 14, 10), duck = new Parts().add(sp(0.26), Y, 0, 0.2, 0.02, 0, 0, 0, 0.9, 0.78, 1.15).add(sp(0.17), Y, 0, 0.5, -0.14).add(sp(0.09), 0xff7a1a, 0, 0.47, -0.31, 0, 0, 0, 1, 0.38, 1).add(new THREE.ConeGeometry(0.1, 0.22, 8), Y, 0, 0.32, 0.31, 0.9);
+    for (const k of [-1, 1]) duck.add(sp(0.15), 0xffb414, k * 0.2, 0.24, 0.05, 0, 0, 0, 0.45, 0.6, 1.1).add(sp(0.03), 0x1a1a1a, k * 0.1, 0.55, -0.26);
+    this.ducks = make(duck.build(), 0xffffff); (this.ducks.material as THREE.MeshLambertMaterial).emissive.set(0x5a4000);
+    // Extras: Verbandskasten, Doppelpfeil für doppelten Schaden, Batterie
+    const heal = new Parts().box(0xf4f6f8, 0.56, 0.4, 0.26, 0, 0.2, 0).box(0x2fd06a, 0.3, 0.1, 0.28, 0, 0.2, 0).box(0x2fd06a, 0.1, 0.3, 0.28, 0, 0.2, 0).box(0x8f8f8f, 0.2, 0.05, 0.08, 0, 0.44, 0);
+    const power = new Parts(); for (const y of [0.1, 0.36]) for (const k of [-1, 1]) power.box(0xff3b4a, 0.36, 0.13, 0.14, k * 0.12, y, 0, 0, 0, -k * 0.75);
+    const cell = new Parts().cyl(0x2b3440, 0.17, 0.17, 0.44, 0, 0.22, 0, 0, 0, 0, 18).cyl(0x38d6ff, 0.18, 0.18, 0.22, 0, 0.22, 0, 0, 0, 0, 18).cyl(0xd0d6dc, 0.07, 0.07, 0.08, 0, 0.48, 0, 0, 0, 0, 12);
+    this.packs = [heal, power, cell].map((g, i) => { const o = make(g.build(), 0xffffff); (o.material as THREE.MeshLambertMaterial).emissive.set([0x24402e, 0x5a1016, 0x12404c][i]); return o; });
     for (let i = 0; i < MAX; i++) this.tags.setColorAt(i, this.colors[0]);
   }
 
   update(dt: number, list: Shown[]) {
-    this.t += dt; let k = 0, f = 0, n = 0, b = 0;
+    this.t += dt; let k = 0, f = 0, n = 0, b = 0, e = 0; const c = [0, 0, 0];
     for (const o of list) {
       if (o.kind === 4) { if (b < MAX) this.bombs.setMatrixAt(b++, this.m.compose(this.p.set(o.x, o.y, o.z), this.q.setFromAxisAngle(this.up, this.t * 3), this.s.setScalar(o.s * (1 + Math.sin(this.t * 11) * 0.09)))); continue; }
-      const gold = o.kind === 2, fly = o.kind === 3, i = gold ? f++ : fly ? n++ : k++; if (i >= MAX) continue;
+      const gold = o.kind === 2, fly = o.kind === 3, duck = o.kind === 5, pack = o.kind - 10, i = pack >= 0 ? c[pack]++ : gold ? f++ : fly ? n++ : duck ? e++ : k++; if (i >= MAX) continue;
       this.m.compose(this.p.set(o.x, o.y + Math.sin(this.t * 2.6 + o.x) * 0.07 * o.s, o.z), this.q.setFromAxisAngle(this.up, this.t * 2.4 + i), this.s.setScalar(o.s));
-      if (gold) this.crowns.setMatrixAt(i, this.m); else if (fly) this.drones.setMatrixAt(i, this.m); else { this.tags.setMatrixAt(i, this.m); this.tags.setColorAt(i, this.colors[o.kind]); }
+      if (pack >= 0) this.packs[pack].setMatrixAt(i, this.m); else if (gold) this.crowns.setMatrixAt(i, this.m); else if (duck) this.ducks.setMatrixAt(i, this.m); else if (fly) this.drones.setMatrixAt(i, this.m); else { this.tags.setMatrixAt(i, this.m); this.tags.setColorAt(i, this.colors[o.kind]); }
     }
     this.tags.count = Math.min(k, MAX); this.crowns.count = Math.min(f, MAX);
     this.bombs.count = b; if (b) this.bombs.instanceMatrix.needsUpdate = true;
+    this.ducks.count = Math.min(e, MAX); if (e) this.ducks.instanceMatrix.needsUpdate = true;
+    this.packs.forEach((o, i) => { o.count = Math.min(c[i], MAX); if (c[i]) o.instanceMatrix.needsUpdate = true; });
     this.drones.count = Math.min(n, MAX); if (n) this.drones.instanceMatrix.needsUpdate = true;
     if (k) { this.tags.instanceMatrix.needsUpdate = true; this.tags.instanceColor!.needsUpdate = true; } if (f) this.crowns.instanceMatrix.needsUpdate = true;
   }

@@ -7,7 +7,8 @@ export interface Zone { x: number; y: number; z: number; r: number }
 export interface Decor {
   kind: 'chimney' | 'pipe' | 'lamp' | 'tree' | 'sign' | 'window' | 'crane' | 'tank' | 'flag' | 'ship' | 'tanne' | 'gleis' | 'lok'
     | 'dach' | 'markise' | 'girlande' | 'lichterkette' | 'neon' | 'lichter' | 'riesenrad' | 'zelt' | 'schiene' | 'rutsche' | 'achterbahn' | 'kaktus' | 'palme' | 'urwaldbaum' | 'ranke' | 'farn'
-    | 'schirm' | 'liege' | 'schuessel' | 'antenne' | 'luefter' | 'reaktor' | 'wasserturm' | 'brunnen';
+    | 'schirm' | 'liege' | 'schuessel' | 'antenne' | 'luefter' | 'reaktor' | 'wasserturm' | 'brunnen'
+    | 'fackel' | 'banner' | 'truhe' | 'windrad' | 'plane' | 'katapult' | 'wasserfall' | 'segel';
   x: number; y: number; z: number;
   /** Drehung um y in Vierteln */
   rot?: number;
@@ -57,6 +58,12 @@ export interface MapDef {
   spawns: Spawn[];
   zones: Zone[];
   look: MapLook;
+  /** Riesige Map: Startpunkte liegen näher beieinander, damit man auch zu zweit schnell im Gefecht ist */
+  big?: boolean;
+  /** Extras zum Einsammeln, siehe loot.ts */
+  loot?: { kind: number; x: number; y: number; z: number }[];
+  /** Geheime Orte: der Name erscheint beim ersten Betreten. Reihenfolge nicht ändern, sie steckt in gespeicherten Profilen */
+  places?: { name: string; x: number; y: number; z: number; r: number }[];
   /** halbe Breite und Tiefe des Spielfelds: Innenseite der Außenmauern, oder ein Stück hinter dem letzten Steg */
   area: [number, number];
   /** darunter ist man raus */
@@ -81,6 +88,11 @@ export class Builder {
     if (this.flip) { x = -x; z = -z; dir = (dir ^ 1) as RampDir; }
     this.solids.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y0: y, y1: y + h, mat, color, ramp: dir });
     return this;
+  }
+
+  /** Sprungfeld auf dem Boden, Tempo in m/s */
+  pad(x: number, z: number, w: number, y: number, v: [number, number, number], color: number) {
+    this.box(x, z, w, w, y, 0.12, 'leucht', color); this.solids[this.solids.length - 1].pad = this.flip ? [-v[0], v[1], -v[2]] : v; return this;
   }
 
   /** Unsichtbarer Körper, damit man in runde Deko weder hineinläuft noch hindurchschießt */
