@@ -9,6 +9,7 @@ import { hitFigure, shotDirs } from '../shared/room';
 import { LADDER, magOf, newGun, NO_PERKS, recoilPush, stepGun, WEAPONS, type GunState, type Perks } from '../shared/weapons';
 import { isBoss, isMob, KINDS, scaleOf } from '../shared/zombies';
 import { skullOf } from '../shared/looks';
+import { GIANT_HP, lavaY } from '../shared/party';
 import { partyLine, partyNews, Ticker } from './party';
 import type { Sound } from './audio';
 import type { Feats } from './feats';
@@ -172,7 +173,7 @@ export class Game {
     const out: Shown[] = s.items.map((i) => ({ kind: i.kind, x: i.x, y: i.y + 0.45, z: i.z, s: i.kind === 2 ? 1.25 : 1 }));
     for (const p of list) {
       if (!p.alive) continue;
-      if (p.id === s.gold) out.push(this.mode === 'bombe' ? { kind: 4, x: p.x, y: p.y + 2.5, z: p.z, s: 1 } : { kind: 2, x: p.x, y: p.y + 2.05, z: p.z, s: 0.7 });
+      if (p.id === s.gold) out.push(this.mode === 'bombe' ? { kind: 4, x: p.x, y: p.y + 2.5, z: p.z, s: 1 } : { kind: 2, x: p.x, y: p.y + (this.mode === 'riese' ? 3.4 : 2.05), z: p.z, s: this.mode === 'riese' ? 1.1 : 0.7 });
       const i = this.info.get(p.id), n = i?.carry ?? 0; if (i?.drone) out.push(this.drone(p.x, p.y, p.z, p.id));
       for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2 + performance.now() / 700, r = n > 1 ? 0.38 : 0; out.push({ kind: 1 - i!.team, x: p.x + Math.cos(a) * r, y: p.y + 2.4, z: p.z + Math.sin(a) * r, s: 0.45 }); }
     }
@@ -213,7 +214,7 @@ export class Game {
   private get viewTick() { return performance.now() / 1000 * SERVER_HZ + this.clock - (this.conn.local ? 1.6 : 3.2); }
 
   private tick() {
-    const m = this.move, buttons = this.input.take();
+    const m = this.move, keys = this.input.take(), buttons = this.perks.still ? 0 : keys;
     const c: Cmd = { seq: ++this.seq, buttons, yaw: this.input.yaw, pitch: clamp(this.input.pitch + this.recoil, -1.55, 1.55), slot: this.input.slot, viewTick: this.viewTick };
     this.out.push(c); if (this.out.length >= CMDS_PER_PACKET) { this.conn.send(encodeCmds(this.out)); this.out = []; }
     if (!this.alive || this.state?.over) return;
@@ -274,6 +275,7 @@ export class Game {
     if (this.mode === 'bombe' && this.state?.gold && !this.state.over) { const h = this.state.gold === this.id ? m : list.find((p) => p.id === this.state!.gold); if (h) { const [n, pan] = h === m ? [1, 0] : this.hear(h.x, h.z); this.ticker.update(dt, (this.state.party?.fuse ?? 0) - (performance.now() - this.stateAt) / 1000, n, pan, this.sound); } }
     for (const p of list) if (p.hot && p.alive && this.state?.wave) { if (Math.random() < dt * 30) v.fx.sparks.spray(p.x, p.y + 0.4 + Math.random() * 1.2, p.z, 3, Math.random() < 0.5 ? 0xff8a2a : 0xffdc6a, 1.2, 0.6, 0.07, 0, 0.9, 0, -4); } else if (p.hot && p.alive && Math.random() < dt * 14) v.fx.burst(p.x, p.y + 1.1, p.z, 1, 0xffcf33, 1.6, 0.05, 0.4);
     for (const p of list) if (p.cold && p.alive && Math.random() < dt * 30) v.fx.sparks.spray(p.x, p.y + 0.3 + Math.random() * 1.3, p.z, 2, 0x9fefff, 0.9, 0.7, 0.04, 0, 0, 0, 3);
+    const lv = this.state?.party?.lava; v.setLava(lv ? lavaY(lv, this.state!.over ? 0 : (performance.now() - this.stateAt) / 1000) : null);
     v.players(list, this.info, team, Math.max(dt, 0.001)); v.fx.projectiles(proj, dt); v.items.update(dt, this.loot(list));
     const decay = Math.exp(-dt * 12); this.err.x *= decay; this.err.y *= decay; this.err.z *= decay; this.stepY *= Math.exp(-dt * 14); this.recoil *= Math.exp(-dt * 9); this.shake *= Math.exp(-dt * 8); this.punch *= Math.exp(-dt * 15); this.twist *= Math.exp(-dt * 13);
     const aim = this.alive && this.input.aiming && this.gun.reload === 0, scoped = aim && w.id === 2, speed = Math.hypot(m.vx, m.vz);
@@ -297,8 +299,9 @@ export class Game {
     }
     v.gun.sleeve = this.info.get(this.id)?.color ?? 0x3aa6a6; v.gun.update(dt, { weapon: w.id, aim, speed, grounded: m.grounded, sliding: m.sliding, reload: this.gun.reload > 0 ? this.gun.reload / w.reload * this.perks.reload : 0, dx: this.input.dx, dy: this.input.dy, vy: m.vy, visible: this.alive, scoped }); this.input.dx = this.input.dy = 0;
     const st = this.state, boss = st?.wave ? list.find((p) => p.alive && isBoss(this.info.get(p.id)?.look)) : undefined;
+    const big = this.mode === 'riese' && st?.gold !== this.id ? list.find((p) => p.alive && p.id === st?.gold) : undefined;
     this.hud.update(dt, {
-      maxHp: this.maxHp, boss: boss ? boss.hp : -1, bossName: boss ? this.info.get(boss.id)!.name : '', lv: this.lv,
+      maxHp: this.maxHp, boss: boss ? boss.hp : big ? Math.min(100, big.hp / GIANT_HP * 100) : -1, bossName: big ? `Riese: ${this.info.get(big.id)?.name ?? ''}` : boss ? this.info.get(boss.id)!.name : '', lv: this.lv,
       hp: this.hp, alive: this.alive, respawn: this.respawn, killer: this.killer && this.killer !== this.id ? this.info.get(this.killer)?.name ?? '' : '', ammo: this.gun.ammo[this.gun.slot], mag: magOf(w, this.perks), weapon: w, other: this.nextName(), reload: this.gun.reload > 0 ? 1 - this.gun.reload / w.reload * this.perks.reload : 0,
       spring: m.spring, speed, scoped, aim, spread: (w.spread + w.moveSpread * Math.min(1.6, speed / 8.6)) / (cam.fov * Math.PI / 180) * innerHeight, mode: MODES[this.mode], state: st, time: st ? Math.max(0, st.time - (st.over ? 0 : (performance.now() - this.stateAt) / 1000)) : 0, next: st?.over ? Math.max(0, st.next - (performance.now() - this.stateAt) / 1000) : 0,
       id: this.id, team, color: me?.color ?? 0xefe3c8, board: this.input.board || !!st?.over, cam, zone: this.marker(list, team), running: speed > GOLD_SPEED, chain: m.chain, hot: m.hot, ping: this.conn.ping, room: this.room, target: this.lookedAt(list), line: st ? partyLine(st, this.id, this.mode, (performance.now() - this.stateAt) / 1000) : null,

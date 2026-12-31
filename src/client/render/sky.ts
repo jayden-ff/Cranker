@@ -144,3 +144,24 @@ export function waveNormals(size: number) {
   const t = new THREE.DataTexture(d, size, size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(46, 46); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
   return t;
 }
+
+/** Glühende Fläche für „Boden ist Lava“. Dunkle Schollen auf hellen Rissen, alles aus Rauschen gerechnet, ohne Textur. */
+export function lavaMesh(fog: THREE.Fog) {
+  const m = new THREE.ShaderMaterial({
+    uniforms: { time: { value: 0 }, fogC: { value: fog.color }, fogN: { value: fog.near }, fogF: { value: fog.far } },
+    vertexShader: 'varying vec3 w; void main() { vec4 p = modelMatrix * vec4(position, 1.0); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
+    fragmentShader: `varying vec3 w; uniform float time, fogN, fogF; uniform vec3 fogC;
+      vec2 h2(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
+      float cells(vec2 p) { vec2 i = floor(p), f = fract(p); float a = 8.0, b = 8.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y), o = h2(i + g); o = 0.5 + 0.38 * sin(time * 0.5 + 6.28 * o); float d = length(g + o - f); if (d < a) { b = a; a = d; } else if (d < b) b = d; } return b - a; }
+      void main() {
+        vec2 p = w.xz * 0.42 + vec2(sin(w.z * 0.21 + time * 0.3), cos(w.x * 0.19 + time * 0.24)) * 0.5;
+        float c = cells(p), f = cells(p * 2.7 + 3.0), crack = 1.0 - smoothstep(0.02, 0.34, c), fine = 1.0 - smoothstep(0.0, 0.3, f), pulse = 0.85 + 0.15 * sin(time * 1.7 + w.x * 0.3 + w.z * 0.2);
+        vec3 col = mix(vec3(0.16, 0.02, 0.008), vec3(0.55, 0.07, 0.012), fine * 0.7); col = mix(col, vec3(1.9, 0.5, 0.05), crack * pulse); col += vec3(1.2, 0.8, 0.2) * pow(crack, 6.0);
+        col = mix(col, fogC, smoothstep(fogN, fogF, distance(w, cameraPosition)) * 0.8);
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const o = new THREE.Mesh(new THREE.PlaneGeometry(320, 320), m); o.rotation.x = -Math.PI / 2; o.visible = false; return o;
+}
