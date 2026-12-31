@@ -15,9 +15,34 @@ const JOBS: Job[] = [
 ];
 export const JOB_XP = 150, DUCK_XP = 60, NEST_XP = 200, PLACE_XP = 80;
 const bits = (n: number) => { let k = 0; for (; n; n &= n - 1) k++; return k; };
-interface Data { xp: number; look: number; rounds: number; wins: number; kills: number; deaths: number; heads: number; streak: number; shots: number; hits: number; jobs: [number, number][]; next: number; /** weiteste Zombie-Welle */ wave: number; taught: boolean; tricks: boolean; /** Abzeichen und wie oft */ badges: Record<string, number>; /** gefundene Enten pro Map, ein Bit je Ente */ ducks: Record<string, number>; /** entdeckte geheime Orte pro Map, ein Bit je Ort */ places: Record<string, number>; /** Abschüsse und Kopftreffer pro Waffe */ guns: Record<string, [number, number]>; /** gewählte Aufsätze und Skins pro Waffe, siehe kits.ts */ kits: Record<string, number> }
+export interface Data { xp: number; look: number; rounds: number; wins: number; kills: number; deaths: number; heads: number; streak: number; shots: number; hits: number; jobs: [number, number][]; next: number; /** weiteste Zombie-Welle */ wave: number; taught: boolean; tricks: boolean; /** Abzeichen und wie oft */ badges: Record<string, number>; /** gefundene Enten pro Map, ein Bit je Ente */ ducks: Record<string, number>; /** entdeckte geheime Orte pro Map, ein Bit je Ort */ places: Record<string, number>; /** Abschüsse und Kopftreffer pro Waffe */ guns: Record<string, [number, number]>; /** gewählte Aufsätze und Skins pro Waffe, siehe kits.ts */ kits: Record<string, number> }
 
-const KEY = 'cranker.profil';
+/** Wo der Fortschritt liegt: ohne Konto hier, mit Konto siehe account.ts */
+export interface Disk { read(): string | null; write(json: string): void }
+export const GUEST = 'cranker.profil';
+export const guestDisk: Disk = { read: () => localStorage.getItem(GUEST), write: (s) => localStorage.setItem(GUEST, s) };
+export const blank = (): Data => ({ xp: 0, look: 0, rounds: 0, wins: 0, kills: 0, deaths: 0, heads: 0, streak: 0, shots: 0, hits: 0, jobs: [[0, 0], [1, 0], [2, 0]], next: 3, wave: 0, taught: false, tricks: false, badges: {}, ducks: {}, places: {}, guns: {}, kits: {} });
+
+/**
+ * Rechnet zwei Stände zusammen, die beide von base ausgehen. Gezähltes wird addiert, Gefundenes vereint, Rekorde bleiben.
+ * Was man sich ausgesucht hat, gewinnt der, der es geändert hat; haben es beide, dann mine oder theirs, je nach keep.
+ */
+export function merge(base: Partial<Data>, mine: Data, theirs: Partial<Data>, keep: 'mine' | 'theirs' = 'mine'): Data {
+  const b = { ...blank(), ...base }, t = { ...blank(), ...theirs }, out = blank(), same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
+  const add = (x = 0, m = 0, y = 0) => y + Math.max(0, m - x), keys = (...l: object[]) => new Set(l.flatMap((o) => Object.keys(o)));
+  const mineWins = (x: unknown, m: unknown, y: unknown) => !same(x, m) && (same(x, y) || keep === 'mine');
+  for (const k of ['xp', 'rounds', 'wins', 'kills', 'deaths', 'heads', 'shots', 'hits'] as const) out[k] = add(b[k], mine[k], t[k]);
+  for (const k of ['streak', 'wave'] as const) out[k] = Math.max(mine[k], t[k]);
+  for (const k of ['taught', 'tricks'] as const) out[k] = mine[k] || t[k];
+  for (const k of keys(mine.badges, t.badges)) out.badges[k] = add(b.badges[k], mine.badges[k], t.badges[k]);
+  for (const k of ['ducks', 'places'] as const) for (const m of keys(mine[k], t[k])) out[k][m] = (mine[k][m] ?? 0) | (t[k][m] ?? 0);
+  for (const k of keys(mine.guns, t.guns)) out.guns[k] = [0, 1].map((i) => add(b.guns[k]?.[i], mine.guns[k]?.[i], t.guns[k]?.[i])) as [number, number];
+  for (const k of keys(mine.kits, t.kits)) { const v = mineWins(b.kits[k], mine.kits[k], t.kits[k]) ? mine.kits[k] : t.kits[k]; if (v) out.kits[k] = v; }
+  out.look = mineWins(b.look, mine.look, t.look) ? mine.look : t.look;
+  const jobs = mineWins([b.jobs, b.next], [mine.jobs, mine.next], [t.jobs, t.next]) ? mine : t; out.jobs = structuredClone(jobs.jobs); out.next = jobs.next;
+  return out;
+}
+
 /** Die Säure des Zombies gehört keinem Spieler */
 const ACID = 26;
 /** Abzeichen, die früher anders hießen */
@@ -26,13 +51,19 @@ const RENAMED: Record<string, string> = { Kettenreaktion: 'Fünferpack', 'Läuft
 export const xpFor = (level: number) => 75 * (level - 1) * (level + 2);
 export const levelOf = (xp: number) => { let l = 1; while (xp >= xpFor(l + 1)) l++; return l; };
 
-/** Fortschritt des Spielers. Bleibt im Browser, kostet also weder Server noch Datenbank. */
+/** Fortschritt des Spielers. Ohne Konto bleibt er im Browser. */
 export class Profile {
-  d: Data = { xp: 0, look: 0, rounds: 0, wins: 0, kills: 0, deaths: 0, heads: 0, streak: 0, shots: 0, hits: 0, jobs: [[0, 0], [1, 0], [2, 0]], next: 3, wave: 0, taught: false, tricks: false, badges: {}, ducks: {}, places: {}, guns: {}, kits: {} };
+  d: Data = blank();
+  /** Es gibt etwas Neues zu sichern */ onSave: () => void = () => {};
   onJob: (text: string) => void = () => {}; onLevel: (level: number, fresh: string[]) => void = () => {}; onGun: (w: number, fresh: string[]) => void = () => {};
-  constructor() {
+  constructor(private disk: Disk = guestDisk) { this.use(disk); }
+  /** Anderer Speicherort, zum Beispiel nach dem Anmelden */
+  use(disk: Disk) { this.disk = disk; let raw: Partial<Data> = {}; try { raw = JSON.parse(disk.read() ?? '{}') ?? {}; } catch { /* neu anfangen */ } this.put(raw); }
+  /** Übernimmt einen Stand und wirft alles raus, was nicht stimmen kann */
+  put(raw: Partial<Data>) {
+    this.d = blank();
     try {
-      const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Data>;
+      raw = structuredClone(raw);
       for (const k of Object.keys(this.d) as (keyof Data)[]) if (typeof raw[k] === typeof this.d[k] && raw[k] !== null) (this.d[k] as unknown) = raw[k];
       if (!Array.isArray(this.d.jobs) || this.d.jobs.length !== 3 || this.d.jobs.some((j) => !Array.isArray(j) || !JOBS[j[0]])) this.d.jobs = [[0, 0], [1, 0], [2, 0]];
       for (const [k, n] of Object.entries(this.d.badges)) if (!Number.isInteger(n) || n < 1) delete this.d.badges[k]; else if (RENAMED[k]) { delete this.d.badges[k]; this.d.badges[RENAMED[k]] = (this.d.badges[RENAMED[k]] ?? 0) + n; }
@@ -66,7 +97,7 @@ export class Profile {
   /** 0..1 bis zum nächsten Level */
   get part() { const l = this.level; return (this.d.xp - xpFor(l)) / (xpFor(l + 1) - xpFor(l)); }
   get jobs() { return this.d.jobs.map(([i, n]) => ({ text: JOBS[i].text, n, of: JOBS[i].n })); }
-  save() { try { localStorage.setItem(KEY, JSON.stringify(this.d)); } catch { /* privater Modus */ } }
+  save() { try { this.disk.write(JSON.stringify(this.d)); } catch { /* privater Modus */ } this.onSave(); }
   add(xp: number) {
     const was = this.level; this.d.xp += xp; const now = this.level;
     if (now > was) this.onLevel(now, [...[...HEADS, ...OUTFITS, ...BACKS].filter((l) => l.level > was && l.level <= now).map((l) => l.name), ...([['Skin', SKINS], ['Oberfläche', FINISHES], ['Anhänger', CHARMS], ['Leuchtspur', TRACERS]] as const).flatMap(([k, l]) => l.filter((s) => s.level && s.level > was && s.level <= now).map((s) => `${k} ${s.name}`))]);

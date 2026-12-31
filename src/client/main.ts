@@ -8,6 +8,8 @@ import { GROUPS, isMode, MODES, MODE_IDS, type ModeGroup, type ModeId } from '..
 import { isMob } from '../shared/zombies';
 import { DUCKS } from '../shared/secrets';
 import { WEAPONS } from '../shared/weapons';
+import { Account } from './account';
+import { AccountUi } from './accountui';
 import { Arsenal, beats } from './arsenal';
 import { Sound } from './audio';
 import { badgeArt, BADGES } from './badges';
@@ -31,7 +33,7 @@ type Where = 'friends' | 'public' | 'local';
 const pick = { where: 'local' as Where, mode: 'ffa' as ModeId, map: MAP_IDS[0] as MapId, bots: 7, skill: 0.25 };
 try { const p = JSON.parse(localStorage.getItem('cranker.pick') ?? '{}'); if (isMode(p.mode)) pick.mode = p.mode; if (isMap(p.map)) pick.map = p.map; if (['friends', 'public', 'local'].includes(p.where)) pick.where = p.where; if (p.bots >= 0 && p.bots <= 11) pick.bots = p.bots; if (p.skill >= 0 && p.skill <= 1) pick.skill = p.skill; } catch { /* Standard */ }
 
-const me = new Profile(), sound = new Sound(), input = new Input(S), hud = new Hud();
+const me = new Profile(), acc = new Account(me), sound = new Sound(), input = new Input(S), hud = new Hud();
 let view = newView(), game: Game | null = null, shown: MapId | null = null, orbit = 0.6;
 sound.volume(S.volume); sound.musicVolume(S.music, false);
 
@@ -51,13 +53,13 @@ function radios(box: HTMLElement, items: [string, string, string?][], get: () =>
   paint(); return paint;
 }
 /** Eine Schublade links; derselbe Knopf schließt sie wieder. */
-const TITLES: Record<string, string> = { shop: 'Profil', arms: 'Arsenal', top: 'Rangliste', gfx: 'Grafik', ctl: 'Steuerung' };
+const TITLES: Record<string, string> = { shop: 'Profil', arms: 'Arsenal', top: 'Rangliste', acc: 'Konto', gfx: 'Grafik', ctl: 'Steuerung' };
 let tab = 'play';
 function openTab(t: string) {
   tab = t === tab ? 'play' : t; const open = tab !== 'play'; $('sheet').hidden = !open; document.body.classList.toggle('open', open); document.body.classList.toggle('shop', (tab === 'shop' || tab === 'arms') && !game); if (tab === 'shop') shop(); else view.show(null); if (tab === 'arms') arsenal.open(); else view.showGun(null); $('sheettitle').textContent = TITLES[tab] ?? '';
   document.querySelectorAll('[data-tab][aria-expanded]').forEach((o) => o.setAttribute('aria-expanded', String((o as HTMLElement).dataset.tab === tab)));
   document.querySelectorAll<HTMLElement>('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== tab));
-  if (tab === 'top') void ranking();
+  if (tab === 'top') void ranking(); if (tab === 'acc') accUi.open();
 }
 document.querySelectorAll<HTMLElement>('[data-tab]').forEach((t) => (t.onclick = () => openTab(t.dataset.tab!)));
 
@@ -110,7 +112,16 @@ async function ranking() {
 
 /** Schieberegler: farbig bis zum Griff */
 function fill(i: HTMLInputElement) { i.style.setProperty('--p', ((Number(i.value) - Number(i.min)) / (Number(i.max) - Number(i.min))).toFixed(3)); }
-const name = $<HTMLInputElement>('name'); name.value = S.name; name.oninput = () => { S.name = name.value.trim(); save(); };
+const name = $<HTMLInputElement>('name'); name.oninput = () => { S.name = name.value.trim(); save(); };
+/** Mit Konto steht der Name fest */
+const myName = () => acc.me?.name ?? S.name;
+const accUi = new AccountUi(acc, () => S.token, () => S.name);
+acc.playing = () => !!game;
+let who: string | undefined;
+function showAccount() {
+  const m = acc.me; name.readOnly = !!m; name.value = myName(); $('accbtn').textContent = m ? 'Konto' : 'Anmelden'; $('where_saved').textContent = m ? 'Dein Fortschritt liegt in deinem Konto.' : 'Dein Fortschritt liegt nur in diesem Browser. Mit einem Konto hast du ihn überall.';
+  if (who !== m?.id) { who = m?.id; sendKit(); if (tab === 'arms') arsenal.paint(); sound.reload(true); } levelName(); if (tab === 'shop') shop(); accUi.refresh();
+}
 const paintWhere = radios($('where'), [], () => pick.where, (v) => { pick.where = v as Where; where(); });
 const codeBox = $<HTMLInputElement>('roomcode'), code = () => codeBox.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
 /** Der Raum hinter dem eingetippten Code oder dem Einladungslink */
@@ -142,8 +153,9 @@ radios($('maps'), MAP_IDS.map((m) => [m, getMap(m).name]), () => pick.map, (v) =
 // ---- Arsenal ----
 const arsenal = new Arsenal(me, () => S.primary, (w) => { S.primary = w; save(); armName(); sendKit(); }, () => sendKit(), (w) => play(w), () => sound.reload(true));
 function sendKit() { game?.loadout(S.primary, me.d.look, me.kits); }
+acc.onChange = showAccount;
 function armName() { $('armname').textContent = WEAPONS[S.primary].name; }
-armName();
+armName(); showAccount();
 let tune: number[] = [];
 /** Beim Auswählen hört man die Waffe einmal. */
 function play(i: number) { tune.forEach(clearTimeout); sound.start(); tune = beats(WEAPONS[i]).map((t) => window.setTimeout(() => sound.shot(i, 0.7), t * 1000)); }
@@ -246,7 +258,7 @@ $('quit').onclick = () => leave();
 async function start() {
   const b = $<HTMLButtonElement>('go'); error(''); sound.start();
   const friends = pick.where === 'friends';
-  if (!game && friends && !S.name) { error('Gib dir noch einen Namen, damit deine Freunde dich erkennen.'); name.focus(); return; }
+  if (!game && friends && !myName()) { error('Gib dir noch einen Namen, damit deine Freunde dich erkennen.'); name.focus(); return; }
   if (!game && friends && code() && code().length < 4) { error('Der Raum-Code braucht mindestens 4 Zeichen.'); codeBox.focus(); return; }
   let fresh = false, copied = false; if (!game && friends && !code()) { fresh = true; codeBox.value = Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join(''); void navigator.clipboard?.writeText(link(codeBox.value)).then(() => (copied = true), () => {}); }
   if (input.touch) void document.documentElement.requestFullscreen?.().then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.('landscape')).catch(() => {});
@@ -256,7 +268,7 @@ async function start() {
     b.disabled = true;
     try {
       if (pick.where !== 'local' && (await outdated())) { reload(friends ? code() : ''); return; }
-      const conn = pick.where !== 'local' ? await onlineConn({ name: S.name, token: S.token, primary: S.primary, look: me.d.look, kits: me.kits, room: friends ? code() : null, mode: pick.mode, map: friends ? pick.map : null, fill: Math.min(10, pick.bots + 1), skill: pick.skill }) : localConn(S.name || 'Du', S.primary, pick.map, pick.mode, pick.skill, pick.bots, me.d.look, me.kits);
+      const conn = pick.where !== 'local' ? await onlineConn({ name: myName(), token: S.token, primary: S.primary, look: me.d.look, kits: me.kits, room: friends ? code() : null, mode: pick.mode, map: friends ? pick.map : null, fill: Math.min(10, pick.bots + 1), skill: pick.skill }) : localConn(myName() || 'Du', S.primary, pick.map, pick.mode, pick.skill, pick.bots, me.d.look, me.kits);
       game = new Game(conn, view, input, hud, sound, S, new Feats(me, sound, S, input.touch)); game.onEnd = (w) => leave(w); game.onRoom = () => { if (!$('menu').hidden) roomPanel(); };
       const g = game; g.onUpdate = () => reload(g.room);
       if (friends) { history.replaceState(null, '', `?raum=${code()}`); if (fresh) hud.note(copied ? 'Raum offen. Der Link für deine Freunde ist kopiert' : `Raum ${code()} ist offen. ${input.touch ? 'Im Menü' : 'Mit Esc'} kannst du den Link kopieren`, 7); }
@@ -272,7 +284,7 @@ input.bindTouch($('pad'), $('knob'), document.querySelectorAll('#touch button'))
 // ---- Raum: wer da ist, was als Nächstes kommt ----
 const link = (c: string) => `${location.origin}/?raum=${c}`;
 /** Neue Spielversion: frisch laden und den Raum gleich wieder anbieten */
-function reload(room: string) { try { sessionStorage.setItem('cranker.neu', '1'); } catch { /* egal */ } game?.close(); game = null; me.save(); save(); location.replace(room ? link(room) : location.origin + '/'); }
+function reload(room: string) { try { sessionStorage.setItem('cranker.neu', '1'); } catch { /* egal */ } game?.close(); game = null; me.save(); acc.flush(); save(); location.replace(room ? link(room) : location.origin + '/'); }
 const invite = q.get('raum'); if (invite) codeBox.value = invite.toUpperCase().slice(0, 12);
 $('invite').onclick = () => {
   if (!game) return; const url = link(game.room), done = (t: string) => { $('invite').textContent = t; setTimeout(() => ($('invite').textContent = 'Link kopieren'), 2500); };
@@ -302,11 +314,11 @@ $('restart').onclick = () => { game?.say({ t: 'start', ...next }); void start();
 $('swap').onclick = () => { game?.say({ t: 'team' }); void start(); };
 // Browser erlauben Ton erst nach der ersten Berührung
 addEventListener('pointerdown', () => { sound.start(); sound.music(!$('menu').hidden && !game); }, { once: true });
-addEventListener('pagehide', () => me.save());
+addEventListener('pagehide', () => { me.save(); acc.flush(); });
 const saidWhere = (localStorage.getItem('cranker.pick') ?? '').includes('"where"');
 try { if (sessionStorage.getItem('cranker.neu')) { sessionStorage.removeItem('cranker.neu'); error('Cranker wurde gerade erneuert. Ein Klick und du bist wieder dabei.'); } } catch { /* egal */ }
 if (isMode(q.get('modus'))) { pick.mode = q.get('modus') as ModeId; group = MODES[pick.mode].group; modeList(); paintGroup(); }
-void onlineAvailable().then((ok) => { const b = $('where').querySelectorAll<HTMLButtonElement>('[data-v=friends], [data-v=public]'); b.forEach((x) => (x.disabled = !ok)); $('netinfo').textContent = ok ? '' : 'Online geht, sobald das Spiel auf Cloudflare läuft.'; $('netinfo').hidden = ok; if (!ok) pick.where = 'local'; else { if (invite) pick.where = 'friends'; else if (!saidWhere) pick.where = 'public'; void crowd(); } if (ok && invite) lookUp(true); else where(); });
+void onlineAvailable().then((ok) => { $('accbtn').hidden = !ok; if (ok) void acc.start(); const b = $('where').querySelectorAll<HTMLButtonElement>('[data-v=friends], [data-v=public]'); b.forEach((x) => (x.disabled = !ok)); $('netinfo').textContent = ok ? '' : 'Online geht, sobald das Spiel auf Cloudflare läuft.'; $('netinfo').hidden = ok; if (!ok) pick.where = 'local'; else { if (invite) pick.where = 'friends'; else if (!saidWhere) pick.where = 'public'; void crowd(); } if (ok && invite) lookUp(true); else where(); });
 /** Zeigt an den Modi, wo gerade jemand spielt. Höchstens eine Anfrage pro Minute und nur im Menü. */
 let asked = 0, online: Record<string, number> = {};
 async function crowd() {
@@ -339,4 +351,4 @@ void document.fonts.load('20px "Bowlby One"').finally(() => {
   // Erst das Menü zeigen, dann die Map bauen: so ist auch auf Ultra sofort etwas da
   showMenu(true); $('loading').hidden = false; requestAnimationFrame(() => setTimeout(() => { backdrop(); requestAnimationFrame(frame); }));
 });
-if (import.meta.env.DEV || q.has('test')) Object.assign(window, { cranker: { input, S, me, arsenal, get game() { return game; }, get view() { return view; }, start } });
+if (import.meta.env.DEV || q.has('test')) Object.assign(window, { cranker: { input, S, me, acc, arsenal, get game() { return game; }, get view() { return view; }, start } });
