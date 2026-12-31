@@ -16,6 +16,8 @@ import type { Shown } from './render/items';
 import type { View } from './render/view';
 import type { Settings } from './settings';
 
+/** Der Flammenwerfer zeigt Feuer statt Leuchtspuren */
+const FLAME = 10;
 type State = Extract<ServerMsg, { t: 'state' }>;
 
 /** Verbindet Eingabe, Vorhersage, Netz und Bild. Kennt keinen Unterschied zwischen online und Übung. */
@@ -60,7 +62,7 @@ export class Game {
     return [clamp(1 - d / 70, 0, 1) * (d < 0.5 ? 1 : 0.8), d < 0.5 ? 0 : -Math.sin(rel) * 0.8];
   }
 
-  /** gone: wen wir in diesem Augenblick zerlegt haben */
+  /** gone: wen wir in diesem Augenblick ausgeschaltet haben */
   private event(e: GameEvent, gone: number[]) {
     const name = (id: number) => this.info.get(id)?.name ?? '?', col = (id: number) => this.info.get(id)?.color ?? 0xefe3c8;
     if (e.e === 'shot') {
@@ -68,7 +70,7 @@ export class Game {
       const p = this.views.find((v) => v.id === e.id); if (!p) return;
       const [n, pan] = this.hear(p.x, p.z); this.sound.shot(e.w, n, pan); this.view.shot(e.id);
       const s = Math.sin(p.yaw), c = Math.cos(p.yaw), mx = p.x - s * 0.9 + c * 0.2, my = p.y + 1.15, mz = p.z - c * 0.9 - s * 0.2;
-      if (!WEAPONS[e.w].melee) for (let i = 0; i < e.p.length; i += 3) { this.view.fx.tracer(mx, my, mz, e.p[i], e.p[i + 1], e.p[i + 2], e.w === 2 || e.w === 16 ? 0.055 : 0.022); if (i < 9) this.view.fx.burst(e.p[i], e.p[i + 1], e.p[i + 2], 2, 0xcbb894, 1.6, 0.05, 0.3); }
+      if (e.w === FLAME) { const p0 = e.p.length >= 3 ? Math.hypot(e.p[0] - mx, e.p[1] - my, e.p[2] - mz) || 1 : 0; if (p0) this.view.fx.flame(mx, my, mz, (e.p[0] - mx) / p0, (e.p[1] - my) / p0, (e.p[2] - mz) / p0); } else if (!WEAPONS[e.w].melee) for (let i = 0; i < e.p.length; i += 3) { this.view.fx.tracer(mx, my, mz, e.p[i], e.p[i + 1], e.p[i + 2], e.w === 2 || e.w === 16 ? 0.055 : 0.022); if (i < 9) this.view.fx.burst(e.p[i], e.p[i + 1], e.p[i + 2], 2, 0xcbb894, 1.6, 0.05, 0.3); }
     } else if (e.e === 'boom') {
       this.view.fx.boom(e.x, e.y, e.z, e.r); const [n, pan] = this.hear(e.x, e.z); if (e.r === 0) { this.sound.clink(n, pan); return; } this.sound.boom(n, pan);
       const d = Math.hypot(e.x - this.move.x, e.y - this.move.y, e.z - this.move.z); this.shake = Math.max(this.shake, clamp(1 - d / 14, 0, 1) * 0.7);
@@ -85,22 +87,22 @@ export class Game {
       const from = e.by === this.id ? this.move : this.views.find((p) => p.id === e.by); this.view.fx.wreck(e.x, e.y + 0.9, e.z, col(e.id), from ? e.x - from.x : 0, from ? e.z - from.z : 0, e.head, e.by === this.id && e.id !== this.id);
       if (e.id === this.id) { this.sound.die(); this.killer = e.by; this.deathCam = { x: e.x, y: e.y, z: e.z }; }
       else if (e.by === this.id) {
-        this.sound.kill(chain, e.head); if (w && !w.melee && this.mode !== 'kette') this.sound.rewind(); this.hud.killed(name(e.id), e.head, col(e.id), this.s.flash); this.punch -= 0.035; this.buzz(35);
+        this.sound.kill(chain, e.head); if (w && !w.melee && this.mode !== 'gungame') this.sound.rewind(); this.hud.killed(name(e.id), e.head, col(e.id), this.s.flash); this.punch -= 0.035; this.buzz(35);
       }
     } else if (e.e === 'move') { if (e.id !== this.id) this.trick(e.k, e.x, e.y, e.z, e.n, 0.5); }
     else if (e.e === 'mode') this.news(e, name);
     else if (e.e === 'spawn' && e.id === this.id) { this.input.yaw = e.yaw; this.input.pitch = 0; this.input.slot = 0; this.pending = []; this.err = { x: 0, y: 0, z: 0 }; this.recoil = 0; this.bornAt = performance.now(); this.hud.spawned(); }
   }
 
-  /** Bild und Ton zu einem Kniff, für einen selbst und für alle anderen gleich */
+  /** Bild und Ton zu einem Trick, für einen selbst und für alle anderen gleich */
   private trick(k: number, x: number, y: number, z: number, n: number, power: number, mine = false) {
     const fx = this.view.fx, [near, pan] = mine ? [1, 0] : this.hear(x, z);
     if (k & Fx.BOUNCE) {
       const nx = Math.abs(n) === 1 ? n : 0, nz = Math.abs(n) === 2 ? n / 2 : 0;
-      fx.coil(x - nx * 0.38, y + 0.9, z - nz * 0.38, nx, 0, nz, 1.15); fx.burst(x - nx * 0.4, y + 0.8, z - nz * 0.4, 9, 0xffc861, 3.6, 0.05, 0.45, nx, 0.5, nz); this.sound.bounce(mine ? this.move.bounces - 1 : 0, near, pan);
+      fx.wave(x - nx * 0.38, y + 0.9, z - nz * 0.38, nx, 0, nz, 1.15); fx.burst(x - nx * 0.4, y + 0.8, z - nz * 0.4, 9, 0xffc861, 3.6, 0.05, 0.45, nx, 0.5, nz); this.sound.bounce(mine ? this.move.bounces - 1 : 0, near, pan);
     }
-    if (k & Fx.STAMP) { fx.coil(x, y + 0.05, z, 0, 1, 0, mine ? 2.4 + power : 1.2 + power, mine ? 0.1 : 0.25, 0.36, mine ? 1 : 3); fx.burst(x, y + 0.08, z, 6 + power * 10, 0xcbb894, 2.6, 0.09, 0.5); fx.dust(x, y + 0.1, z, 0, 0.3, 0, 0xcbb894); this.sound.stamp(power, near, pan); }
-    if (k & Fx.RELEASE) { fx.coil(x, y, z, 0, 1, 0, 0.8, 1.6, 0.4); this.sound.release(near, pan); }
+    if (k & Fx.STAMP) { fx.wave(x, y + 0.05, z, 0, 1, 0, mine ? 2.4 + power : 1.2 + power, 0.1, 0.36, mine ? 1 : 2); fx.burst(x, y + 0.08, z, 6 + power * 10, 0xcbb894, 2.6, 0.09, 0.5); fx.dust(x, y + 0.1, z, 0, 0.3, 0, 0xcbb894); this.sound.stamp(power, near, pan); }
+    if (k & Fx.RELEASE) { fx.wave(x, y, z, 0, 1, 0, 0.9, 0.5, 0.4); this.sound.release(near, pan); }
     if (k & Fx.DASH && !mine) { fx.burst(x, y + 0.7, z, 5, 0xefe3c8, 1.6, 0.06, 0.35); this.sound.dash(near * 0.7, pan); }
     if (k & Fx.HOT) fx.burst(x, y + 1, z, 16, 0xffcf33, 4.5, 0.06, 0.7);
   }
@@ -114,22 +116,22 @@ export class Game {
     if (f & Fx.STAMP) this.stepY -= 0.16 + m.press * 0.3;
     if (f & Fx.RELEASE) this.fov += (4 + press * 6) * kick;
     if (f & Fx.CLICK) this.sound.click(m.spinQ);
-    if (f & Fx.HOT) { this.sound.hot(); this.hud.dash(); this.hud.trick('Überdreht'); }
+    if (f & Fx.HOT) { this.sound.hot(); this.hud.dash(); this.hud.trick('Turbo'); }
     else if (f & Fx.LINK && m.hot === 0) { if (m.chain > 1) this.sound.link(m.chain); this.hud.trick(TRICK_NAMES[m.last]); }
     if (this.feats.teaching) { if (f & Fx.BOUNCE) this.feats.learn('BOUNCE'); if (f & Fx.STAMP) this.feats.learn('STAMP'); if (f & Fx.LINK && m.last === Trick.SPIN) this.feats.learn('SPIN'); }
   }
 
   private buzz(ms: number) { if (this.input.touch && this.s.shake > 0) navigator.vibrate?.(ms); }
 
-  /** Was in den Modi mit Schlüsseln, Feder und Rost passiert */
+  /** Was in den Modi mit Marken, Krone und Infektion passiert */
   private news(e: Extract<GameEvent, { e: 'mode' }>, name: (id: number) => string) {
     const me = e.id === this.id;
-    if (e.k === 'gold') { this.hud.note(me ? 'Die Feder ist dein: renn!' : `${name(e.id)} hat die Feder`); if (me) this.sound.stage(); else this.sound.clink(1, 0); }
-    else if (e.k === 'rust') { this.hud.note(me ? 'Du rostest! Steck alle an' : `${name(e.id)} rostet: Abstand halten`, 2.6); this.sound.bell(); }
-    else if (e.k === 'last') { this.hud.note(me ? 'Nur du hast noch Lack!' : `Nur ${name(e.id)} hat noch Lack`, 2.6); this.sound.bell(); }
+    if (e.k === 'gold') { this.hud.note(me ? 'Du hast die Krone: renn!' : `${name(e.id)} hat die Krone`); if (me) this.sound.stage(); else this.sound.clink(1, 0); }
+    else if (e.k === 'infected') { this.hud.note(me ? 'Du bist infiziert! Steck alle an' : `${name(e.id)} ist infiziert: Abstand halten`, 2.6); this.sound.bell(); }
+    else if (e.k === 'last') { this.hud.note(me ? 'Nur du bist noch gesund!' : `Nur ${name(e.id)} ist noch gesund`, 2.6); this.sound.bell(); }
     else if (!me) return;
-    else if (e.k === 'key') { this.hud.note(e.n >= MAX_KEYS ? 'Gürtel voll: ab zum Schließfach' : e.n === 1 ? 'Schlüssel geschnappt' : `${e.n} Schlüssel am Gürtel`); this.sound.clink(1, 0); }
-    else if (e.k === 'back') { this.hud.note('Schlüssel gerettet'); this.sound.clink(1, 0); }
+    else if (e.k === 'key') { this.hud.note(e.n >= MAX_KEYS ? 'Mehr geht nicht: ab zur Abgabe' : e.n === 1 ? 'Marke eingesammelt' : `${e.n} Marken dabei`); this.sound.clink(1, 0); }
+    else if (e.k === 'back') { this.hud.note('Marke gerettet'); this.sound.clink(1, 0); }
     else { this.hud.note(e.n === 1 ? '1 Punkt fürs Team' : `${e.n} Punkte fürs Team`, 2); this.sound.stage(); }
   }
 
@@ -149,9 +151,9 @@ export class Game {
   /** Wohin der Pfeil zeigt und was daran steht */
   private marker(list: RemoteState[], team: number): { x: number; y: number; z: number; text: string } | null {
     const s = this.state; if (!s || s.over) return null;
-    if (s.zone >= 0) return { ...this.map.zones[s.zone], text: this.mode === 'schluessel' ? 'Schließfach' : '' };
-    const f = s.items.find((i) => i.kind === 2); if (f) return { ...f, text: 'Goldene Feder' };
-    const chase = s.gold && s.gold !== this.id ? s.gold : this.mode === 'rost' && team === 0 && s.teams[1] === 1 ? s.players.find((p) => p.team === 1)?.id : 0;
+    if (s.zone >= 0) return { ...this.map.zones[s.zone], text: this.mode === 'marken' ? 'Abgabe' : '' };
+    const f = s.items.find((i) => i.kind === 2); if (f) return { ...f, text: 'Krone' };
+    const chase = s.gold && s.gold !== this.id ? s.gold : this.mode === 'infektion' && team === 0 && s.teams[1] === 1 ? s.players.find((p) => p.team === 1)?.id : 0;
     const p = chase ? list.find((q) => q.id === chase && q.alive) : null; return p ? { x: p.x, y: p.y, z: p.z, text: this.info.get(p.id)?.name ?? '' } : null;
   }
 
@@ -164,7 +166,7 @@ export class Game {
     this.pending = this.pending.filter((c) => c.seq > q.ack);
     this.move = q.move; this.gun = q.gun;
     if (!this.alive) { this.pending = []; return; }
-    if (this.mode === 'kette' && was && this.gun.weapons[0] !== gunBefore) { const up = LADDER.indexOf(this.gun.weapons[0]); this.hud.stage(up + 1, LADDER.length, WEAPONS[this.gun.weapons[0]].name); this.sound.stage(); }
+    if (this.mode === 'gungame' && was && this.gun.weapons[0] !== gunBefore) { const up = LADDER.indexOf(this.gun.weapons[0]); this.hud.stage(up + 1, LADDER.length, WEAPONS[this.gun.weapons[0]].name); this.sound.stage(); }
     for (const c of this.pending) { stepMove(this.move, c, this.world, WEAPONS[this.gun.weapons[this.gun.slot]].speed); if (stepGun(this.gun, (c.buttons & Btn.FIRE) !== 0, (c.buttons & Btn.RELOAD) !== 0, c.slot, DT)) recoilPush(this.move, c.yaw, c.pitch, WEAPONS[this.gun.weapons[this.gun.slot]]); }
     this.move.fx = 0;
     const dx = px - this.move.x, dy = py - this.move.y, dz = pz - this.move.z, d = Math.hypot(dx, dy, dz);
@@ -208,7 +210,7 @@ export class Game {
       // Funken am Gegner sofort zeigen. Ob es zählt, sagt erst der Server: Trefferzeichen, Zahl und Ton kommen nur von ihm
       for (const p of this.views) { if (!p.alive || p.shield || (team >= 0 && this.info.get(p.id)?.team === team)) continue; const q = box(m.x, ey, m.z, dx, dy, dz, p.x, p.y, p.z, HALF_W, heightOf(p)); if (q < t) { foe = true; if (w.pierce) { if (i < 4) this.view.fx.burst(m.x + dx * q, ey + dy * q, m.z + dz * q, 4, 0xfff0c4, 4, 0.03, 0.18, 0, 0.3, 0, 6); } else t = q; } }
       const x = m.x + dx * t, y = ey + dy * t, z = m.z + dz * t;
-      if (!w.melee) this.view.fx.tracer(m.x + rx * k + fx * 0.7, ey - 0.14 + fy * 0.7, m.z + rz * k + fz * 0.7, x, y, z, w.id === 2 || w.pierce ? 0.05 : 0.018);
+      if (w.id === FLAME) { if (i === 0) this.view.fx.flame(m.x + rx * k + fx * 0.9, ey - 0.14 + fy * 0.9, m.z + rz * k + fz * 0.9, dx, dy, dz); } else if (!w.melee) this.view.fx.tracer(m.x + rx * k + fx * 0.7, ey - 0.14 + fy * 0.7, m.z + rz * k + fz * 0.7, x, y, z, w.id === 2 || w.pierce ? 0.05 : 0.018);
       if (foe && !w.pierce) { if (i < 4) this.view.fx.burst(x, y, z, 4, 0xfff0c4, 4, 0.03, 0.18, -dx, 0.3, -dz, 6); return; }
       if (h.solid && i < 3) this.view.fx.dust(x + h.nx * 0.08, y + h.ny * 0.08, z + h.nz * 0.08, h.nx, h.ny, h.nz, h.solid.color);
       if (h.solid && i < 5) this.view.fx.burst(x + h.nx * 0.04, y + h.ny * 0.04, z + h.nz * 0.04, 4, h.solid.color, 1.8, 0.055, 0.45, h.nx, h.ny + 0.3, h.nz);
@@ -261,7 +263,7 @@ export class Game {
 
   /** Im Gun Game die nächste Waffe, sonst die andere in der Tasche. */
   private nextName(): string {
-    if (this.mode !== 'kette') return WEAPONS[this.gun.weapons[1 - this.gun.slot]]?.name ?? '';
+    if (this.mode !== 'gungame') return WEAPONS[this.gun.weapons[1 - this.gun.slot]]?.name ?? '';
     const i = LADDER.indexOf(this.gun.weapons[0]); return i + 1 < LADDER.length ? `danach ${WEAPONS[LADDER[i + 1]].name}` : 'letzte Waffe';
   }
   private look = 0; private lookName = '';

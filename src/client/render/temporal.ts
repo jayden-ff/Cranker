@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 /**
- * Gedächtnisbild: jedes Bild wird mit weniger Punkten und leicht verschobenem Raster gezeichnet und in ein volles Bild
+ * TAA: jedes Bild wird mit weniger Punkten und leicht verschobenem Raster gezeichnet und in ein volles Bild
  * einsortiert, das sich die letzten Bilder merkt. Steht etwas still, sammelt sich mehr Schärfe an als bei echter 1,5-facher Auflösung.
  * Für Bewegung wird jeder Punkt an seinen alten Platz zurückgerechnet: die Karte über die Tiefe, Figuren (sie tragen
  * eine Marke im Alphakanal) mit ihrem eigenen Versatz, die Waffe klebt am Bildschirm. Was nicht mehr passt, wird an die Nachbarn angeglichen.

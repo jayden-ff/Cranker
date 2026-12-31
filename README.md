@@ -1,6 +1,6 @@
 # Cranker
 
-Schneller Arena-Shooter im Browser mit aufziehbaren Blechfiguren. Eigene Maps, Waffen, Figuren, Texturen und Sounds; Grafik und Ton entstehen komplett im Code.
+Schneller Arena-Shooter im Browser. Eigene Maps, Waffen, Figuren, Texturen und Sounds; Grafik und Ton entstehen komplett im Code.
 
 ## Starten
 
@@ -21,9 +21,9 @@ npm test
 
 Der Server entscheidet über Bewegung, Treffer, Leben und Punkte. Der Client schickt nur Eingaben und sagt die eigene Bewegung voraus.
 
-Movement-Kniffe (Abpraller, Stempel, Drehwurm, Überdreht) stehen mit allen Stellschrauben in `src/shared/movement.ts`. Jede Map braucht `area`: die Innenseite der Außenmauern, darüber hinaus kommt keine Figur.
+Movement-Tricks (Abpraller, Stampfer, Drehung, Turbo) stehen mit allen Stellschrauben in `src/shared/movement.ts`. Jede Map braucht `area`: die Innenseite der Außenmauern, darüber hinaus kommt keine Figur.
 
-Level, Aufträge und Werkstatt liegen nur im Browser (`src/client/profile.ts`). Neue Aufsätze und Schlüssel: Name und Level in `src/shared/looks.ts`, Form in `src/client/render/figures.ts`.
+Level, Aufträge und Aussehen liegen nur im Browser (`src/client/profile.ts`). Neue Köpfe, Outfits und Sachen für den Rücken: Name und Level in `src/shared/looks.ts`, Form in `src/client/render/fighter.ts`.
 
 ## Auf Cloudflare
 

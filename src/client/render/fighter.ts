@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { backOf, headOf, outfitOf } from '../../shared/looks';
 import type { RemoteState } from '../../shared/protocol';
-import { gunGeometry, MUZZLE } from './figures';
+import { WEAPONS } from '../../shared/weapons';
+import { gunGeometry, MUZZLE } from './guns';
 import { isFine, Parts, setFine } from './geo';
 import { MOVING } from './temporal';
 
@@ -338,11 +339,13 @@ function geometry(color: number, look: number, near: boolean) {
 export function looseHelmet() {
   const w = 0xffffff, t: Tint = { main: w, deep: w, pale: w, glow: w, skin: w }, s = new Skin().on(0); HEADS[0](s, t); const g = s.build(); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); return g.translate(0, -1.6, 0);
 }
+/** Kurze Waffen und das Messer: beide Hände am Griff */
+export const short = (weapon: number) => MUZZLE[weapon] < 0.45 || !!WEAPONS[weapon].melee;
 /** Hände und Ärmel für die Ich-Ansicht: rechte Faust am Griff, linke unter dem Lauf */
-export function gloves(color: number) {
+export function gloves(color: number, near = false) {
   const t = tint(color), out = new Parts();
   // Lage der Faust und wohin der Unterarm von ihr aus zeigt
-  for (const [k, x, y, z, dx, dy, dz] of [[1, 0, -0.06, 0.06, 0.28, -0.62, 0.78], [-1, -0.02, -0.03, -0.285, -0.55, -0.72, 0.5]]) {
+  for (const [k, x, y, z, dx, dy, dz] of [[1, 0, -0.06, 0.06, 0.28, -0.62, 0.78], near ? [-1, -0.055, -0.085, 0.03, -0.6, -0.6, 0.55] : [-1, -0.02, -0.03, -0.285, -0.55, -0.72, 0.5]]) {
     const s = new Skin(); fist(s, BLACK, 0, 0, 0, k); s.tube(DARK, KNIT, [[0.03, 0.05, 0.054], [0.055, 0.056, 0.06], [0.085, 0.052, 0.056]]).tube(t.main, CLOTH, [[0.07, 0.056, 0.06], [0.14, 0.068, 0.072], [0.26, 0.074, 0.08], [0.42, 0.085, 0.09]]).tube(LIGHT, CLOTH, [[0.1, 0.066, 0.07], [0.26, 0.078, 0.084], [0.42, 0.089, 0.094]], k * 1.57 - 0.25, k * 1.57 + 0.25);
     const g = s.build(); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); g.translate(0, 0.055, 0); out.merge(g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx, dy, dz).normalize()), new THREE.Vector3(1.15, 1.15, 1.15))));
   }
@@ -438,7 +441,7 @@ export class Figure {
     this.bones[B.HEAD].position.set(0, NECK - 1 + breath * 0.003, 0).applyQuaternion(chestQ).add(chest); headQ.setFromEuler(e.set(r.pitch * 0.75 + lerp(0, 0.12, crouch), -0.05, shake * 0.6 - 0.05)); this.bones[B.HEAD].quaternion.copy(headQ);
 
     // Waffe vor der rechten Schulter, beim Zielen näher am Auge
-    gunQ.setFromEuler(e.set(r.pitch + this.kick * 0.07 - run * 0.06 * (r.aim ? 0 : 1), 0.02, roll * 0.5)); const len = MUZZLE[r.weapon], small = len < 0.45;
+    gunQ.setFromEuler(e.set(r.pitch + this.kick * 0.07 - run * 0.06 * (r.aim ? 0 : 1), 0.02, roll * 0.5)); const len = MUZZLE[r.weapon], small = short(r.weapon);
     gun.set(0.13, 0.33, 0).applyQuaternion(chestQ).add(chest); D.set(small ? -0.04 : 0, (r.aim ? 0.0 : -0.09) + breath * 0.004 + Math.sin(this.phase * 2) * 0.012 * run, (small ? -0.38 : -0.31) + this.kick * 0.05).applyQuaternion(gunQ); gun.add(D);
     this.gun.position.copy(gun); this.gun.quaternion.copy(gunQ);
     if (this.weapon !== r.weapon) { this.weapon = r.weapon; this.gun.geometry = gunGeometry(r.weapon); }

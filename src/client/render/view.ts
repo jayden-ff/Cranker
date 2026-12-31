@@ -88,7 +88,7 @@ export class View {
         const w = new Water(new THREE.PlaneGeometry(420, 420), { textureWidth: 1024, textureHeight: 1024, waterNormals: this.waves!, sunDirection: new THREE.Vector3(...l.sun).normalize(), sunColor: l.sunColor, waterColor: 0x0a3a42, fog: true });
         const wm = w.material as THREE.ShaderMaterial; wm.fragmentShader = WATER_FRAGMENT; wm.uniforms.tShore = { value: (this.shore = shoreMap(def)) }; wm.uniforms.tN = { value: this.noise ??= noiseMap() };
         w.rotation.x = -Math.PI / 2; w.position.y = l.water.y; this.water = w;
-        // Mit Gedächtnisbild genügt der Wasserspiegel jedes zweite Bild: er wird an seiner alten Stelle abgelesen
+        // Mit TAA genügt der Wasserspiegel jedes zweite Bild: er wird an seiner alten Stelle abgelesen
         if (g.msaa === 1) { const f = w.onBeforeRender; w.onBeforeRender = (...a) => { if (this.n < 3 || this.n % 2) f.apply(w, a); else wm.uniforms.eye.value.copy(this.cam.position); }; }
       } else this.water = waterMesh(def, g, this.waves);
       sc.add(this.water);
@@ -116,7 +116,7 @@ export class View {
     const r = this.renderer, pm = new THREE.PMREMGenerator(r), rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(0.1, 300, rt), gun = this.gun.root.visible; this.gun.root.visible = false; cc.position.set(-15, 5, 14); cc.update(r, sc); this.gun.root.visible = gun;
     const e = pm.fromCubemap(rt.texture); this.env?.dispose(); this.env = e; sc.environment = e.texture; sc.environmentIntensity = 0.85; rt.dispose(); pm.dispose();
   }
-  /** Ausstellungsstück für die Werkstatt im Menü */
+  /** Ausstellungsstück für die Profil im Menü */
   show(o: { look: number; color: number; x: number; y: number; z: number; yaw: number } | null) {
     if (this.doll && (!o || this.doll.look !== o.look || this.doll.color !== o.color || !this.doll.root.parent)) { this.doll.dispose(); this.doll = null; }
     if (!o) return; if (!this.doll) { this.doll = new Figure(this.bodyMat, this.figMat, o.color, this.gfx.shadows > 1, o.look); this.scene.add(this.doll.root); }

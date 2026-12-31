@@ -3,9 +3,9 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 const tmp = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
 
-/** Metall und Rauheit zu festen Farben: Messing, Stahl, Kupfer, Gummi, Holz, Glas. Alles andere ist Lack. */
+/** Metall und Rauheit zu festen Farben: Messing, Stahl, Kupfer, Gummi, Holz, Glas. Alles andere ist lackiert. */
 const PBR: Record<number, [number, number]> = {
-  0xc9962f: [1, 0.3], 0xc98f2e: [1, 0.36], 0x7b868c: [1, 0.34], 0xc06a35: [1, 0.3], 0x1d2b30: [0, 0.62], 0x26343a: [0.6, 0.55], 0x9a6638: [0, 0.7], 0xcfa06a: [0, 0.9], 0x6a4a30: [0, 0.95],
+  0xc9962f: [1, 0.3], 0xc98f2e: [1, 0.36], 0x7b868c: [1, 0.34], 0xc06a35: [1, 0.3], 0x1d2b30: [0, 0.62], 0x26343a: [0.6, 0.55], 0x9a6638: [0, 0.7], 0x23272b: [0.45, 0.48], 0x5a636a: [0.9, 0.38], 0xa48c66: [0, 0.75], 0x57623f: [0, 0.72], 0x6a4a30: [0, 0.95],
   0x2a4b54: [0.35, 0.06], 0xbfe6ea: [0, 0.05], 0xe9dcc0: [0, 0.6],
 };
 let fine = false;

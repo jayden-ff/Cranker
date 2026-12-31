@@ -6,13 +6,13 @@ import { clamp } from './math';
  * Das Movement läuft auf Server und Client mit exakt demselben Code.
  *
  * Grundidee: Tempo ist eine Ressource. Rutschen, Springen und Wandsprünge halten den Schwung,
- * und Schwung zieht die Feder auf. Eine aufgezogene Feder entlädt sich als Federstoß.
+ * und Schwung lädt Energie. Die Energie entlädt sich als Dash.
  *
- * Vier Kniffe bauen darauf auf:
- * - Abpraller: ein Federstoß gegen eine Wand wirft einen zurück, mit Tempo und einem Teil der Spannung.
- * - Stempel: Rutschen in der Luft lässt einen fallen und staucht die Feder, der nächste Sprung oder Federstoß gibt die Wucht zurück.
- * - Drehwurm: wer sich im Flug um sich selbst dreht, zieht sich auf wie mit dem Schlüssel.
- * - Überdreht: fünf verschiedene Kniffe am Stück lösen für kurze Zeit die Bremse.
+ * Vier Tricks bauen darauf auf:
+ * - Abpraller: ein Dash gegen eine Wand wirft einen zurück, mit Tempo und einem Teil der Energie.
+ * - Stampfer: Rutschen in der Luft lässt einen fallen und sammelt Wucht, der nächste Sprung oder Dash gibt sie zurück.
+ * - Drehung: wer sich im Flug um sich selbst dreht, lädt Energie.
+ * - Turbo: fünf verschiedene Tricks am Stück lösen für kurze Zeit die Bremse.
  */
 export const Move = {
   RUN: 8.6,
@@ -40,7 +40,7 @@ export const Move = {
   DASH_SPEED: 17,
   DASH_COST: 0.5,
   DASH_CD: 0.35,
-  /** so lange nach dem Federstoß prallt man noch ab */
+  /** so lange nach dem Dash prallt man noch ab */
   BOUNCE_TIME: 0.5,
   /** und so lange nach einem Abpraller den nächsten */
   BOUNCE_AGAIN: 0.7,
@@ -50,7 +50,7 @@ export const Move = {
   BOUNCES: 3,
   DIVE: 9,
   DIVE_HEIGHT: 1.9,
-  /** ab dieser Fallgeschwindigkeit staucht die Landung die Feder; ein normaler Sprung bleibt darunter */
+  /** ab dieser Fallgeschwindigkeit sammelt die Landung Wucht; ein normaler Sprung bleibt darunter */
   PRESS_MIN: 9.5,
   PRESS_TIME: 0.5,
   PRESS_UP: 6,
@@ -74,15 +74,15 @@ export interface MoveState {
   slideCd: number;
   dashCd: number;
   wallT: number; wallX: number; wallZ: number; wallJumps: number;
-  /** Federspannung 0..1 */
+  /** Energie 0..1 */
   spring: number;
   prev: number;
   /** Blickrichtung im letzten Schritt, Drehung seit dem Absprung und gezählte Vierteldrehungen */
   yaw: number; spin: number; spinQ: number;
-  /** gestauchte Feder 0..1 und wie lange sie noch hält */
+  /** gesammelte Wucht 0..1 und wie lange sie noch hält */
   press: number; pressT: number;
   dashT: number; bounceT: number; bounces: number;
-  /** Kniffe am Stück, Restzeit, die letzten beiden Kniffe und die Restzeit von Überdreht */
+  /** Tricks am Stück, Restzeit, die letzten beiden Tricks und die Restzeit von Turbo */
   chain: number; chainT: number; last: number; last2: number; hot: number;
   /** nur für Effekte: was in diesem Schritt passiert ist */
   fx: number;
@@ -91,7 +91,7 @@ export interface MoveState {
 export const Fx = { JUMP: 1, LAND: 2, SLIDE: 4, DASH: 8, WALLJUMP: 16, VAULT: 32, BOUNCE: 64, STAMP: 128, DIVE: 256, RELEASE: 512, CLICK: 1024, TWIST: 2048, LINK: 4096, HOT: 8192 } as const;
 
 export const Trick = { SLIDE: 1, WALL: 2, VAULT: 3, DASH: 4, BOUNCE: 5, STAMP: 6, SPIN: 7 } as const;
-export const TRICK_NAMES = ['', 'Rutscher', 'Wandsprung', 'Hochzieher', 'Federstoß', 'Abpraller', 'Stempel', 'Drehwurm'];
+export const TRICK_NAMES = ['', 'Rutscher', 'Wandsprung', 'Hochzieher', 'Dash', 'Abpraller', 'Stampfer', 'Drehung'];
 
 export const newMove = (x = 0, y = 0, z = 0): MoveState => ({
   x, y, z, vx: 0, vy: 0, vz: 0, grounded: false, crouched: false, sliding: false,
@@ -104,7 +104,7 @@ export const heightOf = (s: { crouched: boolean }) => (s.crouched ? HEIGHT_CROUC
 
 const wind = (s: MoveState, by: number) => { s.spring = clamp(s.spring + by, 0, 1); };
 
-/** Hängt einen Kniff an die Kette. Nur Abwechslung zählt: was unter den letzten beiden war, bringt nichts. */
+/** Hängt einen Trick an die Kette. Nur Abwechslung zählt: was unter den letzten beiden war, bringt nichts. */
 function link(s: MoveState, k: number): boolean {
   if (s.chainT > 0 && (k === s.last || k === s.last2)) return false;
   s.chain = s.chainT > 0 ? Math.min(99, s.chain + 1) : 1;
@@ -115,7 +115,7 @@ function link(s: MoveState, k: number): boolean {
   return true;
 }
 
-/** Drehung im Flug: jede Vierteldrehung rastet einmal ein, ab der halben zieht sie die Feder auf. */
+/** Drehung im Flug: jede Vierteldrehung rastet einmal ein, ab der halben lädt sie Energie. */
 function twist(s: MoveState, yaw: number) {
   let d = yaw - s.yaw; d -= Math.PI * 2 * Math.round(d / (Math.PI * 2));
   s.yaw = yaw;
@@ -179,7 +179,7 @@ export function stepMove(s: MoveState, cmd: Cmd, w: World, speedMul: number) {
   let speed = Math.hypot(s.vx, s.vz);
   const wantCrouch = (b & Btn.CROUCH) !== 0;
   if (pressed & Btn.CROUCH && !s.grounded && s.coyote === 0 && s.vy > -Move.DIVE) {
-    // Stempel: nur mit genug Luft nach unten, damit Ducken kurz vor der Landung weiter zum Rutschen führt
+    // Stampfer: nur mit genug Luft nach unten, damit Ducken kurz vor der Landung weiter zum Rutschen führt
     const drop = s.y - w.floor(s.x, s.y + 0.02, s.z);
     if (drop > Move.DIVE_HEIGHT && drop < 40) { s.vy = -Move.DIVE; s.dashT = 0; s.fx |= Fx.DIVE; }
   }
@@ -197,7 +197,7 @@ export function stepMove(s: MoveState, cmd: Cmd, w: World, speedMul: number) {
   } else if (s.crouched && w.free(s.x, s.y, s.z, HEIGHT)) s.crouched = false;
   if (s.sliding && (!wantCrouch || speed < 3.6)) s.sliding = false;
 
-  // Federstoß
+  // Dash
   if (pressed & Btn.DASH && s.dashCd === 0 && s.spring >= Move.DASH_COST) {
     let dx = wx, dz = wz;
     if (wl === 0) { dx = -sin; dz = -cos; }
@@ -302,7 +302,7 @@ export function stepMove(s: MoveState, cmd: Cmd, w: World, speedMul: number) {
     }
   }
 
-  // Schwung zieht die Feder auf
+  // Schwung lädt Energie
   speed = Math.hypot(s.vx, s.vz);
   wind(s, (0.045 + Math.max(0, speed - Move.RUN) * 0.055 + (s.hot > 0 ? 0.12 : 0)) * DT);
 }

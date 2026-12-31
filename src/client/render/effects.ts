@@ -66,8 +66,8 @@ export class Effects {
     for (let i = 0; i < 64; i++) { this.trace.setMatrixAt(i, ZERO); this.tr.push({ a: new THREE.Vector3(), b: new THREE.Vector3(), t: 0, w: 0 }); }
     this.bits.frustumCulled = this.trace.frustumCulled = false;
     for (let i = 0; i < 6; i++) { const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb35a).multiplyScalar(glow ? 2 : 1), ...add })); mesh.visible = false; this.booms.push({ mesh, t: 0, r: 3 }); this.group.add(mesh); }
-    this.ballMats = [0xffa040, 0x59d0d6, 0xf1e4c4, 0xe8573d].map((k, i) => new THREE.MeshBasicMaterial({ color: new THREE.Color(k).multiplyScalar(glow && i === 0 ? 2.4 : 1) }));
-    // Federwindungen: Ringe, die bei Kniffen aufspringen. Ein Draw-Call, und nur solange welche zu sehen sind
+    this.ballMats = [0xffa040, 0x59d0d6, 0x4d5a38, 0x8f7bff].map((k, i) => new THREE.MeshBasicMaterial({ color: new THREE.Color(k).multiplyScalar(glow && i % 3 === 0 ? 2.4 : 1) }));
+    // Druckwellen: Ringe, die bei Tricks aufgehen. Ein Draw-Call, und nur solange welche zu sehen sind
     this.rings = new THREE.InstancedMesh(new THREE.TorusGeometry(1, 0.028, level ? 5 : 3, level ? 26 : 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb545).multiplyScalar(glow ? 1.2 : 0.9), ...add }), RINGS);
     this.rings.frustumCulled = this.rings.visible = false;
     for (let i = 0; i < RINGS; i++) { this.rings.setMatrixAt(i, ZERO); this.ring.push({ p: new THREE.Vector3(), n: new THREE.Vector3(), t: 0, max: 1, r0: 0, r1: 0, go: 0 }); }
@@ -99,10 +99,12 @@ export class Effects {
   }
   /** Staubwolke am Einschlag */
   dust(x: number, y: number, z: number, nx: number, ny: number, nz: number, color: number) { const l = c.set(color); this.smoke?.puff(x, y, z, nx * 1.4, ny * 1.4 + 0.2, nz * 1.4, 0.7, 0.28, 0.4, 0.25 + (l.r + l.g + l.b) / 3 * 0.8); }
+  /** Feuerstoß des Flammenwerfers in Richtung (dx, dy, dz) */
+  flame(x: number, y: number, z: number, dx: number, dy: number, dz: number) { this.burst(x, y, z, 2, 0xff8a2a, 7, 0.17, 0.3, dx * 2.4, dy * 2.8, dz * 2.4, -3); this.burst(x, y, z, 1, 0xffdc6a, 8, 0.1, 0.22, dx * 2.4, dy * 2.8, dz * 2.4, -3); }
   tracer(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w = 0.02) { const t = this.tr[this.th]; this.th = (this.th + 1) % 64; t.a.set(ax, ay, az); t.b.set(bx, by, bz); t.t = 0.09; t.w = w; }
-  /** Windungen, die sich entlang (nx, ny, nz) auseinanderziehen */
-  coil(x: number, y: number, z: number, nx: number, ny: number, nz: number, r: number, reach = 1.1, life = 0.32, turns = 3) {
-    for (let i = 0; i < turns; i++) { const o = this.ring[this.rh]; this.rh = (this.rh + 1) % RINGS; o.p.set(x, y, z); o.n.set(nx, ny, nz).normalize(); o.max = o.t = life * (1 + i * 0.12); o.r0 = r * 0.5; o.r1 = r * (1 - i * 0.2); o.go = reach * i / 2; }
+  /** Druckwelle: flache Ringe quer zu (nx, ny, nz) */
+  wave(x: number, y: number, z: number, nx: number, ny: number, nz: number, r: number, reach = 0.15, life = 0.32, turns = 2) {
+    for (let i = 0; i < turns; i++) { const o = this.ring[this.rh]; this.rh = (this.rh + 1) % RINGS; o.p.set(x, y, z); o.n.set(nx, ny, nz).normalize(); o.max = o.t = life * (1 + i * 0.12); o.r0 = r * 0.5; o.r1 = r * (1 - i * 0.35); o.go = reach * i; }
     this.rings.visible = true;
   }
   boom(x: number, y: number, z: number, r = 3.4) {

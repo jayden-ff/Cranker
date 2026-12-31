@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { World, type Solid } from '../src/shared/collision';
 import { Btn, type Cmd } from '../src/shared/constants';
 import { MAP_IDS } from '../src/shared/maps';
-import { GOLD, keyPoints, MAX_KEYS, MODE_IDS, MODES, RUST_DELAY, type ModeId } from '../src/shared/modes';
+import { GOLD, keyPoints, MAX_KEYS, MODE_IDS, MODES, INFECT_DELAY, type ModeId } from '../src/shared/modes';
 import { heightOf, newMove, stepMove, type MoveState } from '../src/shared/movement';
 import { decodeCmds, decodeSnap, encodeCmds, type ServerMsg } from '../src/shared/protocol';
 import { Room } from '../src/shared/room';
@@ -34,7 +34,7 @@ describe('Movement', () => {
     run(s, w, 1200, (i) => { if (i % 40 === 0) side = -side; yaw += side * 0.03; return cmd(Btn.JUMP | (side > 0 ? Btn.L : Btn.R), yaw); });
     expect(speed(s)).toBeGreaterThan(10); expect(speed(s)).toBeLessThan(24);
   });
-  it('Federstoß kostet Spannung', () => {
+  it('Dash kostet Energie', () => {
     const w = new World([floor]), s = start(); s.spring = 1;
     run(s, w, 1, () => cmd(Btn.F | Btn.DASH)); expect(speed(s)).toBeGreaterThan(15); expect(s.spring).toBeLessThan(0.6);
   });
@@ -70,7 +70,7 @@ describe('Raum', () => {
   it('lehnt kaputte und zu viele Eingaben ab', () => {
     expect(decodeCmds(new ArrayBuffer(5))).toBeNull();
     expect(decodeCmds(encodeCmds([{ ...cmd(0), yaw: NaN }]))).toBeNull();
-    const room = new Room({ id: 'T', map: 'federwerk', mode: 'ffa', fill: 1, botSkill: 0, rotate: false, seed: 1 });
+    const room = new Room({ id: 'T', map: MAP_IDS[0], mode: 'ffa', fill: 1, botSkill: 0, rotate: false, seed: 1 });
     const p = room.join('Schnell', 0, null, () => {}); let seq = 0; const x = p.move.x;
     // 10-faches Tempo senden: der Server darf höchstens das Zeitbudget ausführen
     for (let i = 0; i < 60; i++) { for (let k = 0; k < 2; k++) room.receive(p.id, encodeCmds(Array.from({ length: 10 }, () => ({ ...cmd(Btn.F, -Math.PI / 2), seq: ++seq })))); room.step(); }
@@ -80,13 +80,13 @@ describe('Raum', () => {
 
 describe('Gun Game', () => {
   it('hat 20 verschiedene Waffen in der Reihe', () => {
-    expect(new Set(LADDER).size).toBe(20); expect(LADDER.length).toBe(MODES.kette.goal);
+    expect(new Set(LADDER).size).toBe(20); expect(LADDER.length).toBe(MODES.gungame.goal);
     WEAPONS.forEach((w, i) => expect(w.id).toBe(i)); expect(new Set(WEAPONS.map((w) => w.name)).size).toBe(WEAPONS.length);
     expect(WEAPONS[LADDER[19]].melee).toBe(true);
   });
   it.each(LADDER.map((id, stage) => [WEAPONS[id].name, stage] as const))('Bots treffen mit %s', (_n, stage) => {
     const id = LADDER[stage]; let own = 0;
-    const room = new Room({ id: 'T', map: 'federwerk', mode: 'kette', fill: 8, botSkill: 0.7, rotate: false, seed: 11 });
+    const room = new Room({ id: 'T', map: MAP_IDS[0], mode: 'gungame', fill: 8, botSkill: 0.7, rotate: false, seed: 11 });
     room.join('Zuschauer', 0, null, (d) => { if (typeof d === 'string') { const m = JSON.parse(d); if (m.t === 'ev') for (const e of m.l) if (e.e === 'kill' && e.w === id && e.by !== e.id) own++; } });
     for (let i = 0; i < 30 * 45 && !own; i++) {
       for (const p of room.players.values()) if (p.stage !== stage) { p.stage = p.score = stage; p.gun = newGun(id, -1); }
@@ -95,7 +95,7 @@ describe('Gun Game', () => {
     expect(own).toBeGreaterThan(0);
   });
   it('wer mit der letzten Waffe trifft, gewinnt', () => {
-    const room = new Room({ id: 'T', map: 'salzhafen', mode: 'kette', fill: 8, botSkill: 1, rotate: false, seed: 4 });
+    const room = new Room({ id: 'T', map: 'salzhafen', mode: 'gungame', fill: 8, botSkill: 1, rotate: false, seed: 4 });
     room.join('Ich', 0, null, () => {});
     for (let i = 0; i < 30 * 590 && !room.over; i++) room.step();
     const best = Math.max(...[...room.players.values()].map((p) => p.stage));
@@ -106,16 +106,16 @@ describe('Gun Game', () => {
 
 /** Leerer Raum mit zwei Menschen und allem, was der Server ihnen schickt */
 function duel(mode: ModeId, n = 2) {
-  const room = new Room({ id: 'T', map: 'federwerk', mode, fill: 1, botSkill: 0, rotate: false, seed: 3 }), news: string[] = []; let state: Extract<ServerMsg, { t: 'state' }> | null = null;
+  const room = new Room({ id: 'T', map: MAP_IDS[0], mode, fill: 1, botSkill: 0, rotate: false, seed: 3 }), news: string[] = []; let state: Extract<ServerMsg, { t: 'state' }> | null = null;
   const all = Array.from({ length: n }, (_, i) => room.join('P' + i, 0, null, (d) => { if (i || typeof d !== 'string') return; const m = JSON.parse(d) as ServerMsg; if (m.t === 'state') state = m; else if (m.t === 'ev') for (const e of m.l) if (e.e === 'mode') news.push(e.k); }));
   const die = (p: (typeof all)[number], by: (typeof all)[number] | null) => (room as unknown as { kill(a: unknown, b: unknown, w: number, h: boolean): void }).kill(p, by, 0, false);
   const go = (p: (typeof all)[number], o: { x: number; y: number; z: number }) => Object.assign(p.move, { x: o.x, y: o.y, z: o.z, vx: 0, vy: 0, vz: 0 });
   return { room, all, news, die, go, state: () => state! };
 }
 
-describe('Schlüsseldienst', () => {
-  it('Schlüssel fallen, werden eingesammelt und im Schließfach abgegeben', () => {
-    const { room, all: [a, b], die, go, news, state } = duel('schluessel'); expect(a.team).not.toBe(b.team);
+describe('Marken sammeln', () => {
+  it('Marken fallen, werden eingesammelt und abgegeben', () => {
+    const { room, all: [a, b], die, go, news, state } = duel('marken'); expect(a.team).not.toBe(b.team);
     b.carry = 2; die(b, a); expect(b.carry).toBe(0);
     expect(room.items.filter((i) => i.kind === b.team).length).toBe(1); expect(room.items.filter((i) => i.kind === a.team).length).toBe(2);
     go(a, room.items[0]); room.step();
@@ -124,38 +124,38 @@ describe('Schlüsseldienst', () => {
     expect(room.teams[a.team]).toBe(keyPoints(3)); expect(a.carry).toBe(0); expect(state().teams[a.team]).toBe(6);
   });
   it('mehr als fünf passen nicht an den Gürtel', () => {
-    const { room, all: [a, b], die, go } = duel('schluessel'); a.carry = MAX_KEYS; die(b, a); go(a, room.items[0]); room.step();
+    const { room, all: [a, b], die, go } = duel('marken'); a.carry = MAX_KEYS; die(b, a); go(a, room.items[0]); room.step();
     expect(a.carry).toBe(MAX_KEYS); expect(room.items.length).toBe(1);
   });
-  it('wer abstürzt, verliert den Schlüssel auf begehbaren Boden', () => {
-    const { room, all: [a] , go } = duel('schluessel'); go(a, { x: a.move.x, y: -50, z: a.move.z }); room.step();
+  it('wer abstürzt, verliert die Marke auf begehbaren Boden', () => {
+    const { room, all: [a] , go } = duel('marken'); go(a, { x: a.move.x, y: -50, z: a.move.z }); room.step();
     expect(a.alive).toBe(false); expect(room.items[0].y).toBeGreaterThan(-1);
   });
 });
 
-describe('Goldene Feder', () => {
+describe('Krone', () => {
   it('zählt nur beim Rennen und wechselt den Besitzer', () => {
-    const { room, all: [a, b], die, go, state } = duel('feder'); go(a, room.items[0]); room.step();
+    const { room, all: [a, b], die, go, state } = duel('krone'); go(a, room.items[0]); room.step();
     expect(room.gold).toBe(a.id); expect(state().players.find((p) => p.id === a.id)!.color).toBe(GOLD);
     for (let i = 0; i < 30; i++) room.step(); expect(a.score).toBe(0);
     for (let i = 0; i < 30; i++) { a.move.vx = 8; room.step(); } expect(a.score).toBeCloseTo(1, 1);
     die(a, b); expect(room.gold).toBe(0); go(b, room.items[0]); room.step(); expect(room.gold).toBe(b.id);
   });
   it('bleibt im Spiel, wenn der Träger geht', () => {
-    const { room, all: [a, b], go } = duel('feder'); go(a, room.items[0]); go(b, room.map.spawns[0]); room.step(); room.leave(a.id); room.step();
+    const { room, all: [a, b], go } = duel('krone'); go(a, room.items[0]); go(b, room.map.spawns[0]); room.step(); room.leave(a.id); room.step();
     expect(room.gold).toBe(0); expect(room.items.filter((i) => i.kind === 2).length).toBe(1);
   });
 });
 
-describe('Rostbefall', () => {
-  it('einer rostet nach der Schonzeit und steckt an, bis keiner mehr Lack hat', () => {
-    const { room, all, die, news } = duel('rost', 3); expect(all.every((p) => p.team === 1)).toBe(true);
-    for (let i = 0; i < 30 * (RUST_DELAY + 1); i++) room.step();
+describe('Infektion', () => {
+  it('einer ist nach der Schonzeit infiziert und steckt an, bis keiner mehr gesund ist', () => {
+    const { room, all, die, news } = duel('infektion', 3); expect(all.every((p) => p.team === 1)).toBe(true);
+    for (let i = 0; i < 30 * (INFECT_DELAY + 1); i++) room.step();
     const rust = all.filter((p) => p.team === 0); expect(rust.length).toBe(1); expect(WEAPONS[rust[0].gun.weapons[0]].melee).toBe(true);
-    const [x, y] = all.filter((p) => p.team === 1); die(x, rust[0]); expect(x.team).toBe(0); room.step(); expect(news).toEqual(['rust', 'last']); expect(room.over).toBeNull();
-    die(y, x); room.step(); expect(room.over).toBe('Alles verrostet');
+    const [x, y] = all.filter((p) => p.team === 1); die(x, rust[0]); expect(x.team).toBe(0); room.step(); expect(news).toEqual(['infected', 'last']); expect(room.over).toBeNull();
+    die(y, x); room.step(); expect(room.over).toBe('Alle sind infiziert');
   });
-  it('Lack gewinnt, wenn die Zeit um ist', () => {
-    const { room } = duel('rost', 3); for (let i = 0; i < 30 * (MODES.rost.time + 1) && !room.over; i++) room.step(); expect(room.over).toBe('Der Lack hat gehalten');
+  it('Überlebende gewinnen, wenn die Zeit um ist', () => {
+    const { room } = duel('infektion', 3); for (let i = 0; i < 30 * (MODES.infektion.time + 1) && !room.over; i++) room.step(); expect(room.over).toBe('Die Überlebenden gewinnen');
   });
 });

@@ -11,7 +11,7 @@ export interface Gfx {
   /** Farbstimmung, Schärfe, Korn und Farbsaum am Rand */
   film: boolean;
   grass: 0 | 1 | 2;
-  /** 1: Gedächtnisbild (aus mehreren Bildern zusammengesetzt), 4 und 8: Mehrfach-Abtastung */
+  /** 1: TAA (aus mehreren Bildern zusammengesetzt), 4 und 8: Mehrfach-Abtastung */
   msaa: 0 | 1 | 4 | 8;
   water: 0 | 1 | 2;
   particles: 0 | 1 | 2;
@@ -29,7 +29,7 @@ export const PRESET_NAMES: Record<Preset, string> = { potato: 'Potato', niedrig:
 
 export const ACTIONS = {
   vor: ['KeyW', 'Vorwärts'], zurueck: ['KeyS', 'Rückwärts'], links: ['KeyA', 'Links'], rechts: ['KeyD', 'Rechts'],
-  sprung: ['Space', 'Springen'], rutschen: ['ShiftLeft', 'Rutschen / Ducken'], stoss: ['KeyE', 'Federstoß'],
+  sprung: ['Space', 'Springen'], rutschen: ['ShiftLeft', 'Rutschen / Ducken'], stoss: ['KeyE', 'Dash'],
   laden: ['KeyR', 'Nachladen'], waffe1: ['Digit1', 'Hauptwaffe'], waffe2: ['Digit2', 'Zweitwaffe'], tafel: ['Tab', 'Punktetafel'],
 } as const;
 export type Action = keyof typeof ACTIONS;
