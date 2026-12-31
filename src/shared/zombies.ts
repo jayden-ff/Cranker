@@ -146,6 +146,11 @@ export class Horde {
   /** Jemand steigt ein. Wer später kommt, darf die verpassten Upgrades nachholen */
   enter(p: Player) { p.run = newRun(); p.perks = NO_PERKS; p.maxHp = 100; p.side = -1; p.run.due = Math.min(8, Math.max(1, this.wave)); this.deal(p); }
 
+  /** Zurück nach einem Abbruch: mit allem, was man schon hatte */
+  resume(p: Player, run: Run, side: number) { p.run = run; p.side = side; p.perks = perksOf(run.lv); p.maxHp = 100 + run.lv[U.HP] * 25; this.deal(p); }
+  /** Gespeicherten Durchlauf fortsetzen: diese Welle ist geschafft */
+  jump(wave: number) { this.wave = Math.max(0, wave); this.pause = 12; }
+
   // ---- Upgrades ----
 
   private deal(p: Player) {

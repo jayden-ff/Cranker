@@ -3,6 +3,7 @@ import { World } from './collision';
 import { Btn, DT, EYE, HALF_W, HEAD_H, LEAN_OUT, MAX_HP, REGEN_DELAY, REGEN_RATE, RESPAWN_TIME, SERVER_HZ, type Cmd } from './constants';
 import { getMap, MAP_IDS, type MapDef, type MapId, type Zone } from './maps';
 import { anyLook, cleanLook, skullOf } from './looks';
+import { Lobby, type Saved } from './lobby';
 import { clamp, dirFrom, lerp, rng } from './math';
 import { GOLD, GOLD_SPEED, keyPoints, MAX_KEYS, MODES, INFECT_DELAY, INFECT_HP, INFECT_RESPAWN, MIX, ZONE_TIME, type ModeId } from './modes';
 import { eyeOf, Fx, heightOf, newMove, stepMove, type MoveState } from './movement';
@@ -36,6 +37,8 @@ export interface Player {
   queue: Cmd[]; budget: number; ack: number;
   hist: (Pose & { tick: number; alive: boolean })[];
   events: GameEvent[];
+  /** Platz im Raum / Menü offen / Sekunden ohne Eingabe / Tick des letzten Seitenwechsels */
+  seat?: string; idle?: boolean; quiet?: number; swapped?: number;
 }
 
 interface Projectile { id: number; owner: Player; w: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; bounce: number; /** Restzeit als schwarzes Loch */ hole: number }
@@ -43,6 +46,7 @@ interface Projectile { id: number; owner: Player; w: number; x: number; y: numbe
 export interface MatchResult { token: string; name: string; kills: number; deaths: number; won: boolean }
 export interface RoomOptions {
   id: string; map: MapId; mode: ModeId; fill: number; botSkill: number; rotate: boolean; seed: number;
+  /** öffentlich: ohne Gastgeber, der Modus bleibt */ open?: boolean;
   onResult?: (r: MatchResult[]) => void;
 }
 
@@ -69,14 +73,21 @@ export class Room {
   map!: MapDef; world!: World; mode: ModeId;
   time = 0; teams: [number, number] = [0, 0]; over: string | null = null; next = 0;
   zone = -1; holder = -1; items: (Item & { life: number })[] = []; gold = 0;
-  private horde: Horde | null = null; private party: Rules | null = null; private turn = -1; private nav!: Nav; private projectiles: Projectile[] = []; private pid = 0; private nextId = 1;
+  horde: Horde | null = null; readonly lobby = new Lobby(this); private was: ModeId | null = null; private party: Rules | null = null; private turn = -1; private nav!: Nav; private projectiles: Projectile[] = []; private pid = 0; private nextId = 1;
   private rnd: () => number; private zoneT = 0; private events: GameEvent[] = []; private dirty = true;
   private itemId = 0; private goldAt = { x: 0, y: 0, z: 0 }; private lastOne = false;
 
-  constructor(readonly opt: RoomOptions) {
+  constructor(readonly opt: RoomOptions, saved?: Saved, round = true) {
     this.rnd = rng(opt.seed);
-    this.mode = opt.mode;
+    this.mode = opt.mode; if (saved && opt.mode === 'mix') this.turn = (MIX.indexOf(saved.now) + MIX.length - 1) % MIX.length;
     this.load(opt.map);
+    if (saved) this.lobby.load(saved, round);
+  }
+  random() { return this.rnd(); }
+  /** Neue Runde im selben Raum, auch mit einem anderen Modus */
+  start(mode: ModeId, map: MapId) {
+    this.opt.mode = this.mode = mode; this.load(map);
+    for (const p of this.players.values()) this.msg(p, { t: 'round', map: this.map.id as MapId, mode: this.mode });
   }
 
   get humans() { let n = 0; for (const p of this.players.values()) if (!p.bot && !p.mob) n++; return n; }
@@ -96,15 +107,26 @@ export class Room {
     if (this.mode === 'infektion') for (const p of this.players.values()) p.team = 1;
     for (const p of [...this.players.values()]) if (p.mob) this.players.delete(p.id);
     this.horde = this.mode === 'zombies' ? new Horde(this, this.nav, this.rnd, this.opt.botSkill) : null;
+    this.party = null; this.lobby.reset(); if (this.was && this.was !== this.mode) this.regroup(); this.was = this.mode; if (this.humans) this.fillBots();
     if (this.horde) for (const p of this.players.values()) this.horde.enter(p); else for (const p of this.players.values()) { p.form = 0; this.rules(p, NO_PERKS); }
     this.party = rulesFor(this, this.nav, this.rnd);
     for (const p of this.players.values()) { p.kills = p.deaths = p.score = p.streak = p.stage = p.carry = 0; this.spawn(p); }
     this.dirty = true;
   }
 
+  /** Nach einem Moduswechsel: nichts aus dem alten Modus mitnehmen und die Seiten neu aufteilen */
+  private regroup() {
+    const l = [...this.players.values()].sort((a, b) => Number(!!a.bot) - Number(!!b.bot) || this.rnd() - 0.5), all = this.mode === 'zombies' || this.mode === 'infektion';
+    l.forEach((p, i) => {
+      p.team = all ? 1 : i % 2; if (this.mode === 'krone' && p.color === MUSTARD) p.color = COLORS.find((c) => c !== MUSTARD && !l.some((q) => q.color === c)) ?? COLORS[0];
+      p.run = null; p.perks = NO_PERKS; p.maxHp = MAX_HP; p.side = -1; if (!this.horde) this.plain(p);
+    });
+  }
+  private plain(p: Player) { this.msg(p, { t: 'perks', k: NO_PERKS, maxHp: MAX_HP, lv: [], offer: null, more: 0 }); }
+
   // ---- Spieler ----
 
-  join(name: string, primary: number, token: string | null, send: ((d: string | ArrayBuffer) => void) | null, bot: Bot | null = null, look = 0): Player {
+  join(name: string, primary: number, token: string | null, send: ((d: string | ArrayBuffer) => void) | null, bot: Bot | null = null, look = 0, seat = ''): Player {
     let id = this.nextId;
     while (this.players.has(id)) id = (id % 250) + 1;
     this.nextId = (id % 250) + 1;
@@ -113,10 +135,12 @@ export class Room {
       id, name, bot, token, send, look: cleanLook(look), team: this.newTeam(), color: COLORS.find((c) => !used.has(c) && !(this.mode === 'krone' && c === MUSTARD)) ?? COLORS[id % COLORS.length],
       move: newMove(), gun: newGun(0), yaw: 0, pitch: 0, buttons: 0, hp: MAX_HP, alive: true, respawn: 0, hurtAgo: 99, shield: 0,
       primary: PRIMARIES.includes(primary) ? primary : 0, kills: 0, deaths: 0, score: 0, streak: 0, stage: 0, carry: 0,
-      heat: { id: 0, n: 0, tick: 0 }, mob: null, run: null, form: 0, perks: NO_PERKS, maxHp: MAX_HP, side: -1, queue: [], budget: 6, ack: 0, hist: [], events: [],
+      heat: { id: 0, n: 0, tick: 0 }, mob: null, run: null, form: 0, perks: NO_PERKS, maxHp: MAX_HP, side: -1, queue: [], budget: 6, ack: 0, hist: [], events: [], seat,
     };
-    this.players.set(id, p);
-    this.horde?.enter(p); this.party?.enter?.(p); this.spawn(p);
+    this.players.set(id, p); const old = bot ? undefined : this.lobby.find(seat, token);
+    if (this.horde) this.horde.enter(p); else if (!bot) this.plain(p);
+    this.party?.enter?.(p); if (!bot) this.lobby.joined(p); this.spawn(p);
+    if (this.lobby.fallen(p, old)) { p.alive = false; p.hp = 0; p.respawn = 1; }
     if (!bot) {
       this.fillBots();
       this.msg(p, { t: 'welcome', id, map: this.map.id as MapId, mode: this.mode, tick: this.tick, room: this.opt.id });
@@ -126,7 +150,7 @@ export class Room {
   }
 
   leave(id: number) {
-    if (!this.players.delete(id)) return;
+    const p = this.players.get(id); if (!p) return; if (!p.bot && !p.mob) this.lobby.left(p); this.players.delete(id);
     this.projectiles = this.projectiles.filter((q) => q.owner.id !== id);
     if (this.humans > 0) this.fillBots();
     this.dirty = true;
@@ -169,17 +193,17 @@ export class Room {
   }
 
   private fillBots() {
-    if (this.mode === 'zombies') return;
+    if (this.mode === 'zombies') { for (const p of [...this.players.values()]) if (p.bot) this.players.delete(p.id); return; }
     while (this.players.size < this.opt.fill) {
       const used = new Set([...this.players.values()].map((p) => p.name));
       const free = BOT_NAMES.filter((n) => !used.has(n));
       const bot = new Bot(clamp(this.opt.botSkill + (this.rnd() - 0.5) * Math.min(0.3, this.opt.botSkill), 0, 1), rng(Math.floor(this.rnd() * 1e9)));
       this.join(free[Math.floor(this.rnd() * free.length)] ?? 'Spieler', Math.floor(this.rnd() * PRIMARIES.length), null, null, bot, anyLook(() => this.rnd()));
     }
-    if (this.players.size > this.opt.fill) {
+    while (this.players.size > this.opt.fill) {
       const count = [0, 0]; for (const p of this.players.values()) count[p.team]++;
       const bots = [...this.players.values()].filter((p) => p.bot).sort((a, b) => count[b.team] - count[a.team]);
-      if (bots[0]) this.players.delete(bots[0].id);
+      if (!bots[0]) break; this.players.delete(bots[0].id);
     }
   }
 
@@ -230,6 +254,7 @@ export class Room {
     if (m?.t === 'ping' && typeof m.at === 'number') this.msg(p, { t: 'pong', at: m.at });
     else if (m?.t === 'pick') this.horde?.pick(p, m.i);
     else if (m?.t === 'loadout') { if (PRIMARIES.includes(m.primary)) p.primary = m.primary; const look = cleanLook(m.look ?? p.look); if (look !== p.look) { p.look = look; this.dirty = true; } }
+    else if (m && typeof m === 'object') this.lobby.receive(p, m);
   }
 
   msg(p: Player, m: ServerMsg) { p.send?.(JSON.stringify(m)); }
@@ -245,7 +270,11 @@ export class Room {
       else {
         // Zeitbudget: im Schnitt höchstens 60 Schritte pro Sekunde, kurze Aussetzer dürfen aufholen.
         p.budget = Math.min(p.budget + 2.04, 24);
-        while (p.queue.length && p.budget >= 1) { p.budget--; const c = p.queue.shift()!; p.ack = c.seq; if (p.alive) this.run(p, c); }
+        p.quiet = (p.quiet ?? 0) + dt;
+        // Menü offen oder Runde vorbei: die Figur steht von selbst still und fällt auch zu Ende
+        if (p.idle || this.over) { for (const c of p.queue) p.ack = c.seq; p.queue.length = 0; if (p.alive) for (let i = 0; i < 2; i++) this.run(p, { seq: 0, buttons: 0, yaw: p.yaw, pitch: p.pitch, slot: p.gun.slot, viewTick: this.tick }); }
+        // Pakete kommen stoßweise an. Gleichmäßig abarbeiten, sonst ruckelt die Figur bei den anderen
+        for (let n = Math.max(2, Math.ceil(p.queue.length / 2)); n > 0 && p.queue.length && p.budget >= 1; n--) { p.budget--; const c = p.queue.shift()!; p.ack = c.seq; if (c.buttons || c.yaw !== p.yaw) p.quiet = 0; if (p.alive) this.run(p, c); }
       }
       if (!p.alive) {
         // Bei den Zombie-Wellen steht man erst nach der Welle wieder auf
@@ -588,11 +617,10 @@ export class Room {
     const mode = MODES[this.mode];
     if (this.horde && !this.over) { this.horde.step(dt); this.time = Math.max(0, this.horde.pause); return; }
     if (this.over) {
+      if (!this.lobby.votes.length) this.lobby.open();
       this.next -= dt;
       if (this.next <= 0) {
-        const i = MAP_IDS.indexOf(this.map.id as MapId);
-        this.load(this.opt.rotate && !this.horde ? MAP_IDS[(i + 1) % MAP_IDS.length] : (this.map.id as MapId));
-        for (const p of this.players.values()) this.msg(p, { t: 'round', map: this.map.id as MapId, mode: this.mode });
+        const c = this.lobby.result(); this.start(c.mode, c.map);
       }
       return;
     }
@@ -633,12 +661,14 @@ export class Room {
     });
     let state: string | null = null;
     if (this.dirty || this.tick % SERVER_HZ === 0) {
-      const players: PlayerInfo[] = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: teams ? p.team : -1, bot: !!p.bot, kills: p.kills, deaths: p.deaths, score: Math.floor(p.score), drone: p.run?.lv[U.DRONE] || undefined, color: teams && !this.horde ? sides[p.team].color : p.id === this.gold ? (this.mode === 'bombe' ? BOMB_RED : GOLD) : p.color, carry: p.carry, look: this.shape(p) }));
+      const players: PlayerInfo[] = [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: teams ? p.team : -1, bot: !!p.bot, idle: p.idle || undefined, kills: p.kills, deaths: p.deaths, score: Math.floor(p.score), drone: p.run?.lv[U.DRONE] || undefined, color: teams && !this.horde ? sides[p.team].color : p.id === this.gold ? (this.mode === 'bombe' ? BOMB_RED : GOLD) : p.color, carry: p.carry, look: this.shape(p) }));
       state = JSON.stringify({ t: 'state', players, time: Math.max(0, this.time), teams: [Math.floor(this.teams[0]), Math.floor(this.teams[1])], zone: this.zone, holder: this.holder, over: this.over, tick: this.tick, next: this.next, items: this.items.map(({ id, kind, x, y, z }) => ({ id, kind, x, y, z })), gold: this.gold, wave: this.horde ? { n: this.horde.wave, left: this.horde.left, pause: this.horde.pause > 0 } : undefined, party: this.party?.state?.() } satisfies ServerMsg);
       this.dirty = false;
     }
+    const lobby = this.lobby.dirty ? JSON.stringify({ t: 'room', ...this.lobby.info() } satisfies ServerMsg) : null; this.lobby.dirty = false;
     for (const p of this.players.values()) {
       if (p.send) {
+        if (lobby) p.send(lobby);
         if (state) p.send(state);
         if (this.events.length || p.events.length) this.msg(p, { t: 'ev', l: [...this.events, ...p.events] });
         p.send(encodeSnap({ tick: this.tick, ack: p.ack, hp: Math.max(0, p.hp), respawn: Math.max(0, p.respawn), move: p.move, gun: p.gun, players: remotes.filter((r) => r.id !== p.id), projectiles: this.projectiles }));

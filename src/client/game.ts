@@ -4,7 +4,7 @@ import { getMap, type MapDef, type MapId } from '../shared/maps';
 import { clamp, dirFrom, lerp, wrapAngle } from '../shared/math';
 import { GOLD_SPEED, MAX_KEYS, MODES, type ModeId } from '../shared/modes';
 import { eyeOf, Fx, newMove, stepMove, Trick, TRICK_NAMES, type MoveState } from '../shared/movement';
-import { encodeCmds, type GameEvent, type PlayerInfo, type RemoteState, type ServerMsg, type Snapshot } from '../shared/protocol';
+import { encodeCmds, type ClientMsg, type GameEvent, type PlayerInfo, type RemoteState, type ServerMsg, type Snapshot } from '../shared/protocol';
 import { hitFigure, shotDirs } from '../shared/room';
 import { LADDER, magOf, newGun, NO_PERKS, recoilPush, stepGun, WEAPONS, type GunState, type Perks } from '../shared/weapons';
 import { isBoss, isMob, KINDS, scaleOf } from '../shared/zombies';
@@ -24,6 +24,7 @@ import type { Settings } from './settings';
 /** Der Flammenwerfer zeigt Feuer statt Leuchtspuren */
 const FLAME = 10;
 type State = Extract<ServerMsg, { t: 'state' }>;
+export type RoomState = Extract<ServerMsg, { t: 'room' }>;
 
 /** Verbindet Eingabe, Vorhersage, Netz und Bild. Kennt keinen Unterschied zwischen online und Übung. */
 export class Game {
@@ -37,34 +38,51 @@ export class Game {
   private punch = 0; private twist = 0; private bornAt = 0; private dealt = new Map<number, { sum: number; at: number }>();
   private perks: Perks = NO_PERKS; private maxHp = 100; private lv: number[] = []; private offer: number[] | null = null; private growlT = 1; private ticker = new Ticker();
   /** 1 bis 3 nehmen eine Karte, statt die Waffe zu wechseln */
-  private onKey = (e: KeyboardEvent) => { const i = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code) % 3; if (!this.offer || i < 0 || !this.input.locked) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) this.pick(i); };
+  private onKey = (e: KeyboardEvent) => {
+    const v = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code); if (this.state?.over && v >= 0 && this.input.locked) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) this.vote(v); return; }
+    const i = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code) % 3; if (!this.offer || i < 0 || !this.input.locked) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) this.pick(i); };
   private pick = (i: number) => { if (!this.offer?.[i] && this.offer?.[i] !== 0) return; this.offer = null; this.hud.cards(null, [], 0, false, this.pick); this.sound.pickup(); this.conn.send(JSON.stringify({ t: 'pick', i })); };
+  /** Stand des Raums für das Menü, eigene Stimme, Verbindung gerade weg, Menü offen */
+  lobby: RoomState | null = null; ballot = -1; private away = false; private idle = false; private folk: Map<number, string> | null = null;
+  onRoom: () => void = () => {}; onUpdate: () => void = () => {};
+  vote = (i: number) => { if (!this.lobby?.vote[i]) return; this.ballot = i; this.sound.pickup(); this.say({ t: 'vote', i }); this.showVote(); };
+  say(m: ClientMsg) { this.conn.send(JSON.stringify(m)); }
+  private showVote() { this.hud.vote(this.lobby?.vote ?? [], this.ballot, this.input.touch, this.vote); this.onRoom(); }
   private stateAt = 0; closed = false; onLoad: () => void = () => {}; onEnd: (why: string) => void = () => {};
 
   get local() { return this.conn.local; }
   constructor(private conn: Conn, private view: View, private input: Input, private hud: Hud, private sound: Sound, private s: Settings, private feats: Feats) {
-    conn.onMsg = (m) => this.msg(m); conn.onSnap = (q) => this.snap(q); conn.onClose = (w) => { if (!this.closed) this.onEnd(w); }; addEventListener('keydown', this.onKey, true); hud.cards(null, [], 0, false, this.pick);
+    conn.onStatus = (t) => { this.away = !!t; this.hud.link(t); }; conn.onUpdate = () => this.onUpdate();
+    hud.vote([], -1, false, this.vote); hud.link(null); conn.onMsg = (m) => this.msg(m); conn.onSnap = (q) => this.snap(q); conn.onClose = (w) => { if (!this.closed) this.onEnd(w); }; addEventListener('keydown', this.onKey, true); hud.cards(null, [], 0, false, this.pick);
   }
   setView(v: View) { this.view = v; }
-  close() { this.closed = true; removeEventListener('keydown', this.onKey, true); this.hud.cards(null, [], 0, false, this.pick); this.feats.close(); this.conn.close(); }
+  close() { this.closed = true; removeEventListener('keydown', this.onKey, true); this.hud.cards(null, [], 0, false, this.pick); this.hud.link(null); this.feats.close(); this.conn.close(); }
   loadout(p: number, look: number) { this.conn.send(JSON.stringify({ t: 'loadout', primary: p, look })); }
 
   private load(map: MapId, mode: ModeId) {
-    this.map = getMap(map); this.world = new World(this.map.solids, ...this.map.area); this.mode = mode; this.snaps = []; this.pending = []; this.views = []; this.hasClock = false;
+    this.map = getMap(map); this.world = new World(this.map.solids, ...this.map.area); this.mode = mode; this.snaps = []; this.pending = []; this.out = []; this.views = []; this.hasClock = false; this.idle = false; this.folk = null; this.dealt.clear();
     this.view.load(this.map, this.world, this.s.gfx); this.onLoad();
   }
 
   private msg(m: ServerMsg) {
     if (m.t === 'welcome') { this.id = m.id; this.room = m.room; this.load(m.map, m.mode); }
+    else if (m.t === 'room') { if (!m.vote.length) this.ballot = -1; this.lobby = m; this.showVote(); }
     else if (m.t === 'round') { this.load(m.map, m.mode); this.feats.reset(); this.sound.bell(); }
     else if (m.t === 'state') {
-      const was = this.state?.over; this.state = m; this.stateAt = performance.now(); this.info = new Map(m.players.map((p) => [p.id, p])); if (m.over && !was) { this.sound.bell(); this.feats.over(m, this.id, this.mode); }
+      const was = this.state?.over; this.state = m; this.crowd(m); this.onRoom(); this.stateAt = performance.now(); this.info = new Map(m.players.map((p) => [p.id, p])); if (m.over && !was) { this.sound.bell(); this.feats.over(m, this.id, this.mode); }
       const z = m.zone >= 0 ? this.map.zones[m.zone] : null; this.view.setZone(z, [0xd8432b, 0x2a78b5, 0xffffff][m.holder] ?? 0xe3a72f);
     } else if (m.t === 'perks') { this.perks = m.k; this.maxHp = m.maxHp; this.lv = m.lv; this.offer = m.offer; this.hud.cards(m.offer, m.lv, m.more, this.input.touch, this.pick);
     } else if (m.t === 'ev') {
       const mine = m.l.filter((e) => e.e === 'kill' && e.by === this.id && e.id !== this.id).map((e) => (e as { id: number }).id);
       for (const e of m.l) this.event(e, mine);
     }
+  }
+
+  /** Wer dazukommt oder geht, steht kurz im Bild */
+  private crowd(m: State) {
+    const now = new Map(m.players.filter((p) => !p.bot && !isMob(p.look)).map((p) => [p.id, p.name])), old = this.folk; this.folk = now; if (!old) return;
+    const names = new Set(old.values()); for (const [id, n] of now) if (!old.has(id) && id !== this.id && !names.has(n)) { this.hud.line(n, 'ist dabei'); this.sound.pickup(); }
+    const left = new Set(now.values()); for (const n of old.values()) if (!left.has(n)) this.hud.line(n, 'ist weg');
   }
 
   private hear(x: number, z: number): [number, number] {
@@ -216,8 +234,10 @@ export class Game {
   private tick() {
     const m = this.move, keys = this.input.take(), buttons = this.perks.still ? 0 : keys;
     const c: Cmd = { seq: ++this.seq, buttons, yaw: this.input.yaw, pitch: clamp(this.input.pitch + this.recoil, -1.55, 1.55), slot: this.input.slot, viewTick: this.viewTick };
-    this.out.push(c); if (this.out.length >= CMDS_PER_PACKET) { this.conn.send(encodeCmds(this.out)); this.out = []; }
-    if (!this.alive || this.state?.over) return;
+    if (this.idle === this.input.locked) { this.idle = !this.input.locked; this.out = []; this.say({ t: 'pause', on: this.idle }); }
+    // Wer raus ist, Pause macht oder die Tafel ansieht, schickt nichts. Das schont das Kontingent
+    if (this.idle || this.away || !this.alive || this.state?.over) { this.out = []; this.pending = []; this.prev.x = m.x; this.prev.y = m.y; this.prev.z = m.z; return; }
+    this.out.push(c); if (this.out.length >= (this.local ? 2 : CMDS_PER_PACKET)) { this.conn.send(encodeCmds(this.out)); this.out = []; }
     this.pending.push(c); if (this.pending.length > 90) this.pending.shift();
     this.prev.x = m.x; this.prev.y = m.y; this.prev.z = m.z;
     const y = m.y, press = m.press, g = this.gun, rel = g.reload, w0 = WEAPONS[g.weapons[g.slot]];
@@ -267,8 +287,9 @@ export class Game {
   frame(dt: number) {
     // Übung wartet, bis die Map steht. Online läuft die Runde ohne uns weiter.
     if (!this.view.ready && this.conn.local && this.id) return;
-    this.conn.update(dt); if (!this.map || !this.id) return;
-    this.acc = Math.min(this.acc + dt, 0.15); while (this.acc >= DT) { this.acc -= DT; this.tick(); }
+    // Allein hält das Menü das Spiel an
+    const held = this.local && !this.input.locked && !!this.id; this.conn.update(held ? 0 : dt); if (!this.map || !this.id) return;
+    if (!held) this.acc = Math.min(this.acc + dt, 0.15); while (this.acc >= DT) { this.acc -= DT; this.tick(); }
     const { list, proj } = this.interpolate(); this.views = list;
     const me = this.info.get(this.id), team = me?.team ?? -1, v = this.view, cam = v.cam, m = this.move, k = this.acc / DT, w = WEAPONS[this.gun.weapons[this.gun.slot]];
     if (this.state?.wave) this.moan(dt, list);
@@ -306,6 +327,9 @@ export class Game {
       spring: m.spring, speed, scoped, aim, spread: (w.spread + w.moveSpread * Math.min(1.6, speed / 8.6)) / (cam.fov * Math.PI / 180) * innerHeight, mode: MODES[this.mode], state: st, time: st ? Math.max(0, st.time - (st.over ? 0 : (performance.now() - this.stateAt) / 1000)) : 0, next: st?.over ? Math.max(0, st.next - (performance.now() - this.stateAt) / 1000) : 0,
       id: this.id, team, color: me?.color ?? 0xefe3c8, board: this.input.board || !!st?.over, cam, zone: this.marker(list, team), running: speed > GOLD_SPEED, chain: m.chain, hot: m.hot, ping: this.conn.ping, room: this.room, target: this.lookedAt(list), line: st ? partyLine(st, this.id, this.mode, (performance.now() - this.stateAt) / 1000) : null,
     });
+    // Namen über Mitspielern, auch durch Wände: so findet man sich wieder
+    const crew = MODES[this.mode].teams ? list.filter((p) => { const i = this.info.get(p.id); return p.alive && !!i && !i.bot && i.team === team && !isMob(i.look); }) : [];
+    this.hud.tags(crew.map((p) => ({ id: p.id, x: p.x, y: p.y, z: p.z, name: this.info.get(p.id)!.name, hp: p.hp })), cam);
     v.render(dt);
   }
 
