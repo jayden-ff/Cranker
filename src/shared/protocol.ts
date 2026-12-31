@@ -1,5 +1,5 @@
 import type { Cmd } from './constants';
-import type { GunState } from './weapons';
+import type { GunState, Perks } from './weapons';
 import type { MoveState } from './movement';
 import type { MapId } from './maps';
 import type { ModeId } from './modes';
@@ -8,9 +8,11 @@ import type { ModeId } from './modes';
 export type ClientMsg =
   | { t: 'join'; name: string; primary: number; token?: string; look?: number }
   | { t: 'loadout'; primary: number; look?: number }
+  /** Upgrade-Karte nehmen */
+  | { t: 'pick'; i: number }
   | { t: 'ping'; at: number };
 
-export interface PlayerInfo { id: number; name: string; team: number; bot: boolean; kills: number; deaths: number; score: number; color: number; look?: number; /** eingesammelte Marken */ carry: number }
+export interface PlayerInfo { id: number; name: string; team: number; bot: boolean; kills: number; deaths: number; score: number; color: number; look?: number; /** eingesammelte Marken */ carry: number; /** Stufe der Drohne */ drone?: number }
 
 /** Ereignisse eines Server-Ticks */
 export type GameEvent =
@@ -26,17 +28,21 @@ export type GameEvent =
   | { e: 'spawn'; id: number; yaw: number }
   /** Trick eines Spielers: k = Fx-Bits, n = Wandrichtung beim Abpraller (±1 in x, ±2 in z) */
   | { e: 'move'; id: number; k: number; x: number; y: number; z: number; n: number }
+  /** Zombie taucht aus dem Boden auf; Druckwelle am Boden */
+  | { e: 'rise' | 'stomp'; x: number; y: number; z: number; r: number }
   | { e: 'mode'; k: ModeNews; id: number; n: number };
 
-/** Marke genommen, eigene gerettet, abgegeben; Krone genommen; infiziert, letzter Gesunder */
-export type ModeNews = 'key' | 'back' | 'bank' | 'gold' | 'infected' | 'last';
+/** Marke genommen, eigene gerettet, abgegeben; Krone genommen; infiziert, letzter Gesunder; Welle, Bosswelle, Pause, zweite Chance */
+export type ModeNews = 'key' | 'back' | 'bank' | 'gold' | 'infected' | 'last' | 'wave' | 'boss' | 'rest' | 'second';
 /** Liegt auf der Map: Marke von Team 0 oder 1, 2 = Krone */
 export interface Item { id: number; kind: number; x: number; y: number; z: number }
 
 export type ServerMsg =
   | { t: 'welcome'; id: number; map: MapId; mode: ModeId; tick: number; room: string }
   | { t: 'round'; map: MapId; mode: ModeId }
-  | { t: 'state'; players: PlayerInfo[]; time: number; teams: [number, number]; zone: number; holder: number; over: string | null; tick: number; next: number; items: Item[]; /** Träger der Krone, 0 = keiner */ gold: number }
+  | { t: 'state'; players: PlayerInfo[]; time: number; teams: [number, number]; zone: number; holder: number; over: string | null; tick: number; next: number; items: Item[]; /** Träger der Krone, 0 = keiner */ gold: number; /** Zombie-Wellen: Nummer, übrige Zombies, gerade Pause */ wave?: { n: number; left: number; pause: boolean } }
+  /** Upgrades: Werte für die Vorhersage, Stufen, Karten zur Wahl und wie viele Runden danach noch kommen */
+  | { t: 'perks'; k: Perks; maxHp: number; lv: number[]; offer: number[] | null; more: number }
   | { t: 'ev'; l: GameEvent[] }
   | { t: 'pong'; at: number };
 
