@@ -228,7 +228,7 @@ export class Horde {
 
   private place(alive: Player[]): { x: number; y: number; z: number } {
     const { nodes, main } = this.nav, w = this.room.world; let best = nodes[main[0]], bs = -Infinity;
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < (this.room.map.big ? 60 : 26); i++) {
       const k = main[Math.floor(this.rnd() * main.length)], n = nodes[k], c = this.flow.cost[k]; if (!Number.isFinite(c)) continue;
       let near = Infinity, seen = 0; for (const p of alive) { near = Math.min(near, Math.hypot(p.move.x - n.x, p.move.z - n.z)); if (w.sees(p.move.x, p.move.y + EYE, p.move.z, n.x, n.y + 1.4, n.z)) seen = 1; }
       const s = -Math.abs(c - 26) - seen * 14 - (near < 12 ? (12 - near) * 9 : 0) + this.rnd() * 9; if (s > bs) { bs = s; best = n; }

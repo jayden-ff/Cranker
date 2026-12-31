@@ -197,14 +197,16 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
   const deco = new Parts(true), bulbs = new Parts(), bulbs2 = new Parts();
   for (const d of map.decor) {
     const s = d.s ?? 1, c = d.color ?? 0x888888, rot = (d.rot ?? 0) * Math.PI / 2, dark = shade(c, 0.55), h = d.h ?? 1, x = d.x, y = d.y, z = d.z;
-    const big = ['sign', 'reaktor', 'lok', 'riesenrad', 'zelt', 'wasserturm', 'urwaldbaum'].includes(d.kind);
+    const big = ['sign', 'reaktor', 'windrad', 'wasserfall', 'lok', 'riesenrad', 'zelt', 'wasserturm', 'urwaldbaum'].includes(d.kind);
     if (!g.decor && !big) continue;
     if (drawDecor(d, deco, bulbs2)) continue;
     switch (d.kind) {
-      case 'riesenrad': case 'reaktor': {
+      case 'riesenrad': case 'reaktor': case 'windrad': {
         // Dreht sich als Ganzes. Wirft keinen Schatten, der sich bewegen müsste.
         const p = new Parts(), l = new Parts(), o = new THREE.Group(); let at = 0;
-        if (d.kind === 'riesenrad') {
+        if (d.kind === 'windrad') {
+          p.cyl(dark, 0.3, 0.3, 0.9, 0, 0, 0.3, Math.PI / 2, 0, 0, 12); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; p.add(new THREE.BoxGeometry(s, 0.16, 0.12).translate(s / 2, 0, 0), dark, 0, 0, 0, 0, 0, a).add(new THREE.BoxGeometry(s * 0.72, 1.1, 0.04).translate(s * 0.6, 0.5, 0.05), 0xf3ead6, 0, 0, 0, 0, 0, a); for (let k = 0; k < 5; k++) p.add(new THREE.BoxGeometry(0.06, 1.1, 0.09).translate(s * (0.27 + k * 0.165), 0.5, 0.05), dark, 0, 0, 0, 0, 0, a); }
+        } else if (d.kind === 'riesenrad') {
           const n = 14; for (const q of [-0.9, 0.9]) { p.add(new THREE.TorusGeometry(s, 0.16, 5, 42), c, 0, 0, q).add(new THREE.TorusGeometry(s * 0.55, 0.09, 4, 28), 0xf3ead6, 0, 0, q); for (let i = 0; i < n; i++) p.add(new THREE.BoxGeometry(s, 0.12, 0.12).translate(s / 2, 0, 0), 0xf3ead6, 0, 0, q, 0, 0, i / n * 6.2832); }
           p.cyl(dark, 0.9, 0.9, 2.6, 0, 0, 0, Math.PI / 2, 0, 0, 16);
           for (let i = 0; i < n; i++) { const a = i / n * 6.2832, X = Math.cos(a) * s, Y = Math.sin(a) * s; p.add(new THREE.SphereGeometry(1, 12, 8), PARTY[i % 5], X, Y, 0).add(new THREE.TorusGeometry(1.01, 0.1, 4, 12), 0xf3ead6, X, Y, 0, Math.PI / 2, 0, 0); for (let k = 0; k < 5; k++) for (const R of [s, s * 0.55]) l.add(new THREE.OctahedronGeometry(0.17), PARTY[(i + k) % 5], Math.cos(a + k / 5 * 6.2832 / n) * R, Math.sin(a + k / 5 * 6.2832 / n) * R, 1.12); for (let k = 1; k < 7; k++) l.add(new THREE.OctahedronGeometry(0.13), 0xfff0c0, Math.cos(a) * s * k / 7, Math.sin(a) * s * k / 7, 1.05); }
@@ -216,7 +218,7 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
           for (let k = 0; k < 7; k++) deco.add(new THREE.TorusGeometry(s * 0.97, 0.13, 8, 32), k % 3 ? 0x5a636a : 0xe9edf0, x + (k / 6 - 0.5) * w * 0.96, y, z, 0, at, 0);
         }
         for (const [q, m] of [[p, plain], [l, shine]] as const) if (!q.empty) { const geo = q.build(); trash.push(geo); o.add(new THREE.Mesh(geo, m)); }
-        const holder = new THREE.Group(); holder.position.set(x, y, z); holder.rotation.y = at || rot; holder.add(o); group.add(holder); spin.push({ o, speed: at ? 0.5 : 0.07, axis: 'z' });
+        const holder = new THREE.Group(); holder.position.set(x, y, z); holder.rotation.y = at || rot; holder.add(o); group.add(holder); spin.push({ o, speed: at ? 0.5 : d.kind === 'windrad' ? 0.35 : 0.07, axis: 'z' });
         break;
       }
       case 'tanne': deco.cyl(0x6a4a30, 0.14 * s, 0.2 * s, h + 0.6 * s, x, y + (h + 0.6 * s) / 2, z); for (let k = 0; k < 4; k++) { const r = (1.55 - k * 0.33) * s, yy = y + h + (0.55 + k * 0.85) * s; deco.add(new THREE.ConeGeometry(r, 1.35 * s, 9), shade(c, 0.8 + k * 0.1), x, yy, z, 0, k * 0.5 + x, 0).add(new THREE.ConeGeometry(r * 0.74, 0.98 * s, 9), 0xeef4f8, x, yy + 0.24 * s, z, 0, k * 0.5 + x, 0); } break;

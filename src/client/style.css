@@ -144,7 +144,7 @@ table { width: 100%; border-collapse: collapse; } th { font-size: 14px; font-wei
   #lobby { top: 62px; bottom: 286px; right: 0; justify-content: flex-start; overflow-y: auto; pointer-events: auto !important; } h1 { position: static; padding: 9px 20px 11px; font-size: 24px; } #setup { width: min(440px, 100%); padding-left: 20px; } #modes button { padding-left: 54px; } #modes [aria-checked=true] { transform: translateX(14px) !important; } #modes span { max-width: 300px; }
   #menu nav { left: 0; right: 0; gap: 2px; } #menu nav button { flex: auto; padding: 10px 4px 11px; font-size: 14px; }
   #launch { top: auto; bottom: 148px; transform: none; gap: 2px; } #go svg { width: 60px; padding: 16px; } #go { margin-right: 10px; } #golabel { font-size: 27px; padding: 13px 18px 15px; } #nameplate, #quit, #error { margin-right: 10px; } #nameplate input { width: 150px; }
-  #maps { left: 0; right: 0; gap: 2px; grid-template-columns: repeat(3, 1fr); } #maps::before { display: none; } #maps button { padding: 9px 8px 10px; font-size: 14px; } #maps button:last-child { grid-column: 1 / -1; }
+  #maps { left: 0; right: 0; gap: 2px; grid-template-columns: repeat(3, 1fr); } #maps::before { display: none; } #maps button { padding: 9px 8px 10px; font-size: 14px; }
   #sheet { top: 48px; bottom: 170px; width: 100%; } #sheet header, #sheet section { padding-left: 20px; padding-right: 20px; } #sheet h2 { font-size: 28px; } #guns button { grid-template-columns: 1fr 120px; } .opts label, .opts .row { grid-template-columns: 1fr 160px; }
   #rows { grid-auto-flow: row; }
 }

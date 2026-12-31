@@ -8,7 +8,7 @@ test('Aussehen: nur gültige Werte kommen durch', () => {
   expect(HEADS.length).toBeLessThanOrEqual(16); expect(BACKS.length).toBeLessThanOrEqual(8);
   const top = packLook(HEADS.length - 1, BACKS.length - 1, OUTFITS.length - 1);
   expect(cleanLook(top)).toBe(top); expect([headOf(top), backOf(top), outfitOf(top)]).toEqual([HEADS.length - 1, BACKS.length - 1, OUTFITS.length - 1]);
-  for (const bad of [-1, 1.5, 15, 5 << 4, OUTFITS.length << 7, 9999, NaN, '3', null, undefined]) expect(cleanLook(bad)).toBe(0);
+  for (const bad of [-1, 1.5, 15, BACKS.length << 4, OUTFITS.length << 7, 9999, NaN, '3', null, undefined]) expect(cleanLook(bad)).toBe(0);
   for (let i = 0; i < 50; i++) { const l = anyLook(Math.random); expect(cleanLook(l)).toBe(l); }
 });
 

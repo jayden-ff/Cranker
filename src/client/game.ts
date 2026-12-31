@@ -5,6 +5,8 @@ import { clamp, dirFrom, lerp, wrapAngle } from '../shared/math';
 import { GOLD_SPEED, MAX_KEYS, MODES, type ModeId } from '../shared/modes';
 import { eyeOf, Fx, newMove, stepMove, Trick, TRICK_NAMES, type MoveState } from '../shared/movement';
 import { encodeCmds, type ClientMsg, type GameEvent, type PlayerInfo, type RemoteState, type ServerMsg, type Snapshot } from '../shared/protocol';
+import { Loot, LOOT_NAMES, POWER_TIME } from '../shared/loot';
+import { DUCKS } from '../shared/secrets';
 import { hitFigure, shotDirs } from '../shared/room';
 import { LADDER, magOf, newGun, NO_PERKS, recoilPush, stepGun, WEAPONS, type GunState, type Perks } from '../shared/weapons';
 import { isBoss, isMob, KINDS, scaleOf } from '../shared/zombies';
@@ -181,6 +183,7 @@ export class Game {
     else if (e.k === 'rest') { this.hud.note(`Welle ${e.n} geschafft`, 2.4); this.sound.finish(true); }
     else if (e.k === 'second') { this.hud.note(me ? 'Zweite Chance!' : `${name(e.id)} steht wieder auf`, 2); this.sound.release(); }
     else if (e.k === 'last') { this.hud.note(me ? 'Nur du bist noch gesund!' : `Nur ${name(e.id)} ist noch gesund`, 2.6); this.sound.bell(); }
+    else if (e.k === 'loot') { if (me) { this.hud.note(e.n === Loot.POWER ? `${LOOT_NAMES[e.n]}, ${POWER_TIME} Sekunden` : LOOT_NAMES[e.n], 2.2); this.sound.stage(); } else if (e.n === Loot.POWER) { this.hud.note(`${name(e.id)} macht doppelten Schaden`, 2); this.sound.bell(); } }
     else if (!me) return;
     else if (e.k === 'key') { this.hud.note(e.n >= MAX_KEYS ? 'Mehr geht nicht: ab zur Abgabe' : e.n === 1 ? 'Marke eingesammelt' : `${e.n} Marken dabei`); this.sound.clink(1, 0); }
     else if (e.k === 'back') { this.hud.note('Marke gerettet'); this.sound.clink(1, 0); }
@@ -190,18 +193,30 @@ export class Game {
   /** Alles, was liegt oder getragen wird */
   private loot(list: RemoteState[]): Shown[] {
     const s = this.state; if (!s) return [];
-    const out: Shown[] = s.items.map((i) => ({ kind: i.kind, x: i.x, y: i.y + 0.45, z: i.z, s: i.kind === 2 ? 1.25 : 1 }));
+    const out: Shown[] = (this.map.loot ?? []).filter((_, i) => s.loot >> i & 1).map((l) => ({ kind: l.kind, x: l.x, y: l.y + 0.5, z: l.z, s: 1.15 })); for (const o of s.items.map((i) => ({ kind: i.kind, x: i.x, y: i.y + 0.45, z: i.z, s: i.kind === 2 ? 1.25 : 1 }))) out.push(o);
     for (const p of list) {
       if (!p.alive) continue;
       if (p.id === s.gold) out.push(this.mode === 'bombe' ? { kind: 4, x: p.x, y: p.y + 2.5, z: p.z, s: 1 } : { kind: 2, x: p.x, y: p.y + (this.mode === 'riese' ? 3.4 : 2.05), z: p.z, s: this.mode === 'riese' ? 1.1 : 0.7 });
       const i = this.info.get(p.id), n = i?.carry ?? 0; if (i?.drone) out.push(this.drone(p.x, p.y, p.z, p.id));
       for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2 + performance.now() / 700, r = n > 1 ? 0.38 : 0; out.push({ kind: 1 - i!.team, x: p.x + Math.cos(a) * r, y: p.y + 2.4, z: p.z + Math.sin(a) * r, s: 0.45 }); }
     }
-    s.party?.flags?.forEach((f, t) => { const c = f.by === this.id ? null : list.find((p) => p.id === f.by && p.alive); if (f.by !== this.id) out.push({ kind: 5 + t, x: c?.x ?? f.x, y: (c?.y ?? f.y) + (c ? 0.9 : 0), z: c?.z ?? f.z, s: 1 }); });
+    s.party?.flags?.forEach((f, t) => { const c = f.by === this.id ? null : list.find((p) => p.id === f.by && p.alive); if (f.by !== this.id) out.push({ kind: 20 + t, x: c?.x ?? f.x, y: (c?.y ?? f.y) + (c ? 0.9 : 0), z: c?.z ?? f.z, s: 1 }); });
     // Die eigene Drohne schwebt schräg vor einem, damit man sie auch sieht
     if (this.alive && this.info.get(this.id)?.drone) { const w = this.input.yaw - 0.75; out.push(this.drone(this.move.x - Math.sin(w) * 1.6, this.move.y + 0.35, this.move.z - Math.cos(w) * 1.6, 0)); }
     return out;
   }
+  /** Goldene Enten: noch nicht gefundene stehen auf der Map und quaken, wenn man nahe ist */
+  private ducks(dt: number, out: Shown[]) {
+    const id = this.map.id as MapId, m = this.move; let near = Infinity, at: number[] | null = null;
+    DUCKS[id].forEach((d, i) => {
+      if (this.feats.hasDuck(id, i)) return; const l = Math.hypot(d[0] - m.x, d[1] - m.y, d[2] - m.z);
+      if (this.alive && l < 1.3) { this.feats.found(id, i); this.sound.quack(1, 0, true); this.view.fx.energy.found(d[0], d[1] + 0.4, d[2]); return; }
+      out.push({ kind: 5, x: d[0], y: d[1] + 0.12, z: d[2], s: 1 }); if (l < near) { near = l; at = d; }
+    });
+    if (this.alive) this.map.places?.forEach((p, i) => { if (Math.hypot(p.x - m.x, p.z - m.z) < p.r && Math.abs(p.y - m.y) < 2) this.feats.place(id, i); });
+    if ((this.quackT -= dt) <= 0) { this.quackT = 2.5 + Math.random() * 3; if (at && near < 11 && this.alive) this.sound.quack(1 - near / 14, this.hear(at[0], at[2])[1]); }
+  }
+  private quackT = 3;
   private drone(x: number, y: number, z: number, n: number): Shown { const w = performance.now() / 900 + n, r = n ? 0.7 : 0.08; return { kind: 3, x: x + Math.cos(w) * r, y: y + 2, z: z + Math.sin(w) * r, s: 0.42 }; }
 
   /** Wohin der Pfeil zeigt und was daran steht */
@@ -243,7 +258,8 @@ export class Game {
     if (this.idle === this.input.locked) { this.idle = !this.input.locked; this.out = []; this.say({ t: 'pause', on: this.idle }); }
     // Wer raus ist, Pause macht oder die Tafel ansieht, schickt nichts. Das schont das Kontingent
     if (this.idle || this.away || !this.alive || this.state?.over) { this.out = []; this.pending = []; this.prev.x = m.x; this.prev.y = m.y; this.prev.z = m.z; return; }
-    this.out.push(c); if (this.out.length >= (this.local ? 2 : CMDS_PER_PACKET)) { this.conn.send(encodeCmds(this.out)); this.out = []; }
+    // Volle Räume schicken etwas seltener, damit das Tageskontingent auch für einen langen Abend reicht
+    this.out.push(c); if (this.out.length >= (this.local ? 2 : (this.folk?.size ?? 0) > 6 ? CMDS_PER_PACKET + 1 : CMDS_PER_PACKET)) { this.conn.send(encodeCmds(this.out)); this.out = []; }
     this.pending.push(c); if (this.pending.length > 90) this.pending.shift();
     this.prev.x = m.x; this.prev.y = m.y; this.prev.z = m.z;
     const y = m.y, press = m.press, g = this.gun, rel = g.reload, w0 = WEAPONS[g.weapons[g.slot]];
@@ -307,7 +323,7 @@ export class Game {
     // Als Gegenstand sieht man sich selbst von außen
     const thing = this.alive && propOf(me?.look) >= 0; v.self = this.id;
     if (thing) v.players([...list, { id: this.id, x: lerp(this.prev.x, m.x, k) + this.err.x, y: lerp(this.prev.y, m.y, k) + this.err.y, z: lerp(this.prev.z, m.z, k) + this.err.z, yaw: this.input.yaw, pitch: 0, grounded: m.grounded, crouched: false, sliding: false, alive: true, aim: false, shield: false, hot: false, cold: false, weapon: w.id, hp: this.hp, lean: 0 }], this.info, team, Math.max(dt, 0.001)); else
-    v.players(list, this.info, team, Math.max(dt, 0.001)); v.fx.projectiles(proj, dt); v.items.update(dt, this.loot(list));
+    v.players(list, this.info, team, Math.max(dt, 0.001)); v.fx.projectiles(proj, dt); const loot = this.loot(list); this.ducks(dt, loot); v.items.update(dt, loot);
     const decay = Math.exp(-dt * 12); this.err.x *= decay; this.err.y *= decay; this.err.z *= decay; this.stepY *= Math.exp(-dt * 14); this.recoil *= Math.exp(-dt * 9); this.shake *= Math.exp(-dt * 8); this.punch *= Math.exp(-dt * 15); this.twist *= Math.exp(-dt * 13);
     const aim = this.alive && this.input.aiming && !this.perks.calm && this.gun.reload === 0, scoped = aim && w.id === 2 && !this.perks.calm, speed = Math.hypot(m.vx, m.vz);
     this.eye += ((m.crouched ? EYE_CROUCH : EYE) - this.eye) * Math.min(1, dt * 16);

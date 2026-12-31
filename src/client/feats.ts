@@ -1,4 +1,5 @@
 import { WEAPONS } from '../shared/weapons';
+import type { MapId } from '../shared/maps';
 import { MODES, type ModeId } from '../shared/modes';
 import type { ServerMsg } from '../shared/protocol';
 import type { Sound } from './audio';
@@ -32,6 +33,10 @@ export class Feats {
   close() { this.me.save(); clearTimeout(this.hide); clearTimeout(this.pointsT); clearTimeout(this.note); $('tip').hidden = $('toast').hidden = $('sum').hidden = true; $('points').replaceChildren(); $('badges').replaceChildren(); this.streak(0); }
 
   private toast(t: string) { this.sound.level(); $('toast').textContent = t; $('toast').hidden = false; clearTimeout(this.hide); this.hide = window.setTimeout(() => ($('toast').hidden = true), 4200); }
+  /** Entdeckungen gehören zum Spieler, nicht zur Runde */
+  found(map: MapId, i: number) { const r = this.me.duck(map, i); this.xp += r.xp; this.toast(r.text); }
+  place(map: MapId, i: number) { if (this.me.hasPlace(map, i)) return; const r = this.me.place(map, i); this.xp += r.xp; this.toast(r.text); }
+  hasDuck(map: MapId, i: number) { return this.me.hasDuck(map, i); }
   shot() { this.shots++; this.learn('FIRE'); }
   hit() { this.hits++; }
 

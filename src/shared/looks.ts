@@ -1,12 +1,12 @@
 /** Aussehen einer Figur. Rein optisch: Trefferflächen und Tempo bleiben für alle gleich. */
-export interface Look { name: string; level: number }
+export interface Look { name: string; level: number; /** so viele goldene Enten muss man gefunden haben */ ducks?: number }
 /** Reihenfolge nicht ändern, sie steckt in gespeicherten Profilen. Neues hinten anhängen. */
 export const HEADS: Look[] = [
   { name: 'Helm', level: 1 }, { name: 'Kapuze', level: 2 }, { name: 'Cap', level: 3 }, { name: 'Crosshelm', level: 5 }, { name: 'Gasmaske', level: 7 },
   { name: 'Ninja', level: 9 }, { name: 'Roboter', level: 12 }, { name: 'Astronaut', level: 15 }, { name: 'Katzenhelm', level: 18 }, { name: 'Samurai', level: 22 },
 ];
 export const OUTFITS: Look[] = [{ name: 'Jacke', level: 1 }, { name: 'Weste', level: 3 }, { name: 'Trainingsanzug', level: 8 }, { name: 'Rüstung', level: 14 }];
-export const BACKS: Look[] = [{ name: 'Rucksack', level: 1 }, { name: 'Schwert', level: 4 }, { name: 'Jetpack', level: 6 }, { name: 'Lautsprecher', level: 10 }, { name: 'Flügel', level: 17 }];
+export const BACKS: Look[] = [{ name: 'Rucksack', level: 1 }, { name: 'Schwert', level: 4 }, { name: 'Jetpack', level: 6 }, { name: 'Lautsprecher', level: 10 }, { name: 'Flügel', level: 17 }, { name: 'Goldene Ente', level: 1, ducks: 15 }];
 /** Kopf, Rücken und Outfit passen zusammen in eine Zahl, damit es im Netz fast nichts kostet. */
 export const packLook = (head: number, back: number, outfit = 0) => head | (back << 4) | (outfit << 7);
 export const headOf = (l: number) => l & 15;

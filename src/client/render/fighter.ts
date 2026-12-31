@@ -322,6 +322,11 @@ const BACKS: ((s: Skin, t: Tint) => void)[] = [
       for (let j = 0; j < 5; j++) { const f = j / 4, a = k * lerp(0.62, 0.12, f), l = lerp(0.46, 0.26, f), x = k * lerp(0.27, 0.12, f), y = lerp(1.42, 1.3, f); s.box(j % 2 ? t.pale : t.main, PAINT, 0.05, l, 0.012, x + Math.sin(a) * l / 2, y - Math.cos(a) * l / 2, 0.215 + j * 0.006, 0, 0, a).box(t.glow, GLOW, 0.008, l * 0.7, 0.015, x + Math.sin(a) * l * 0.55, y - Math.cos(a) * l * 0.55, 0.215 + j * 0.006, 0, 0, a); }
     }); s.on(B.CHEST);
   },
+  // Goldene Ente, in einer Trage festgeschnallt. Sie schaut nach hinten
+  (s, t) => {
+    const Y = 0xffc92e, D: Stuff = [0.35, 0.25]; s.on(B.CHEST).box(DARK, LEATHER, 0.3, 0.05, 0.2, 0, 1.04, 0.25).box(DARK, LEATHER, 0.26, 0.3, 0.04, 0, 1.18, 0.175).box(t.main, CLOTH, 0.05, 0.3, 0.02, 0, 1.18, 0.2);
+    s.ball(Y, D, 0.15, 0, 1.19, 0.27, 0.95, 0.85, 0.95).ball(Y, D, 0.1, 0, 1.38, 0.3).ball(0xff7a1a, PAINT, 0.055, 0, 1.365, 0.4, 1, 0.38, 1); both((k) => s.ball(0xffb414, D, 0.09, k * 0.125, 1.21, 0.27, 0.45, 0.65, 1.1).ball(BLACK, VISOR, 0.017, k * 0.06, 1.41, 0.375));
+  },
 ];
 
 // ---- Zombies ----

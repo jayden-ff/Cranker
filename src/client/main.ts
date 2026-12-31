@@ -6,6 +6,7 @@ import { World } from '../shared/collision';
 import { getMap, isMap, MAP_IDS, type MapId } from '../shared/maps';
 import { GROUPS, isMode, MODES, MODE_IDS, type ModeGroup, type ModeId } from '../shared/modes';
 import { isMob } from '../shared/zombies';
+import { DUCKS } from '../shared/secrets';
 import { PRIMARIES, WEAPONS, type Weapon } from '../shared/weapons';
 import { Sound } from './audio';
 import { badgeArt, BADGES } from './badges';
@@ -61,7 +62,7 @@ document.querySelectorAll<HTMLElement>('[data-tab]').forEach((t) => (t.onclick =
 
 // ---- Profil ----
 function looks(id: string, list: typeof HEADS, at: () => number, set: (i: number) => void) {
-  const box = $(id); box.replaceChildren(...list.map((l, i) => { const b = el('button', '', l.name) as HTMLButtonElement, open = me.level >= l.level; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(at() === i)); b.disabled = !open; if (!open) b.append(el('span', '', `Level ${l.level}`)); b.onclick = () => { set(i); me.save(); game?.loadout(S.primary, me.d.look); sound.reload(true); shop(); $(id).querySelectorAll('button')[i].focus(); }; return b; }));
+  const box = $(id); box.replaceChildren(...list.map((l, i) => { const b = el('button', '', l.name) as HTMLButtonElement, open = me.has(l); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(at() === i)); b.disabled = !open; if (!open) b.append(el('span', '', l.ducks ? `${l.ducks} Enten` : `Level ${l.level}`)); b.onclick = () => { set(i); me.save(); game?.loadout(S.primary, me.d.look); sound.reload(true); shop(); $(id).querySelectorAll('button')[i].focus(); }; return b; }));
 }
 function levelName() { $('levelname').textContent = `Level ${me.level}`; }
 function shop() {
@@ -71,7 +72,7 @@ function shop() {
   looks('heads', HEADS, () => headOf(d.look), (i) => wear(i, backOf(l), outfitOf(l))); looks('outfits', OUTFITS, () => outfitOf(d.look), (i) => wear(headOf(l), backOf(l), i)); looks('backs', BACKS, () => backOf(d.look), (i) => wear(headOf(l), i, outfitOf(l)));
   $('badgewall').replaceChildren(...Object.entries(BADGES).map(([t, b]) => { const n = d.badges[t] ?? 0, e = el('div', n ? '' : 'leer'); e.append(badgeArt(t), el('span', '', n > 1 ? `${n}x ${t}` : t), el('small', '', b.how)); return e; }));
   const row = (a: string, b: string | number) => { const r = el('div', 'row', a); r.append(el('output', '', String(b))); return r; };
-  $('stats').replaceChildren(row('Runden, davon gewonnen', `${d.rounds}, ${d.wins}`), row('Abschüsse und Tode', `${d.kills}, ${d.deaths}`), row('Kopftreffer', d.heads || '0'), row('Weiteste Zombie-Welle', d.wave || '0'), row('Beste Serie', d.streak || '0'), row('Trefferquote', d.shots ? `${Math.min(100, Math.round(d.hits / d.shots * 100))} %` : 'noch keine'));
+  $('stats').replaceChildren(row('Runden, davon gewonnen', `${d.rounds}, ${d.wins}`), row('Abschüsse und Tode', `${d.kills}, ${d.deaths}`), row('Kopftreffer', d.heads || '0'), row('Weiteste Zombie-Welle', d.wave || '0'), row('Goldene Enten gefunden', `${me.ducks()} von ${Profile.allDucks}`), row('Geheime Orte entdeckt', `${me.places()} von ${Profile.allPlaces}`), row('Beste Serie', d.streak || '0'), row('Trefferquote', d.shots ? `${Math.min(100, Math.round(d.hits / d.shots * 100))} %` : 'noch keine'));
 }
 levelName();
 /** Die eigene Figur steht an einem Startpunkt und dreht sich, die Kamera schaut auf den freien Teil neben der Schublade. */
@@ -111,7 +112,7 @@ function where() {
   $('localopt').hidden = w === 'public' || !!c; $('friendopt').hidden = w !== 'friends'; $('newroom').hidden = !c; document.body.classList.toggle('join', known && !game);
   $('roominfo').textContent = !c ? 'Du machst einen Raum auf und bekommst einen Link für deine Freunde.' : c.length < 4 ? 'Der Code hat mindestens 4 Zeichen.' : !peek ? 'Raum wird gesucht'
     : peek.full ? `Raum ${c} ist gerade voll.` : !peek.mode ? `Raum ${c} gibt es noch nicht. Du machst ihn neu auf.` : `${MODES[peek.mode]?.name ?? ''} auf ${isMap(peek.map) ? getMap(peek.map).name : 'einer Map'}. ${peek.names.length ? `Dabei: ${peek.names.join(', ')}` : 'Gerade ist niemand drin.'}`;
-  $('maps').dataset.note = w === 'public' ? 'Öffentlich legt der Raum die Map fest' : getMap(pick.map).blurb; goLabel(); paintWhere();
+  $('maps').dataset.note = w === 'public' ? 'Öffentlich legt der Raum die Map fest' : `${getMap(pick.map).blurb}. Enten: ${me.ducks(pick.map)} von ${DUCKS[pick.map].length}${getMap(pick.map).places ? `, geheime Orte: ${me.places(pick.map)} von ${getMap(pick.map).places!.length}` : ''}`; goLabel(); paintWhere();
 }
 function goLabel() { $('golabel').textContent = game ? 'Weiter' : pick.where !== 'friends' ? 'Spielen' : code() && (!peek || peek.mode) ? 'Beitreten' : 'Raum öffnen'; }
 /** Immer nur eine Gruppe von Modi zeigen, sonst passt die Liste nicht auf den Bildschirm */

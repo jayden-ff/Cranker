@@ -49,7 +49,7 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
       <div class="seg" id="where" role="radiogroup" aria-label="Spielart"><button role="radio" data-v="friends">Mit Freunden</button><button role="radio" data-v="public">Öffentlich</button><button role="radio" data-v="local">Mit Bots</button></div>
       <p id="netinfo" class="note"></p>
       <div id="localopt" class="pair"><label class="field" id="botfield"><span>Bots</span><output for="bots"></output><input type="range" id="bots" min="0" max="11"></label><label class="field"><span>Stärke</span><output for="skill"></output><input type="range" id="skill" min="0" max="1" step="0.05"></label></div>
-      <div id="friendopt" hidden><p id="roominfo" class="note" role="status"></p><div class="field"><label for="roomcode">Raum-Code von Freunden</label><button id="newroom" hidden>Lieber eigenen Raum</button><input id="roomcode" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="leer lassen für neuen Raum"></div></div>
+      <div id="friendopt" hidden><p id="roominfo" class="note" role="status"></p><div class="field"><label for="roomcode">Raum-Code</label><button id="newroom" hidden>Lieber eigenen Raum</button><input id="roomcode" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="leer lassen für neuen Raum"></div></div>
     </div>
     <div id="room" hidden><div id="roomhead"><h2 id="roomname"></h2><button id="invite">Link kopieren</button></div>
       <ul id="crew" aria-label="Spieler im Raum"></ul><button id="swap" hidden>Seite wechseln</button>
