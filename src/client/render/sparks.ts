@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Aura } from '../../shared/protocol';
 
 /**
  * Leuchtpartikel und Strahlen, die komplett auf der Grafikkarte laufen.
@@ -121,6 +122,17 @@ export class EnergyFx {
   }
   /** Zombie steigt aus dem Boden */
   rise(x: number, y: number, z: number, r: number) { const s = this.s; for (let i = 0; i < 4; i++) s.spray(x, y + 0.1 + i * 0.3 * r, z, 14 * r, i % 2 ? 0x9dff2e : 0x3fbf4a, 2.2, 0.9, 0.06 * r, 0, 0.9, 0, -1, 2, 0.8); s.nova(x, y + 0.1, z, 30 * r, 0x5fd05a, 1.1 * r, 0.6, 0.05, 0.1); }
+  /** Fähigkeiten der Zombies */
+  aura(k: Aura, x: number, y: number, z: number, r: number) {
+    const s = this.s;
+    if (k === 'scream') { s.nova(x, y + 1.4, z, 70, 0xff4a5a, r * 0.8, 0.6, 0.06, 0.15); s.spray(x, y + 1.6, z, 20, 0xffb0a0, 6, 0.5, 0.05); }
+    else if (k === 'frost') { s.nova(x, y + 0.3, z, 60, 0x9fefff, r, 0.7, 0.06, 0.2); s.spray(x, y + 0.8, z, 30, 0xffffff, 4, 0.9, 0.05, 0, 0.5, 0, 6); }
+    else if (k === 'blink') { s.suck(x, y + 0.9, z, 40, 0xb56bff, 1.4, 0.45, 0.06); s.spray(x, y + 0.9, z, 24, 0xff7bf0, 3, 0.6, 0.045, 0, 0.4, 0, -2); }
+    else if (k === 'brood') { s.nova(x, y + 0.2, z, 60, 0xff5a8a, r, 0.7, 0.07, 0.1); s.spray(x, y + 1, z, 30, 0xff9ab8, 4, 0.8, 0.06); }
+    else s.spray(x, y + 1, z, 26, 0xffd890, 6, 0.5, 0.04);
+  }
+  /** Heilstrahlen: immer zwei Punkte */
+  heal(p: number[]) { for (let i = 0; i + 5 < p.length; i += 6) { const q = p.slice(i, i + 6) as [number, number, number, number, number, number]; this.s.ray(...q, 0x5dff8a, 0.06, 0.45, 0, 0.12, 3); this.s.spray(q[3], q[4], q[5], 10, 0x9dffb4, 1.4, 0.8, 0.05, 0, 0.8, 0, -2); } }
   /** Druckwelle am Boden */
   stomp(x: number, y: number, z: number, r: number) { const s = this.s; s.nova(x, y + 0.25, z, 30 * r, 0xffb02e, r * 0.95, 0.55, 0.08, 0.04); s.nova(x, y + 0.15, z, 18 * r, 0xffffff, r * 0.8, 0.4, 0.05, 0.1); }
   /** Schwarzes Loch, einmal pro Bild, solange es offen ist */
