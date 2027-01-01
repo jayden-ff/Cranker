@@ -59,10 +59,19 @@ export class View {
   /** Direkte Kantenglättung lässt sich nur mit einer frischen Zeichenfläche umschalten. */
   needsNewCanvas(g: Gfx) { return (g.msaa > 0 && !View.wantsPost(g)) !== this.antialias && !View.wantsPost(g); }
 
+  /** Erst nach dem ersten load() gibt es etwas zu zeichnen */
+  get filled() { return this.key !== ''; }
+  private keyOf(map: MapDef, g: Gfx) { return map.id + weatherOf(map, g.weather ?? 'map', Date.now()) + JSON.stringify(g); }
+  /** Steht diese Map schon oder wird sie gerade gebaut? Dann ist load() sofort fertig */
+  has(map: MapDef, g: Gfx) { return this.keyOf(map, g) === this.key; }
+  private shaders: { isReady(): boolean }[] = []; private paints = { n: 0, done: 0 };
+  /** Anteil der Shader und Oberflächen, die nach dem Aufbau schon fertig sind */
+  get part() { if (this.ready) return 1; const all = this.shaders.length + this.paints.n; return all ? (this.shaders.filter((p) => p.isReady()).length + this.paints.done) / all : 0; }
+
   load(map: MapDef, world: World, g: Gfx) {
     const kind = weatherOf(map, g.weather ?? 'map', Date.now()), { def, air } = atWeather(atTime(map, g.time), kind);
     // Vom Menü ins Spiel und zurück bleibt alles stehen, wenn sich nichts geändert hat
-    const key = def.id + kind + JSON.stringify(g); if (key === this.key) { this.corpses.clear(); this.corpses.move(world); this.dead.clear(); for (const f of this.figs.values()) f.dispose(); this.figs.clear(); this.lastPos.clear(); this.setZone(null, 0); this.setLava(null); this.setRing(null); this.decoys.set(undefined); this.chests?.reset(); this.story?.reset(); this.koop.update(0, '', undefined, 0, () => null); this.items.update(0, []); this.show(null); return; }
+    const key = this.keyOf(map, g); if (key === this.key) { this.corpses.clear(); this.corpses.move(world); this.dead.clear(); for (const f of this.figs.values()) f.dispose(); this.figs.clear(); this.lastPos.clear(); this.setZone(null, 0); this.setLava(null); this.setRing(null); this.decoys.set(undefined); this.chests?.reset(); this.story?.reset(); this.koop.update(0, '', undefined, 0, () => null); this.items.update(0, []); this.show(null); return; }
     this.key = key; this.ready = false; this.calls = 0; const run = ++this.run;
     this.clear(); this.gfx = g; this.air = air; this.dyn = 1; this.ceil = 1; this.n = 0; this.ema = 16; this.hold = 2; this.low = g.material === 0;
     const r = this.renderer, l = def.look, sc = (this.scene = new THREE.Scene());
@@ -149,11 +158,12 @@ export class View {
     // Shader im Hintergrund übersetzen lassen, statt das Fenster einzufrieren. Alte Materialien erst danach wegwerfen, dann werden gleiche Shader weiterbenutzt.
     const old = this.late, before = this.building; this.late = [];
     r.setRenderTarget(this.post?.target ?? this.sharp?.target ?? null); const now = (this.building = r.compileAsync(sc, this.cam).catch(() => {})); r.setRenderTarget(null);
-    void Promise.all([before, now, painted()]).then(() => {
+    const count = (this.paints = { n: 0, done: 0 }), paint = painted(() => count.done++); count.n = paint.n; this.shaders = ((r.info.programs ?? []) as unknown as { isReady(): boolean }[]).filter((p) => !p.isReady());
+    void Promise.all([before, now, paint.all]).then(() => {
       if (this.gone) return; for (const m of old) m.dispose();
       if (run !== this.run) return;
       if (g.material === 2) this.reflect(sc);
-      this.ready = true; this.hold = 2; this.ema = 16; this.onReady();
+      this.ready = true; this.shaders = []; this.hold = 2; this.ema = 16; this.onReady();
     });
   }
   /** Spiegelbild ohne Waffe und ohne alles, was im Wasser niemand vermisst */

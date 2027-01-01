@@ -21,6 +21,7 @@ import { Game } from './game';
 import { el, Hud, voteButtons } from './hud';
 import { canGuard, guardKeys, Input } from './input';
 import { inGroup, modeCount, shelf, type Row } from './modepick';
+import { afterPaint, Lader, TRICKS } from './lader';
 import { leaderboard, localConn, onlineAvailable, onlineConn, outdated, peekRoom, playing, type RoomPeek } from './net';
 import { Profile } from './profile';
 import { Social } from './social';
@@ -39,20 +40,29 @@ let chosen = false;
 const pick = { where: 'local' as Where, mode: 'ffa' as ModeId, map: MAP_IDS[0] as MapId, bots: 7, skill: 0.25 };
 try { const p = JSON.parse(localStorage.getItem('cranker.pick') ?? '{}'); if (isMode(p.mode)) { pick.mode = p.mode; chosen = true; } if (isMap(p.map)) pick.map = p.map; if (['friends', 'public', 'local'].includes(p.where)) pick.where = p.where; if (p.bots >= 0 && p.bots <= 11) pick.bots = p.bots; if (p.skill >= 0 && p.skill <= 1) pick.skill = p.skill; } catch { /* Standard */ }
 
-const me = new Profile(), acc = new Account(me), sound = new Sound(), input = new Input(S), hud = new Hud();
-let view = newView(), game: Game | null = null, shown: MapId | null = null, orbit = 0.6;
+/** Hier steht die Kamera im Menü am Anfang. Die Bilder für den Ladescreen sind von derselben Stelle aufgenommen, so geht das eine ins andere über */
+const START = 0.6;
+const me = new Profile(), acc = new Account(me), sound = new Sound(), input = new Input(S), hud = new Hud(), lader = new Lader();
+let view = newView(), game: Game | null = null, shown: MapId | null = null, orbit = 0;
 sound.volume(S.volume); sound.tune(S.space, S.air); sound.musicVolume(S.music, false);
 
-function newView() { const c = document.createElement('canvas'); $('stage').replaceChildren(c); const v = new View(c, gfxOf(S)); v.look(S.pic, S.flash); v.goal = S.cap || 60; v.onThunder = (far) => { if (game) sound.thunder(far); }; v.onReady = () => ($('loading').hidden = true); return v; }
+function newView() { const c = document.createElement('canvas'); $('stage').replaceChildren(c); const v = new View(c, gfxOf(S)); v.look(S.pic, S.flash); v.goal = S.cap || 60; v.onThunder = (far) => { if (game) sound.thunder(far); }; v.onReady = () => { $('loading').hidden = true; if (lader.on) orbit = START; lader.done(); }; return v; }
 /** Zombie-Story, Skyblock und Battle Royale haben ihre eigene Map, die Tagesaufgabe jeden Tag eine andere */
 const stage = () => (pick.mode === 'tag' ? daily(today()).map : mapFor(pick.mode, pick.map));
 /** Wo gespielt wird. Die Modi für einen allein gibt es nicht im Netz */
 const place = (): Where => (isSolo(pick.mode) ? 'local' : pick.where);
 let stand = getMap(stage()).spawns[0];
-function backdrop(id: MapId = stage()) { const m = getMap(id), w = new World(m.solids, ...m.area); view.load(m, w, gfxOf(S));
+let soon = 0;
+/** Map hinter dem Menü. Kommt eine andere, erscheint erst ihr Bild, dann wird gebaut */
+function backdrop(id: MapId = stage()) {
+  const n = ++soon, m = getMap(id); if (view.filled && (id === shown || view.has(m, gfxOf(S)))) { build(id); return; }
+  shown = id; document.body.style.setProperty('--akzent', m.accent); lader.show(m, MODES[pick.mode]); $('loading').hidden = false; afterPaint(() => { if (n === soon && !game) build(id); });
+}
+function build(id: MapId) { const m = getMap(id), w = new World(m.solids, ...m.area); view.load(m, w, gfxOf(S));
+  lader.building = true;
   // Für die Profil: der Startpunkt mit dem weitesten freien Blick
   let far = 0; for (const s of m.spawns) { const d = w.ray(s.x, s.y + 1.4, s.z, -Math.sin(s.yaw), 0, -Math.cos(s.yaw), 40).t; if (d > far) { far = d; stand = s; } }
-  view.gun.root.visible = false; $('loading').hidden = view.ready; shown = id; document.body.style.setProperty('--akzent', m.accent); }
+  view.gun.root.visible = false; if (view.ready) lader.hide(); $('loading').hidden = view.ready; shown = id; document.body.style.setProperty('--akzent', m.accent); }
 
 // ---- Menü ----
 const save = () => { saveSettings(S); try { localStorage.setItem('cranker.pick', JSON.stringify(pick)); } catch { /* egal */ } };
@@ -213,7 +223,7 @@ function applyGfx() {
   save(); clearTimeout(regfx);
   regfx = window.setTimeout(() => {
     if (view.needsNewCanvas(S.gfx)) { view.dispose(); view = newView(); game?.setView(view); }
-    if (game?.map) { view.load(game.map, game.world, gfxOf(S)); sound.rain(view.air.rain); } else backdrop();
+    if (game?.map) { view.load(game.map, game.world, gfxOf(S)); $('loading').hidden = view.ready; sound.rain(view.air.rain); } else backdrop();
   }, 60);
 }
 const paintPreset = radios($('presets'), (Object.keys(PRESETS) as Preset[]).map((p) => [p, PRESET_NAMES[p]]), () => S.preset, (v) => { S.preset = v as Preset; S.gfx = { ...PRESETS[v as Preset] }; gfxOptions(); picOptions(); applyGfx(); });
@@ -278,12 +288,7 @@ $('ctlopts').replaceChildren(
   range('Größe des Fadenkreuzes', 0.5, 2.5, 0.1, S.crossSize, pc, (v) => { S.crossSize = v; crosshair(); save(); }),
   range('Sichtfeld', 70, 130, 1, S.fov, (v) => v + '°', (v) => { S.fov = v; save(); }), range('Musik im Menü', 0, 1, 0.05, S.music, pc, (v) => { S.music = v; sound.start(); sound.musicVolume(v, !$('menu').hidden); save(); }), range('Lautstärke', 0, 1, 0.05, S.volume, pc, (v) => { S.volume = v; sound.volume(v); save(); }), range('Umgebungsgeräusche', 0, 1, 0.05, S.air, pc, (v) => { S.air = v; sound.tune(S.space, v); save(); }), check('Raumklang für Kopfhörer', S.space, (v) => { S.space = v; sound.tune(v, S.air); save(); }), range('Kamera-Wackeln', 0, 1, 0.05, S.shake, pc, (v) => { S.shake = v; save(); }), range('Blitze und Aufleuchten', 0, 1, 0.05, S.flash, pc, (v) => { S.flash = v; view.look(S.pic, v); save(); }), check('Killcam nach dem Tod', S.killcam, (v) => { S.killcam = v; game?.camera(); save(); }), check('Ragdolls: Ausgeschaltete fallen um', S.ragdoll, (v) => { S.ragdoll = v; view.corpses?.clear(); save(); }), select('Blut und Gore', [['2', 'Heftig'], ['1', 'Nur Blut'], ['0', 'Aus']], String(S.gore), (v) => { S.gore = Number(v) as typeof S.gore; view.corpses?.clear(); save(); }), check('Schadenszahlen', S.dmgNumbers, (v) => { S.dmgNumbers = v; save(); }),
 );
-$('tricks').replaceChildren(...([
-  ['Abpraller', 'Dash gegen eine Wand: du prallst ab und bekommst Energie zurück. Schau nach oben, dann geht es höher.'],
-  ['Stampfer', 'In der Luft auf Rutschen drücken: du stampfst runter. Gleich danach springen schleudert dich hoch, ein Dash nach vorn.'],
-  ['Drehung', 'Dreh dich im Flug um dich selbst. Ab einer halben Drehung lädt das deine Energie.'],
-  ['Turbo', 'Fünf verschiedene Tricks am Stück: vier Sekunden mehr Tempo, und die Energie lädt sich schneller.'],
-] as const).map(([a, t]) => { const p = el('p'); p.append(el('b', '', a), el('span', '', t)); return p; }));
+$('tricks').replaceChildren(...TRICKS.map(([a, t]) => { const p = el('p'); p.append(el('b', '', a), el('span', '', t)); return p; }));
 /** Wartet gerade eine Zeile auf ihre neue Taste? Dann bricht das hier ab */
 let stopKey = () => {};
 function keyRows() {
@@ -313,7 +318,7 @@ function showMenu(on: boolean) { $('menu').hidden = !on; $('hud').hidden = on; $
 function leave(why = '') {
   // Nach einem Abbruch steht der Raum schon bereit, ein Klick reicht
   if (game && !game.local && game.room && (why || !game.lobby?.open)) { pick.where = 'friends'; codeBox.value = game.room; shared(); }
-  game?.close(); game = null; if (!input.touch && document.fullscreenElement) void document.exitFullscreen().catch(() => {}); hud.spawned(); hud.quiet(); input.unlock(); backdrop(); showMenu(true); error(why); if (place() === 'friends') lookUp(true); }
+  game?.close(); game = null; if (!input.touch && document.fullscreenElement) void document.exitFullscreen().catch(() => {}); hud.spawned(); hud.quiet(); input.unlock(); showMenu(true); backdrop(); error(why); if (place() === 'friends') lookUp(true); }
 input.onLock = (l) => showMenu(!l);
 $('quit').onclick = () => leave();
 
@@ -329,15 +334,20 @@ async function start() {
   // Erst die Maus, dann das Vollbild: das Vollbild verbraucht den Klick, danach gäbe der Browser die Maus nicht mehr her
   const locked = input.lock(document.body).then(async (ok) => { if (ok && !input.touch && S.full) await guardKeys(); return ok; });
   if (!game) {
-    b.disabled = true;
+    b.disabled = true; let slow = 0;
     try {
+      // Geht das Verbinden schnell, sieht man davon nichts
+      if (place() !== 'local') slow = window.setTimeout(() => { const at = friends ? (peek?.mode ? peek.map : stage()) : null; lader.show(at && isMap(at) ? getMap(at) : null, MODES[friends && peek?.mode ? peek.mode : pick.mode], 'Raum wird gesucht'); }, 450);
+      else lader.mode(MODES[pick.mode]);
       if (place() !== 'local' && (await outdated())) { reload(friends ? code() : ''); return; }
       const conn = place() !== 'local' ? await onlineConn({ name: myName(), token: S.token, primary: S.primary, look: me.d.look, kits: me.kits, room: friends ? code() : null, mode: pick.mode, map: friends ? stage() : null, fill: Math.min(10, pick.bots + 1), skill: pick.skill }) : localConn(tagged(pals.tag, myName()) || 'Du', S.primary, stage(), pick.mode, pick.skill, pick.mode === 'royale' ? ROYALE - 1 : pick.bots, me.d.look, me.kits, !!acc.me?.admin);
       game = new Game(conn, view, input, hud, sound, S, new Feats(me, sound, S, input.touch)); game.onEnd = (w) => leave(w); let noted: ModeId | null = null; game.onRoom = () => { const m = game?.lobby?.mode; if (m && m !== noted) { noted = m; me.playing(m); } if (!$('menu').hidden) roomPanel(); };
+      game.onBuild = (map, mode, go) => { clearTimeout(slow); lader.show(getMap(map), MODES[mode]); afterPaint(go); };
+      game.onLoad = () => { clearTimeout(slow); shown = g.map.id as MapId; if (view.ready) lader.hide(); else lader.building = true; };
       const g = game; g.onUpdate = () => reload(g.room);
       if (friends) { history.replaceState(null, '', `?raum=${code()}`); if (fresh) hud.note(copied ? 'Raum offen. Der Link für deine Freunde ist kopiert' : `Raum ${code()} ist offen. ${input.touch ? 'Im Menü' : 'Mit Esc'} kannst du den Link kopieren`, 7); }
       if (!input.locked) showMenu(true);
-    } catch (e) { if (fresh) codeBox.value = ''; input.unlock(); error(e instanceof Error ? e.message : 'Das hat nicht geklappt'); showMenu(true); b.disabled = false; return; }
+    } catch (e) { clearTimeout(slow); if (view.ready) lader.hide(); else lader.building = true; if (fresh) codeBox.value = ''; input.unlock(); error(e instanceof Error ? e.message : 'Das hat nicht geklappt'); showMenu(true); b.disabled = false; return; }
     b.disabled = false;
   }
   if (!(await locked)) { error('Der Browser gibt die Maus noch nicht frei. Warte eine Sekunde und klick noch mal.'); showMenu(true); }
@@ -422,7 +432,7 @@ function frame(now: number) {
   if (cap) { const step = 1000 / cap; if (now < due - 1.5) return; due = Math.max(due, now - step) + step; }
   const dt = Math.min(0.25, Math.max(0.0005, (now - last) / 1000)); last = now;
   if (game) game.frame(dt);
-  if (!game && shown) {
+  if (!view.ready) lader.rest(view.part); if (!game && shown && view.filled) {
     orbit += dt * 0.045; const c = view.cam; c.fov = 58; c.updateProjectionMatrix(); c.position.set(Math.sin(orbit) * 27, 12.5, Math.cos(orbit) * 19); c.lookAt(0, 1.5, 0);
     if (innerWidth > 820) c.rotateY(0.24);
     if (tab === 'shop') pose(dt); else if (tab === 'arms') bench(dt);
@@ -433,6 +443,6 @@ function frame(now: number) {
 addEventListener('resize', () => view.resize());
 void document.fonts.load('20px "Bowlby One"').finally(() => {
   // Erst das Menü zeigen, dann die Map bauen: so ist auch auf Ultra sofort etwas da
-  showMenu(true); $('loading').hidden = false; requestAnimationFrame(() => setTimeout(() => { backdrop(); requestAnimationFrame(frame); }));
+  showMenu(true); $('start').remove(); backdrop(); requestAnimationFrame(frame);
 });
-if (import.meta.env.DEV || q.has('test')) Object.assign(window, { cranker: { backdrop, getMap, input, S, me, acc, pals, arsenal, get game() { return game; }, get view() { return view; }, start } });
+if (import.meta.env.DEV || q.has('test')) Object.assign(window, { cranker: { backdrop, gfx: () => gfxOf(S), getMap, input, S, me, acc, pals, arsenal, get game() { return game; }, get view() { return view; }, start } });

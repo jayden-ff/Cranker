@@ -18,7 +18,7 @@ function paint(mat: Mat, size: number, detail: boolean): Promise<Pixels> {
 }
 let jobs: Promise<unknown>[] = [];
 /** Fertig, sobald alle seit dem letzten Aufruf bestellten Oberflächen da sind */
-export function painted() { const j = jobs; jobs = []; return Promise.all(j); }
+export function painted(each: () => void = () => {}) { const j = jobs; jobs = []; for (const p of j) void p.then(each); return { n: j.length, all: Promise.all(j) }; }
 
 export function makeSurface(mat: Mat, size: number, detail: boolean, aniso: number): Surface {
   const tex = (srgb: boolean) => {
