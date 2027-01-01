@@ -51,6 +51,18 @@ export function tight(g: THREE.BufferGeometry) {
   list.forEach((a, q) => { const k = a.itemSize, v = a.array, r = new (v.constructor as Float32ArrayConstructor)(m * k); for (let i = 0; i < m; i++) for (let j = 0; j < k; j++) r[i * k + j] = v[pick[i] * k + j]; g.setAttribute(names[q], new THREE.BufferAttribute(r, k, a.normalized)); });
   g.setIndex(new THREE.BufferAttribute(m < 65536 ? new Uint16Array(ix) : ix, 1)); return g;
 }
+/** Großes Netz in Felder zerlegen, damit nur gerechnet wird, was im Bild ist. Jedes Dreieck gehört zu dem Feld, in dem seine Mitte liegt */
+export function cells(g: THREE.BufferGeometry, size: number): THREE.BufferGeometry[] {
+  const p = g.attributes.position.array, ix = g.index!.array, by = new Map<number, number[]>();
+  for (let i = 0; i < ix.length; i += 3) { const a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3, k = Math.floor((p[a] + p[b] + p[c]) / 3 / size) * 4096 + Math.floor((p[a + 2] + p[b + 2] + p[c + 2]) / 3 / size); let l = by.get(k); if (!l) by.set(k, (l = [])); l.push(ix[i], ix[i + 1], ix[i + 2]); }
+  // Winzige Felder lohnen keinen eigenen Aufruf und kommen zum größten Nachbarn
+  const list = [...by.values()].sort((a, b) => b.length - a.length); while (list.length > 1 && list[list.length - 1].length < 600) { const l = list.pop()!; for (const v of l) list[0].push(v); }
+  return list.map((l) => {
+    const to = new Map<number, number>(), from: number[] = [], idx = l.map((v) => { let n = to.get(v); if (n === undefined) { to.set(v, (n = from.length)); from.push(v); } return n; }), o = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(g.attributes) as [string, THREE.BufferAttribute][]) { const k = a.itemSize, r = new (a.array.constructor as Float32ArrayConstructor)(from.length * k); from.forEach((v, i) => { for (let j = 0; j < k; j++) r[i * k + j] = a.array[v * k + j]; }); o.setAttribute(name, new THREE.BufferAttribute(r, k, a.normalized)); }
+    o.setIndex(idx); return tight(o);
+  });
+}
 let meshopt = false;
 /** Bis das fertig ist, bleiben Netze unsortiert. Auch das sieht gleich aus, nur kostet es etwas mehr */
 export const sorter = MeshoptEncoder.supported ? MeshoptEncoder.ready.then(() => { meshopt = true; }, () => {}) : Promise.resolve();

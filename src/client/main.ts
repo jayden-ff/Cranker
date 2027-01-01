@@ -25,7 +25,7 @@ import { Profile } from './profile';
 import { Social } from './social';
 import { tagged, type Pal } from '../shared/social';
 import { View } from './render/view';
-import { ACTIONS, DAYTIMES, gfxOf, keyName, loadSettings, PIC, PRESETS, PRESET_NAMES, readCaps, saveSettings, STYLES, type Action, type Daytime, type Gfx, type Pic, type Preset, type Style } from './settings';
+import { ACTIONS, DAYTIMES, gfxOf, keyName, loadSettings, PIC, PRESETS, PRESET_NAMES, readCaps, saveSettings, STYLES, WEATHERS, type Action, type Daytime, type Gfx, type Pic, type Preset, type Style, type Weather } from './settings';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const q = new URLSearchParams(location.search);
@@ -42,7 +42,7 @@ const me = new Profile(), acc = new Account(me), sound = new Sound(), input = ne
 let view = newView(), game: Game | null = null, shown: MapId | null = null, orbit = 0.6;
 sound.volume(S.volume); sound.tune(S.space, S.air); sound.musicVolume(S.music, false);
 
-function newView() { const c = document.createElement('canvas'); $('stage').replaceChildren(c); const v = new View(c, gfxOf(S)); v.look(S.pic, S.flash); v.goal = S.cap || 60; v.onReady = () => ($('loading').hidden = true); return v; }
+function newView() { const c = document.createElement('canvas'); $('stage').replaceChildren(c); const v = new View(c, gfxOf(S)); v.look(S.pic, S.flash); v.goal = S.cap || 60; v.onThunder = (far) => { if (game) sound.thunder(far); }; v.onReady = () => ($('loading').hidden = true); return v; }
 /** Die Zombie-Story hat ihre eigene Map, die Tagesaufgabe jeden Tag eine andere */
 const stage = () => (pick.mode === 'tag' ? daily(today()).map : mapFor(pick.mode, pick.map));
 /** Wo gespielt wird. Die Modi für einen allein gibt es nicht im Netz */
@@ -212,7 +212,7 @@ function applyGfx() {
   save(); clearTimeout(regfx);
   regfx = window.setTimeout(() => {
     if (view.needsNewCanvas(S.gfx)) { view.dispose(); view = newView(); game?.setView(view); }
-    if (game?.map) view.load(game.map, game.world, gfxOf(S)); else backdrop();
+    if (game?.map) { view.load(game.map, game.world, gfxOf(S)); sound.rain(view.air.rain); } else backdrop();
   }, 60);
 }
 const paintPreset = radios($('presets'), (Object.keys(PRESETS) as Preset[]).map((p) => [p, PRESET_NAMES[p]]), () => S.preset, (v) => { S.preset = v as Preset; S.gfx = { ...PRESETS[v as Preset] }; gfxOptions(); picOptions(); applyGfx(); });
@@ -220,9 +220,9 @@ function select(label: string, opts: [string | number, string][], val: string | 
 function range(label: string, a: number, b: number, st: number, val: number, f: (v: number) => string, set: (v: number) => void, live = true) { const l = el('label', '', label), w = el('div', 'rng'), i = el('input') as HTMLInputElement, o = el('output', '', f(val)); i.type = 'range'; i.min = String(a); i.max = String(b); i.step = String(st); i.value = String(val); fill(i); i.oninput = () => { fill(i); o.textContent = f(Number(i.value)); if (live) set(Number(i.value)); }; if (!live) i.onchange = () => set(Number(i.value)); w.append(i, o); l.append(w); return l; }
 function check(label: string, val: boolean, set: (v: boolean) => void) { const l = el('label', '', label), i = el('input') as HTMLInputElement; i.type = 'checkbox'; i.checked = val; i.onchange = () => set(i.checked); l.append(i); return l; }
 function gfxOptions() {
-  const g = S.gfx, own = <K extends keyof Gfx>(k: K, v: Gfx[K]) => { const post = hasPost(); S.gfx[k] = v; S.preset = 'eigen'; paintPreset(); if (hasPost() !== post || k === 'film' || k === 'bloom' || k === 'shafts') picOptions(); applyGfx(); };
-  const n = (k: 'shadows' | 'material' | 'textures' | 'ao' | 'water' | 'particles' | 'msaa' | 'grass' | 'soft' | 'relief', label: string, o: [number, string][]) => select(label, o, g[k], (v) => own(k, Number(v) as never));
-  const on = (k: 'film' | 'bloom' | 'shafts' | 'decor' | 'gi' | 'lights' | 'clouds' | 'autoScale' | 'sharp', label: string) => check(label, g[k], (v) => own(k, v));
+  const g = S.gfx, own = <K extends keyof Gfx>(k: K, v: Gfx[K]) => { const post = hasPost(); S.gfx[k] = v; S.preset = 'eigen'; paintPreset(); if (hasPost() !== post || k === 'film' || k === 'bloom' || k === 'shafts') picOptions(); if (hasPost() !== post) gfxOptions(); applyGfx(); };
+  const n = (k: 'shadows' | 'material' | 'textures' | 'ao' | 'water' | 'particles' | 'msaa' | 'grass' | 'soft' | 'relief' | 'mirror' | 'sky' | 'detail', label: string, o: [number, string][]) => select(label, o, g[k], (v) => own(k, Number(v) as never));
+  const on = (k: 'film' | 'bloom' | 'shafts' | 'decor' | 'gi' | 'lights' | 'clouds' | 'autoScale' | 'sharp' | 'fog', label: string) => check(label, g[k], (v) => own(k, v));
   $('gfxopts').replaceChildren(
     el('h3', '', 'Leistung'),
     range('Auflösung', 0.25, 2, 0.05, g.scale, (v) => Math.round(v * 100) + ' %', (v) => own('scale', v), false),
@@ -236,13 +236,16 @@ function gfxOptions() {
     n('ao', 'Umgebungsschatten', [[0, 'Fest eingerechnet'], [1, 'Hoch'], [2, 'Ultra']]),
     on('gi', 'Farbe strahlt auf die Umgebung ab'), on('lights', 'Schüsse und Explosionen geben Licht'), on('clouds', 'Wolkenschatten'), on('shafts', 'Lichtstrahlen'), on('bloom', 'Leuchten'),
     el('h3', '', 'Welt'),
-    n('material', 'Oberflächen', [[0, 'Einfach'], [1, 'Realistisch'], [2, 'Realistisch mit Spiegelpfützen']]),
+    n('material', 'Oberflächen', [[0, 'Einfach'], [1, 'Realistisch'], [2, 'Realistisch, feiner']]),
     n('relief', 'Tiefe in Steinen und Fugen', [[0, 'Aufgemalt'], [1, 'Räumlich'], [2, 'Räumlich mit Schatten']]),
     n('textures', 'Texturen', [[0, 'Aus'], [1, 'Niedrig'], [2, 'Hoch'], [3, 'Ultra']]),
+    n('mirror', 'Spiegelungen auf dem Boden', [[0, 'Aus'], [1, 'Einfach'], [2, 'Hoch']]),
     n('water', 'Wasser', [[0, 'Einfach'], [1, 'Wellen'], [2, 'Echte Spiegelung']]),
     n('grass', 'Gras', [[0, 'Aus'], [1, 'Normal'], [2, 'Dicht'], [3, 'Sehr dicht']]),
     n('particles', 'Partikel', [[0, 'Wenig'], [1, 'Normal'], [2, 'Viel']]),
-    on('decor', 'Details an Gebäuden'), on('film', 'Filmlook'),
+    n('sky', 'Himmel', [[0, 'Einfach'], [1, 'Wolken'], [2, 'Ziehende Wolken']]),
+    ...(hasPost() ? [on('fog', 'Nebelschwaden')] : []),
+    on('decor', 'Details an Gebäuden'), n('detail', 'Feine Bauteile', [[0, 'Aus'], [1, 'Wenige'], [2, 'Viele']]), on('film', 'Filmlook'),
   );
 }
 const hasPost = () => View.wantsPost(S.gfx);
@@ -251,6 +254,7 @@ function picOptions() {
   const p = S.pic, put = () => { view.look(S.pic, S.flash); save(); }, r = (k: Exclude<keyof Pic, 'style' | 'dof'>, label: string, a = 0, b = 2, f: (v: number) => string = (v) => Math.round(v * 100) + ' %') => range(label, a, b, 0.05, p[k], f, (v) => { p[k] = v; put(); });
   radios($('styles'), Object.entries(STYLES), () => p.style, (v) => { p.style = v as Style; put(); });
   radios($('daytimes'), Object.entries(DAYTIMES), () => S.time, (v) => { S.time = v as Daytime; applyGfx(); });
+  radios($('weathers'), Object.entries(WEATHERS), () => S.weather, (v) => { S.weather = v as Weather; applyGfx(); });
   const l = [r('bright', 'Helligkeit', 0.6, 1.6), r('contrast', 'Kontrast', 0.7, 1.4), r('sat', 'Farbkraft'), r('warm', 'Farbton', -1, 1, (v) => (Math.abs(v) < 0.03 ? 'neutral' : v < 0 ? 'kalt' : 'warm'))];
   if (hasPost()) {
     if (S.gfx.bloom) l.push(r('bloom', 'Stärke des Leuchtens')); l.push(r('haze', 'Dunst in der Ferne')); if (S.gfx.shafts) l.push(r('rays', 'Stärke der Lichtstrahlen')); l.push(r('vig', 'Dunkle Ecken'));
@@ -259,7 +263,7 @@ function picOptions() {
   } else l.push(el('p', 'note', 'Leuchten, Dunst, Bewegungsunschärfe und mehr gibt es ab der Stufe Hoch.'));
   $('picopts').replaceChildren(...l);
 }
-$('picreset').onclick = () => { S.pic = { ...PIC }; if (S.time !== 'map') { S.time = 'map'; applyGfx(); } picOptions(); view.look(S.pic, S.flash); save(); };
+$('picreset').onclick = () => { S.pic = { ...PIC }; if (S.time !== 'map' || S.weather !== 'wechsel') { S.time = 'map'; S.weather = 'wechsel'; applyGfx(); } picOptions(); view.look(S.pic, S.flash); save(); };
 picOptions();
 gfxOptions();
 const pc = (v: number) => Math.round(v * 100) + ' %';
@@ -430,4 +434,4 @@ void document.fonts.load('20px "Bowlby One"').finally(() => {
   // Erst das Menü zeigen, dann die Map bauen: so ist auch auf Ultra sofort etwas da
   showMenu(true); $('loading').hidden = false; requestAnimationFrame(() => setTimeout(() => { backdrop(); requestAnimationFrame(frame); }));
 });
-if (import.meta.env.DEV || q.has('test')) Object.assign(window, { cranker: { input, S, me, acc, pals, arsenal, get game() { return game; }, get view() { return view; }, start } });
+if (import.meta.env.DEV || q.has('test')) Object.assign(window, { cranker: { backdrop, getMap, input, S, me, acc, pals, arsenal, get game() { return game; }, get view() { return view; }, start } });

@@ -28,19 +28,29 @@ export interface Gfx {
   water: 0 | 1 | 2;
   particles: 0 | 1 | 2;
   decor: boolean;
-  /** Tageszeit, gehört nicht zur Stufe */
-  time?: Daytime;
+  /** Nasse und glatte Böden spiegeln die Szene: 0 nur der Himmel, 1 in halber Auflösung, 2 voll */
+  mirror: 0 | 1 | 2;
+  /** Nebel zieht in Schwaden durch die Luft statt als gleichmäßiger Dunst. Zusammen mit `shafts` fallen Licht und Schatten hinein */
+  fog: boolean;
+  /** Himmel: 0 Farbverlauf, 1 räumliche Wolken, die stehen, 2 räumliche Wolken, die ziehen */
+  sky: 0 | 1 | 2;
+  /** Feine Bauteile an Wänden, Kisten und Trägern: 0 keine, 1 die großen, 2 alle */
+  detail: 0 | 1 | 2;
+  /** Tageszeit und Wetter gehören nicht zur Stufe */
+  time?: Daytime; weather?: Weather;
 }
+export const WEATHERS = { wechsel: 'Wechselt', map: 'Wie die Map', klar: 'Klar', regen: 'Regen', gewitter: 'Gewitter', nebel: 'Nebel', schnee: 'Schnee', sturm: 'Sandsturm' } as const;
+export type Weather = keyof typeof WEATHERS;
 export const DAYTIMES = { map: 'Wie die Map', morgen: 'Morgen', mittag: 'Mittag', abend: 'Abend', nacht: 'Nacht', grau: 'Bewölkt' } as const;
 export type Daytime = keyof typeof DAYTIMES;
 export type Preset = 'potato' | 'niedrig' | 'mittel' | 'hoch' | 'ultra' | 'extrem';
 export const PRESETS: Record<Preset, Gfx> = {
-  potato: { scale: 0.5, autoScale: true, sharp: false, shadows: 0, material: 0, textures: 0, ao: 0, soft: 0, relief: 0, gi: false, lights: false, clouds: false, bloom: false, shafts: false, film: false, grass: 0, msaa: 0, water: 0, particles: 0, decor: false },
-  niedrig: { scale: 0.75, autoScale: true, sharp: true, shadows: 0, material: 0, textures: 1, ao: 0, soft: 0, relief: 0, gi: false, lights: false, clouds: false, bloom: false, shafts: false, film: false, grass: 0, msaa: 0, water: 0, particles: 1, decor: true },
-  mittel: { scale: 1, autoScale: true, sharp: true, shadows: 1, material: 1, textures: 1, ao: 0, soft: 0, relief: 0, gi: false, lights: false, clouds: true, bloom: false, shafts: false, film: false, grass: 0, msaa: 4, water: 1, particles: 1, decor: true },
-  hoch: { scale: 1, autoScale: true, sharp: true, shadows: 2, material: 1, textures: 2, ao: 1, soft: 0, relief: 0, gi: false, lights: true, clouds: true, bloom: true, shafts: false, film: true, grass: 1, msaa: 1, water: 1, particles: 2, decor: true },
-  ultra: { scale: 1, autoScale: true, sharp: true, shadows: 3, material: 2, textures: 3, ao: 2, soft: 1, relief: 1, gi: true, lights: true, clouds: true, bloom: true, shafts: true, film: true, grass: 2, msaa: 1, water: 2, particles: 2, decor: true },
-  extrem: { scale: 1.25, autoScale: true, sharp: true, shadows: 3, material: 2, textures: 3, ao: 2, soft: 2, relief: 2, gi: true, lights: true, clouds: true, bloom: true, shafts: true, film: true, grass: 3, msaa: 1, water: 2, particles: 2, decor: true },
+  potato: { scale: 0.5, autoScale: true, sharp: false, shadows: 0, material: 0, textures: 0, ao: 0, soft: 0, relief: 0, gi: false, lights: false, clouds: false, bloom: false, shafts: false, film: false, grass: 0, msaa: 0, water: 0, particles: 0, decor: false, mirror: 0, fog: false, sky: 0, detail: 0 },
+  niedrig: { scale: 0.75, autoScale: true, sharp: true, shadows: 0, material: 0, textures: 1, ao: 0, soft: 0, relief: 0, gi: false, lights: false, clouds: false, bloom: false, shafts: false, film: false, grass: 0, msaa: 0, water: 0, particles: 1, decor: true, mirror: 0, fog: false, sky: 1, detail: 0 },
+  mittel: { scale: 1, autoScale: true, sharp: true, shadows: 1, material: 1, textures: 1, ao: 0, soft: 0, relief: 0, gi: false, lights: false, clouds: true, bloom: false, shafts: false, film: false, grass: 0, msaa: 4, water: 1, particles: 1, decor: true, mirror: 0, fog: false, sky: 1, detail: 0 },
+  hoch: { scale: 1, autoScale: true, sharp: true, shadows: 2, material: 1, textures: 2, ao: 1, soft: 0, relief: 0, gi: false, lights: true, clouds: true, bloom: true, shafts: false, film: true, grass: 1, msaa: 1, water: 1, particles: 2, decor: true, mirror: 1, fog: true, sky: 2, detail: 1 },
+  ultra: { scale: 1, autoScale: true, sharp: true, shadows: 3, material: 2, textures: 3, ao: 2, soft: 1, relief: 1, gi: true, lights: true, clouds: true, bloom: true, shafts: true, film: true, grass: 2, msaa: 1, water: 2, particles: 2, decor: true, mirror: 2, fog: true, sky: 2, detail: 2 },
+  extrem: { scale: 1.25, autoScale: true, sharp: true, shadows: 3, material: 2, textures: 3, ao: 2, soft: 2, relief: 2, gi: true, lights: true, clouds: true, bloom: true, shafts: true, film: true, grass: 3, msaa: 1, water: 2, particles: 2, decor: true, mirror: 2, fog: true, sky: 2, detail: 2 },
 };
 export const PRESET_NAMES: Record<Preset, string> = { potato: 'Potato', niedrig: 'Niedrig', mittel: 'Mittel', hoch: 'Hoch', ultra: 'Ultra', extrem: 'Extrem' };
 
@@ -64,7 +74,7 @@ export type Action = keyof typeof ACTIONS;
 
 export interface Settings {
   name: string; token: string; primary: number;
-  preset: Preset | 'eigen'; gfx: Gfx; pic: Pic; time: Daytime; /** Höchstens so viele Bilder pro Sekunde, 0 ohne Grenze */ cap: number;
+  preset: Preset | 'eigen'; gfx: Gfx; pic: Pic; time: Daytime; weather: Weather; /** Höchstens so viele Bilder pro Sekunde, 0 ohne Grenze */ cap: number;
   fov: number; sens: number; aimSens: number; volume: number; music: number; /** Lautstärke der Umgebung */ air: number; /** Ortung für Kopfhörer: auch oben, unten, vorn und hinten */ space: boolean; cross: 'kreuz' | 'punkt' | 'beides'; crossColor: string; crossSize: number; /** Kamera-Wackeln und Rückstoß im Bild, 0 bis 1 */ shake: number; /** Mündungsfeuer und Aufleuchten bei Treffern, 0 bis 1 */ flash: number; dmgNumbers: boolean; /** nach dem Tod die Sicht des Gegners zeigen */ killcam: boolean; fps: boolean;
   /** Beim Spielen ins Vollbild gehen, nur dort lässt sich Strg + W abfangen */
   full: boolean;
@@ -119,8 +129,8 @@ export function cleanPic(raw: unknown): Pic {
   for (const [k, v] of Object.entries(PIC)) if (typeof r[k] === typeof v && (typeof v !== 'number' || Number.isFinite(r[k]))) o[k] = r[k];
   if (!Object.hasOwn(STYLES, o.style as string)) o.style = 'normal'; return o as unknown as Pic;
 }
-/** Grafikstufe samt Tageszeit, so wie die Ansicht sie braucht */
-export const gfxOf = (s: Settings): Gfx => ({ ...s.gfx, time: s.time });
+/** Grafikstufe samt Tageszeit und Wetter, so wie die Ansicht sie braucht */
+export const gfxOf = (s: Settings): Gfx => ({ ...s.gfx, time: s.time, weather: s.weather });
 
 export function loadSettings(): Settings {
   let raw: Partial<Settings> = {};
@@ -129,7 +139,7 @@ export function loadSettings(): Settings {
   if (typeof raw.shake === 'boolean') raw.shake = raw.shake ? 1 : 0; // ältere Version: nur an oder aus
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   return {
-    name: '', primary: 0, fov: 100, sens: 1, aimSens: 0.8, volume: 0.6, music: 0.5, air: 0.5, space: true, cross: 'kreuz', crossColor: '#ffffff', crossSize: 1, shake: calm ? 0 : 1, flash: calm ? 0.3 : 1, dmgNumbers: true, killcam: true, fps: false, full: true, cap: 0, ...raw, pic: cleanPic(raw.pic), time: raw.time && Object.hasOwn(DAYTIMES, raw.time) ? raw.time : 'map',
+    name: '', primary: 0, fov: 100, sens: 1, aimSens: 0.8, volume: 0.6, music: 0.5, air: 0.5, space: true, cross: 'kreuz', crossColor: '#ffffff', crossSize: 1, shake: calm ? 0 : 1, flash: calm ? 0.3 : 1, dmgNumbers: true, killcam: true, fps: false, full: true, cap: 0, ...raw, pic: cleanPic(raw.pic), time: raw.time && Object.hasOwn(DAYTIMES, raw.time) ? raw.time : 'map', weather: raw.weather && Object.hasOwn(WEATHERS, raw.weather) ? raw.weather : 'wechsel',
     token: raw.token ?? (crypto.randomUUID?.() ?? ''),
     preset, gfx: preset === 'eigen' ? { ...PRESETS.mittel, ...raw.gfx } : { ...PRESETS[preset] }, keys: moveKeys(raw.keys ?? {}, raw.keyVer ?? 1), keyVer: KEY_VER,
   };

@@ -5,39 +5,6 @@ import type { Gfx } from '../settings';
 import { Parts } from './geo';
 import { fbm } from './textures';
 
-export function skyMesh(map: MapDef, clouds: boolean, rich = false) {
-  const l = map.look;
-  const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color(l.skyTop) }, hor: { value: new THREE.Color(l.skyHorizon) }, gnd: { value: new THREE.Color(l.fog) }, sunC: { value: new THREE.Color(l.sunColor) }, sun: { value: new THREE.Vector3(...l.sun).normalize() }, time: { value: 0 }, pd: { value: new THREE.Vector3(...(l.planet?.dir ?? [0, 1, 0])).normalize() }, pc: { value: new THREE.Color(l.planet?.color ?? 0) } },
-    vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.); gl_Position=p.xyww; }',
-    fragmentShader: `varying vec3 d; uniform vec3 top,hor,gnd,sunC,sun,pd,pc; uniform float time;
-      float h(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5453); }
-      float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
-      float fb(vec2 p){ float a=.5,r=0.; mat2 m=mat2(1.6,1.2,-1.2,1.6); for(int i=0;i<${rich ? 6 : 4};i++){ r+=a*n(p); p=m*p+3.1; a*=.5; } return r; }
-      void main(){ vec3 v=normalize(d); float y=v.y, s=max(dot(v,sun),0.);
-        vec3 c=mix(hor,top,1.-exp(-max(y,0.)*3.2)); c=mix(c,gnd,smoothstep(.0,-.12,y));
-        // Streuung: rund um die Sonne und am Horizont darunter wird die Luft heller und wärmer
-        c+=sunC*(pow(s,6.)*.1+pow(s,48.)*.22)*(1.-.5*clamp(y,0.,1.)); vec3 disc=sunC*(smoothstep(.99955,.9998,s)*14.+pow(s,1200.)*3.);
-        ${clouds ? `if(y>.015){ vec2 p=v.xz/(y+.16)*1.05+vec2(time*.005,time*.002); vec2 wp=p+vec2(fb(p*.7),fb(p*.7+9.))*.9; float f=fb(wp*1.25);
-          float k=smoothstep(.47,.72,f)*smoothstep(.015,.2,y); vec2 ld=normalize(sun.xz+1e-4)*.16; float f2=fb((wp+ld)*1.25); float lit=clamp(.62+(f-f2)*3.4,0.,1.), thick=smoothstep(.55,.85,f);
-          vec3 dark=mix(hor,top,.45)*.62, bright=mix(hor,vec3(1.),.55)*1.12+sunC*.12; vec3 cl=mix(dark,bright,lit*(1.-thick*.45)); cl+=sunC*pow(s,10.)*(1.-thick)*.55;
-          ${l.stars ? 'cl*=.42;' : ''} c=mix(c,cl,k*.9); disc*=1.-k; }` : ''}
-        ${l.stars ? `if(y>.02){ vec2 g=v.xz/(y+.35)*46., id=floor(g); float a=h(id); if(a>.9){ vec2 o=fract(g)-.5-(vec2(h(id+7.),h(id+13.))-.5)*.6; c+=vec3(.8,.88,1.)*smoothstep(.11,.0,length(o))*(a-.9)*9.*(.7+.3*sin(time*2.+a*90.))*smoothstep(.02,.3,y); } }` : ''}
-        ${l.planet ? `float pk=dot(v,pd); vec3 off=(v-pd*pk)/${l.planet.r.toFixed(3)}; float pr=length(off);
-          if(pk>0.){ if(pr<1.){ vec3 nn=normalize(off-pd*sqrt(1.-pr*pr)); float li=clamp(dot(nn,sun)*1.15+.12,0.,1.); vec2 sp=vec2(atan(nn.x,-dot(nn,pd))*1.6+time*.003,nn.y*2.); float ld=smoothstep(.5,.56,fb(sp*1.7+4.)), cw=smoothstep(.5,.75,fb(sp*vec2(2.2,4.)+11.));
-            vec3 pl=mix(pc,vec3(.34,.42,.2),ld*.8); pl=mix(pl,vec3(1.),cw*.8); pl=mix(pl,vec3(.45,.75,1.),pow(pr,6.)*.6); c=mix(c,pl*(li*1.25+.015),smoothstep(1.,.985,pr)); disc*=0.; }
-            else c+=vec3(.25,.5,1.)*exp(-(pr-1.)*14.)*.35*clamp(dot(normalize(off),sun)+.7,0.,1.); }` : ''}
-        c+=disc;
-        gl_FragColor=vec4(c,1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), mat); mesh.frustumCulled = false; mesh.renderOrder = 3; // zuletzt, dann werden die Wolken nur dort gerechnet, wo man sie sieht
-  return mesh;
-}
-
 const shade = (c: number, f: number) => new THREE.Color(c).multiplyScalar(f).getHex();
 
 /** Silhouetten am Horizont, passend zur Map. */

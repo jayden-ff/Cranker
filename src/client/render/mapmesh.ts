@@ -4,8 +4,10 @@ import type { MapDef } from '../../shared/maps';
 import { rng } from '../../shared/math';
 import type { Gfx } from '../settings';
 import { drawDecor, glows, PARTY } from './deko';
-import { Parts, tight } from './geo';
-import { wearMap, wearParts, type Mirror } from './realism';
+import { details } from './details';
+import { cells, Parts, tight } from './geo';
+import { wearMap, wearParts, type Drops, type Mirror } from './realism';
+import { DOPPEL } from './spiegel';
 import { makeSurface } from './textures';
 
 const HARD: Mat[] = ['blech', 'stahl'];
@@ -72,9 +74,9 @@ function bake(w: World, x: number, y: number, z: number, nx: number, ny: number,
   return [open / dirs.length, lit];
 }
 
-export interface MapMesh { group: THREE.Group; spin: { o: THREE.Object3D; speed: number; axis: 'y' | 'z' }[]; dispose(): void }
+export interface MapMesh { group: THREE.Group; spin: { o: THREE.Object3D; speed: number; axis: 'y' | 'z' }[]; /** Kleinkram: ab der Entfernung r von c unsichtbar */ far: { o: THREE.Object3D; c: THREE.Vector3; r: number }[]; dispose(): void }
 
-export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Texture | null, mirror: Mirror | null): MapMesh {
+export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Texture | null, mirror: Mirror | null, drops: Drops | null = null, /** vereinfachte Doppel der Map für Spiegelbilder mitbauen */ doubles = false): MapMesh {
   const real = map.solids.filter((s) => !s.clip), w = new World(real), sun = new THREE.Vector3(...map.look.sun).normalize();
   const buckets = new Map<Mat, Bucket>(), cell = g.textures === 0 && g.shadows === 0 ? 1.6 : 1.25, baked = g.shadows === 0;
   const bucket = (m: Mat) => { let b = buckets.get(m); if (!b) buckets.set(m, (b = { p: [], n: [], u: [], c: [], e: [], i: [] })); return b; };
@@ -167,6 +169,7 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
   for (const s of real) { solid(s, true); if (g.decor) for (const t of trims(s, !!map.look.snow)) solid(t, false); }
 
   const group = new THREE.Group(), trash: { dispose(): void }[] = [], size = [0, 256, 512, 1024][g.textures];
+  const plainOf = new Map<THREE.Material, THREE.Material>();
   const material = (m: Mat): THREE.Material => {
     const surf = size && m !== 'leucht' ? makeSurface(m, size, g.material > 0, aniso) : null;
     if (surf) { trash.push(surf.map); if (surf.normal) trash.push(surf.normal); if (surf.rough) trash.push(surf.rough); }
@@ -175,8 +178,8 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
     if (g.material === 0) return new THREE.MeshLambertMaterial(common);
     const std = { ...common, normalMap: surf?.normal ?? null, normalScale: new THREE.Vector2(1, 1).multiplyScalar(m === 'gras' && g.material === 2 ? 0.3 : 0.8), roughnessMap: surf?.rough ?? null, roughness: surf ? 1 : 0.8, metalness: m === 'stahl' ? 0.55 : 0, envMapIntensity: hard ? 1 : 0.55 };
     const mat = g.material === 2 && m === 'blech' ? new THREE.MeshPhysicalMaterial({ ...std, clearcoat: 0.6, clearcoatRoughness: 0.2 }) : new THREE.MeshStandardMaterial(std);
-    if (noise) wearMap(mat, m, noise, g.material === 2, map.look.wet?.[m] ?? 0, m === 'pflaster' ? mirror : null, g.msaa === 1 ? -0.8 : 0, map.look.clean, g.relief, sun);
-    return mat;
+    if (noise) wearMap(mat, m, noise, g.material === 2, map.look.wet?.[m] ?? 0, mirror, g.msaa === 1 ? -0.8 : 0, map.look.clean, g.relief, sun, drops);
+    plainOf.set(mat, new THREE.MeshLambertMaterial(common)); return mat;
   };
   const first = g.msaa === 1 ? new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }) : null;
   for (const [m, b] of buckets) {
@@ -186,14 +189,16 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
     const mesh = new THREE.Mesh(geo, material(m)); mesh.name = m; mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
     group.add(mesh); trash.push(geo); // Materialien räumt die View weg, sobald die nächste Map ihre Shader hat
     // Erst nur die Tiefe, dann die teure Oberfläche: jeder Punkt der Wand wird genau einmal gerechnet, Verdecktes gar nicht
+    // Im Spiegelbild reicht dieselbe Map ohne Relief und Glanz: das ist ein Bruchteil der Arbeit und auf nassem Boden nicht zu unterscheiden
+    const lean = doubles && plainOf.get(mesh.material); if (lean) { const d = new THREE.Mesh(geo, lean); d.name = 'doppel'; d.receiveShadow = true; d.matrixAutoUpdate = false; d.layers.set(DOPPEL); group.add(d); } else if (!doubles) plainOf.get(mesh.material)?.dispose();
     if (first) { const d = new THREE.Mesh(geo, first); d.name = 'tiefe-' + m; d.renderOrder = -5; d.matrixAutoUpdate = false; group.add(d); }
   }
 
   const spin: MapMesh['spin'] = [];
   const plain = g.material === 0 ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.1 });
   if (noise) wearParts(plain as THREE.MeshStandardMaterial, noise, true, false, g.material === 2);
-  const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd890).multiplyScalar(g.bloom ? 2.4 : 1) });
-  const shine = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(0xffffff).multiplyScalar(g.bloom ? 1.9 : 1) });
+  const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd890).multiplyScalar(g.bloom ? 3.4 : 1) });
+  const shine = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(0xffffff).multiplyScalar(g.bloom ? 2.6 : 1) });
   const deco = new Parts(true), bulbs = new Parts(), bulbs2 = new Parts();
   for (const d of map.decor) {
     const s = d.s ?? 1, c = d.color ?? 0x888888, rot = (d.rot ?? 0) * Math.PI / 2, dark = shade(c, 0.55), h = d.h ?? 1, x = d.x, y = d.y, z = d.z;
@@ -260,8 +265,14 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
       }
     }
   }
-  for (const [p, m] of [[deco, plain], [bulbs, glow], [bulbs2, shine]] as const) if (!p.empty) { const geo = tight(p.build()), mesh = new THREE.Mesh(geo, m); mesh.renderOrder = -2; mesh.castShadow = m === plain; mesh.receiveShadow = m === plain; group.add(mesh); trash.push(geo); }
-  return { group, spin, dispose() { for (const t of trash) t.dispose(); } };
+  // Auch von der Deko gibt es ein einfaches Doppel für Spiegelbilder, und zwar ohne die feinen Bauteile
+  if (doubles && !deco.empty) { const geo = tight(deco.build()), d = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true })); d.name = 'deko-doppel'; d.receiveShadow = true; d.layers.set(DOPPEL); group.add(d); trash.push(geo); }
+  const tiny = new Parts(true), far: MapMesh['far'] = []; if (g.detail) details(map, w, g.detail, deco, tiny);
+  for (const [p, m, small] of [[deco, plain, false], [tiny, plain, true], [bulbs, glow, false], [bulbs2, shine, false]] as const) if (!p.empty) for (const geo of m === plain ? cells(p.build(), 20) : [tight(p.build())]) {
+    const mesh = new THREE.Mesh(geo, m); mesh.name = m === plain ? 'deko' : 'licht'; mesh.renderOrder = -2; mesh.castShadow = m === plain && !small; mesh.receiveShadow = m === plain; group.add(mesh); trash.push(geo);
+    if (small) { geo.computeBoundingSphere(); far.push({ o: mesh, c: geo.boundingSphere!.center, r: geo.boundingSphere!.radius + 20 }); }
+  }
+  return { group, spin, far, dispose() { for (const t of trash) t.dispose(); } };
 }
 
 /** true, wenn die Zelle komplett in einem anderen Körper steckt */
