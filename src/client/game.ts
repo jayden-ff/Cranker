@@ -67,6 +67,13 @@ export class Game {
   lobby: RoomState | null = null; ballot = -1; private away = false; private idle = false; private folk: Map<number, string> | null = null;
   onRoom: () => void = () => {}; onUpdate: () => void = () => {};
   vote = (i: number) => { if (!this.lobby?.vote[i]) return; this.ballot = i; this.sound.pickup(); this.say({ t: 'vote', i }); this.showVote(); };
+  /** Zeiger für die Abstimmung zeigen, solange sie zu sehen ist. Wer beim Abpfiff noch schießt, stimmt damit nicht aus Versehen ab */
+  private pointAt = 0;
+  private pointer(on: boolean) {
+    const i = this.input; if (on !== !!i.point) { i.point = on ? { x: innerWidth / 2, y: innerHeight / 2 } : null; this.pointAt = performance.now(); }
+    this.hud.pointer(i.point);
+  }
+  private press = () => { const p = this.input.point; if (!p || performance.now() - this.pointAt < 400) return; const v = this.hud.voteAt(p.x, p.y); if (v >= 0) this.vote(v); };
   say(m: ClientMsg) { this.conn.send(JSON.stringify(m)); }
   private showVote() { this.hud.vote(this.lobby?.vote ?? [], this.ballot, this.input.touch, this.vote); this.onRoom(); }
   /** Killcam oder bester Abschuss, der gerade läuft; Ereignis stammt aus der Aufnahme; bester Abschuss, der noch kommt; Zeit seit dem Ende der Runde, 99 = schon erledigt */
@@ -77,7 +84,7 @@ export class Game {
   get ping() { return this.conn.ping; }
   constructor(private conn: Conn, private view: View, private input: Input, private hud: Hud, private sound: Sound, private s: Settings, private feats: Feats) {
     conn.onStatus = (t) => { this.away = !!t; this.hud.link(t); }; conn.onUpdate = () => this.onUpdate();
-    hud.vote([], -1, false, this.vote); hud.link(null); conn.onMsg = (m) => this.msg(m); conn.onSnap = (q) => this.snap(q); conn.onClip = (c) => this.clip(c); conn.onClose = (w) => { if (!this.closed) this.onEnd(w); }; addEventListener('keydown', this.onKey, true); hud.cards(null, [], 0, false, this.pick); input.onLook = () => this.view.gun.inspect(); input.onUse = () => this.use(); document.getElementById('use')!.onpointerdown = (e) => { e.preventDefault(); this.use(); };
+    hud.vote([], -1, false, this.vote); hud.link(null); conn.onMsg = (m) => this.msg(m); conn.onSnap = (q) => this.snap(q); conn.onClip = (c) => this.clip(c); conn.onClose = (w) => { if (!this.closed) this.onEnd(w); }; addEventListener('keydown', this.onKey, true); hud.cards(null, [], 0, false, this.pick); input.onLook = () => this.view.gun.inspect(); input.onUse = () => this.use(); input.onPoint = this.press; document.getElementById('use')!.onpointerdown = (e) => { e.preventDefault(); this.use(); };
   }
   /** Zeitlauf: eigener bester Lauf */
   private ghost: Ghost | null = null;
@@ -100,7 +107,7 @@ export class Game {
   }
   /** Eine Hülse fliegt aus dem Auswurffenster */
   private shell(out: number, size: number, color = 0xd9a441) { this.sound.casing(color === 0xc8371f); const m = this.move, [ex, , ez] = dirFrom(this.input.yaw - Math.PI / 2, 0), p = this.view.gun.spot(this.spot, this.view.cam, true, 0.5); this.view.fx.eject(p.x, p.y, p.z, m.vx + ex * (out + Math.random() * 0.8), 2.2 + Math.random(), m.vz + ez * (out + Math.random() * 0.8), color, size); }
-  close() { this.closed = true; this.sound.air(null); this.sound.rain(0); this.sound.pulse(0, 0); this.stopReel(); removeEventListener('keydown', this.onKey, true); this.hud.cards(null, [], 0, false, this.pick); this.hud.link(null); this.feats.close(); this.conn.close(); }
+  close() { this.closed = true; this.pointer(false); this.sound.air(null); this.sound.rain(0); this.sound.pulse(0, 0); this.stopReel(); removeEventListener('keydown', this.onKey, true); this.hud.cards(null, [], 0, false, this.pick); this.hud.link(null); this.feats.close(); this.conn.close(); }
   loadout(p: number, look: number, kits: number[]) { this.say({ t: 'loadout', primary: p, look, kits }); }
 
   /** Killcam an- oder ausschalten */
@@ -474,6 +481,7 @@ export class Game {
     const big = this.mode === 'riese' && st?.gold !== this.id ? list.find((p) => p.alive && p.id === st?.gold) : undefined;
     const pause = !!reel || this.overT < 99, kp = st?.koop, bar = kp && !st!.over ? koopBar(this.mode, kp) : null; this.goalProps(dt, list);
     const tale = st?.story, plan = this.map.story; v.story?.update(dt, tale, boss ?? null); this.spotAt = tale && plan && this.alive && !st!.over ? reachable(plan, tale, m.x, m.y, m.z) : -1; const can = this.spotAt >= 0 ? offer(plan!, tale!, this.spotAt) : null;
+    this.pointer(!pause && !!st?.over && !!this.lobby?.vote.length && this.input.locked && !this.input.touch);
     this.hud.update(dt, { film: !!film, skip: reel ? this.skipLine(reel) : '',
       quest: tale && plan ? task(plan, tale).text : '', use: can && { text: can.text, key: can.hint ? '' : this.input.touch ? 'Tippen' : keyName(this.s.keys.ansehen), cost: can.cost ? `${can.cost} Punkte` : '', poor: !!tale && tale.pot < can.cost }, fuse: Math.max(0, (tale?.t ?? 0) - (performance.now() - this.stateAt) / 1000),
       maxHp: this.maxHp, boss: boss ? boss.hp : big ? Math.min(100, big.hp / GIANT_HP * 100) : bar ? bar.hp : -1, bossName: !boss && bar ? bar.name : big ? `Riese: ${this.info.get(big.id)?.name ?? ''}` : boss ? this.info.get(boss.id)!.name : '', lv: this.lv,

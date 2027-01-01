@@ -22,6 +22,8 @@ export class Input {
   yaw = 0; pitch = 0; slot = 0; dx = 0; dy = 0; locked = false; touch = matchMedia('(pointer: coarse)').matches; board = false; zoom = 1;
   private down = new Set<string>(); private mouse = 0; private tapped = 0; private tb = 0; private stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 }; private look = { id: -1, x: 0, y: 0 };
   get aiming() { return this.locked && ((this.mouse & 4) !== 0 || (this.tb & Btn.AIM) !== 0); }
+  /** Eigener Zeiger am Rundenende. Die Maus bleibt dabei gefangen, sonst bräuchte die nächste Runde erst wieder einen Klick */
+  point: { x: number; y: number } | null = null; onPoint: () => void = () => {};
   onLock: (l: boolean) => void = () => {}; /** Waffe ansehen */ onLook: () => void = () => {}; /** Tür, Hebel, Automat. Gleiche Taste wie Ansehen, true = hier gab es etwas zu tun */ onUse: () => boolean = () => false;
 
   constructor(private s: Settings) {
@@ -34,7 +36,7 @@ export class Input {
       if (e.code === k.waffe1) this.slot = 0; if (e.code === k.waffe2) this.slot = 1; if (e.code === k.tafel) this.board = true; if (e.code === k.ansehen && !this.onUse()) this.onLook();
     });
     addEventListener('keyup', (e) => { this.down.delete(e.code); if (e.code === this.s.keys.tafel) this.board = false; });
-    addEventListener('mousedown', (e) => { if (!this.locked) return; this.mouse |= 1 << e.button; if (e.button === 0) this.tapped |= Btn.FIRE; if (e.button > 2) { e.preventDefault(); this.tapped |= Btn.DASH; } });
+    addEventListener('mousedown', (e) => { if (!this.locked) return; if (this.point) { e.preventDefault(); if (e.button === 0) this.onPoint(); return; } this.mouse |= 1 << e.button; if (e.button === 0) this.tapped |= Btn.FIRE; if (e.button > 2) { e.preventDefault(); this.tapped |= Btn.DASH; } });
     addEventListener('mouseup', (e) => { this.mouse &= ~(1 << e.button); if (e.button > 2) e.preventDefault(); });
     addEventListener('contextmenu', (e) => { if (this.locked) e.preventDefault(); });
     // Strg + Mausrad würde die Seite zoomen, deshalb nicht passiv
@@ -43,6 +45,7 @@ export class Input {
     addEventListener('mousemove', (e) => {
       // einzelne Ausreißer mancher Browser verwerfen
       if (!this.locked || Math.abs(e.movementX) > 600 || Math.abs(e.movementY) > 600) return;
+      const p = this.point; if (p) { p.x = clamp(p.x + e.movementX, 0, innerWidth - 1); p.y = clamp(p.y + e.movementY, 0, innerHeight - 1); return; }
       this.turn(e.movementX, e.movementY, 0.0022);
     });
     document.addEventListener('pointerlockchange', () => { if (this.touch) return; this.locked = !!document.pointerLockElement; if (!this.locked) this.release(); this.onLock(this.locked); });

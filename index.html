@@ -37,7 +37,7 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
   <div id="dead" hidden><b id="deadby"></b><span id="deadin"></span></div>
   <div id="reel" hidden><div><b id="reelkind"></b><span id="reelskip"></span></div><div><b id="reelname"></b><p id="reelhow"></p></div></div>
   <div id="board" hidden><h2 id="boardtitle"></h2><p id="boardsub"></p><div id="vote" hidden></div><div id="rows"></div><div id="sum" hidden></div></div>
-  <div id="fps" hidden></div>
+  <div id="fps" hidden></div><div id="pointer" aria-hidden="true" hidden><svg viewBox="0 0 20 28"><path d="M1 1v21l5-4.6 3.6 8.4 4-1.7-3.6-8.2h7z"/></svg></div>
   <div id="touch" hidden><div id="pad"></div><div id="knob"></div>
     <button data-btn="menu">Menü</button><button data-btn="FIRE" class="fire">Feuer</button><button data-btn="JUMP" style="right:22px;bottom:26px">Sprung</button><button data-btn="CROUCH" style="right:106px;bottom:22px">Rutsch</button><button data-btn="DASH" style="right:190px;bottom:30px">Dash</button><button data-btn="AIM" style="right:24px;bottom:200px">Zielen</button><button data-btn="RELOAD" style="right:106px;bottom:214px">Laden</button><button data-btn="swap" style="right:190px;bottom:116px">Waffe</button>
   </div>
