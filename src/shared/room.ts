@@ -1,6 +1,7 @@
 import { Bot, BOT_NAMES } from './bots';
+import { cheated, cheating, NO_CHEATS, setCheats, type CheatAct, type Cheats } from './cheats';
 import { World } from './collision';
-import { Btn, DT, EYE, HALF_W, HEAD_H, LEAN_OUT, MAX_HP, REGEN_DELAY, REGEN_RATE, RESPAWN_TIME, SERVER_HZ, type Cmd } from './constants';
+import { Btn, DT, EYE, HALF_W, HEAD_H, HEIGHT, LEAN_OUT, MAX_HP, REGEN_DELAY, REGEN_RATE, RESPAWN_TIME, SERVER_HZ, type Cmd } from './constants';
 import { getMap, mapFor, MAP_IDS, type MapDef, type MapId, type Zone } from './maps';
 import { anyLook, cleanLook, propOf, PROPS, skullOf } from './looks';
 import { SKINS } from './kits';
@@ -9,7 +10,7 @@ import type { KoopState } from './koop';
 import { LootBox } from './loot';
 import { clamp, dirFrom, lerp, rng } from './math';
 import { GOLD, GOLD_SPEED, isHorde, isSolo, keyPoints, MAX_KEYS, MODES, INFECT_DELAY, INFECT_HP, INFECT_RESPAWN, MIX, ZONE_TIME, type ModeId } from './modes';
-import { eyeOf, Fx, heightOf, newMove, stepMove, type MoveState } from './movement';
+import { eyeOf, Fx, heightOf, newMove, stepBody, stepMove, type MoveState } from './movement';
 import { Nav } from './nav';
 import { BOMB_RED, rulesFor, type Rules } from './party';
 import { decodeCmds, encodeSnap, seenOf, type ClientMsg, type GameEvent, type Item, type ModeNews, type PlayerInfo, type RemoteState, type ServerMsg } from './protocol';
@@ -17,7 +18,7 @@ import { Recorder } from './replay';
 import { daily, SOLO_BOTS, today } from './solo';
 import { Tally, type Report, type Result } from './tally';
 import { Horde, isMob, MOB, scaleOf, U, type Mob, type Run } from './zombies';
-import { cleanKits, held, LADDER, newGun, NO_PERKS, PRIMARIES, recoilPush, rewind, SIDEARM, stepGun, wear, WEAPONS, type GunState, type Kits, type Perks } from './weapons';
+import { cleanKits, held, LADDER, magOf, newGun, NO_PERKS, PRIMARIES, recoilPush, rewind, SIDEARM, stepGun, wear, WEAPONS, type GunState, type Kits, type Perks } from './weapons';
 
 const HISTORY = 16;
 /** Tricks, die auch die anderen sehen und hören */
@@ -44,6 +45,7 @@ export interface Player {
   queue: Cmd[]; budget: number; ack: number; /** Leitung: wie viele Ticks die Stände unterwegs sind, üblich und darüber hinaus, zuletzt gemeldet */ line?: { base: number; over: number; at: number };
   hist: (Pose & { tick: number; alive: boolean })[];
   events: GameEvent[];
+  /** darf cheaten, und das ist an */ cheats?: Cheats;
   /** Killcam gewünscht / so viele Ticks verspätet sah er die anderen beim letzten Schuss */
   cam?: boolean; late?: number;
   /** Platz im Raum / Menü offen / Sekunden ohne Eingabe / Tick des letzten Seitenwechsels */
@@ -63,11 +65,11 @@ export interface RoomOptions {
 }
 
 /** Streuung hängt nur von seq ab, damit Client und Server dieselben Schusslinien sehen. */
-export function shotDirs(cmd: Cmd, w: (typeof WEAPONS)[number], m: MoveState, id: number): [number, number, number][] {
+export function shotDirs(cmd: Cmd, w: (typeof WEAPONS)[number], m: MoveState, id: number, sharp = false): [number, number, number][] {
   const r = rng(cmd.seq * 7919 + id * 104729), out: [number, number, number][] = [];
   const aim = (cmd.buttons & Btn.AIM) !== 0;
   const sp = Math.min(1.6, Math.hypot(m.vx, m.vz) / 8.6);
-  const s = (aim ? w.aimSpread : w.spread) + w.moveSpread * sp * (aim ? 0.3 : 1) * (m.sliding ? 0.5 : 1);
+  const s = sharp ? 0 : (aim ? w.aimSpread : w.spread) + w.moveSpread * sp * (aim ? 0.3 : 1) * (m.sliding ? 0.5 : 1);
   for (let i = 0; i < w.pellets; i++) {
     const a = r() * Math.PI * 2, q = Math.sqrt(r()) * s;
     out.push(dirFrom(cmd.yaw + Math.cos(a) * q, clamp(cmd.pitch + Math.sin(a) * q, -1.57, 1.57)));
@@ -85,6 +87,7 @@ export class Room {
   map!: MapDef; world!: World; mode: ModeId;
   time = 0; teams: [number, number] = [0, 0]; over: string | null = null; next = 0;
   zone = -1; holder = -1; items: (Item & { life: number })[] = []; gold = 0;
+  /** in dieser Runde wurde gecheatet: sie zählt nirgends */ cheated = false; private frozen = false;
   /** so viele Bots will der Modus, null = auffüllen wie eingestellt */ crowd: number | null = null; readonly day: string;
   horde: Horde | null = null; readonly lobby = new Lobby(this); private was: ModeId | null = null; private party: Rules | null = null; private loot: LootBox | null = null; private turn = -1; private nav!: Nav; projectiles: Projectile[] = []; private pid = 0; private nextId = 1;
   private rnd: () => number; private zoneT = 0; private zoneN = 0; private mirror = false; private events: GameEvent[] = []; private dirty = true;
@@ -106,10 +109,10 @@ export class Room {
   get humans() { let n = 0; for (const p of this.players.values()) if (!p.bot && !p.mob) n++; return n; }
 
   /** Zahlen der Runde abgeben. null = sie wurde verlassen oder abgebrochen */
-  report(result: Result | null = null) { const r = this.tally?.close(result); if (r) this.opt.onReport?.(r); }
+  report(result: Result | null = null) { const r = this.tally?.close(result); if (r && !this.cheated) this.opt.onReport?.(r); }
 
   private load(id: MapId) {
-    this.report();
+    this.report(); this.cheated = false;
     if (this.opt.mode === 'mix') {
       this.turn = this.turn < 0 ? Math.floor(this.rnd() * MIX.length) : (this.turn + 1) % MIX.length; this.mode = MIX[this.turn];
       let i = 0; for (const p of this.players.values()) p.team = i++ % 2;
@@ -196,7 +199,7 @@ export class Room {
   shape(p: Player) { return p.look | (p.form << 16); }
   private build(p: Player) { const l = this.shape(p); return { scale: scaleOf(l), skull: skullOf(l), prop: propOf(l) }; }
   /** Lohnt es sich für einen Bot, auf den zu schießen? */
-  foe(me: Player, o: Player) { return this.party?.foe?.(me, o) ?? true; }
+  foe(me: Player, o: Player) { return !o.cheats?.ghost && (this.party?.foe?.(me, o) ?? true); }
   /** Läuft ein Bot vor dem lieber weg, statt hinterher? */
   shy(me: Player, o: Player) { return this.party?.shy?.(me, o) ?? false; }
   /** Lava, Kreis und was der Modus sonst gerade zeigt */
@@ -242,6 +245,12 @@ export class Room {
   friends(a: Player, b: Player) { return a === b || (MODES[this.mode].teams && a.team === b.team); }
   activeZone(): Zone | null { return this.zone < 0 ? null : this.map.zones[this.zone]; }
 
+  /** Waffen, mit denen man in diesem Modus gerade dasteht */
+  private armed(p: Player): GunState {
+    const g = this.party?.arm?.(p) ?? (this.mode === 'gungame' ? newGun(LADDER[Math.min(LADDER.length - 1, p.stage)], -1) : this.infected(p) ? newGun(KNIFE, -1) : this.horde ? this.horde.arm(p) : newGun(p.primary, SIDEARM, p.kits));
+    if (p.cheats && p.cheats.gun >= 0) { const w = p.cheats.gun; g.weapons[0] = w; g.kits[0] = p.kits[w] ?? 0; g.ammo[0] = magOf(held(g, 0), p.perks); }
+    return g;
+  }
   spawn(p: Player) {
     const teams = MODES[this.mode].teams;
     let best = this.map.spawns[0], bs = -Infinity;
@@ -265,7 +274,7 @@ export class Room {
     p.move = newMove(best.x, best.y, best.z);
     p.move.grounded = true;
     p.yaw = best.yaw; p.pitch = 0; p.bot?.reset(best.yaw);
-    p.gun = this.party?.arm?.(p) ?? (this.mode === 'gungame' ? newGun(LADDER[Math.min(LADDER.length - 1, p.stage)], -1) : this.infected(p) ? newGun(KNIFE, -1) : this.horde ? this.horde.arm(p) : newGun(p.primary, SIDEARM, p.kits));
+    p.gun = this.armed(p);
     p.hp = this.infected(p) ? INFECT_HP : p.maxHp; p.alive = true; p.hurtAgo = 99; p.shield = 1.5; p.hist = [];
     this.events.push({ e: 'spawn', id: p.id, yaw: best.yaw });
   }
@@ -290,10 +299,35 @@ export class Room {
     else if (m?.t === 'pick') this.horde?.pick(p, m.i);
     else if (m?.t === 'use') this.horde?.story?.use(p, m.i);
     else if (m?.t === 'cam') p.cam = m.on !== false;
+    else if (m?.t === 'cheat') this.cheat(p, m.set, m.act);
     else if (m?.t === 'skip') this.replay.skip(p);
     else if (m?.t === 'loadout') { if (PRIMARIES.includes(m.primary)) p.primary = m.primary; if (m.kits) p.kits = cleanKits(m.kits); const look = cleanLook(m.look ?? p.look); if (look !== p.look) { p.look = look; this.dirty = true; } }
     else if (m && typeof m === 'object') this.lobby.receive(p, m);
   }
+
+  // ---- Cheats ----
+
+  /** Dieser Spieler darf cheaten. Aufrufen darf das nur, wer das Konto geprüft hat */
+  allow(p: Player) { p.cheats = { ...NO_CHEATS }; this.msg(p, { t: 'cheats', c: p.cheats }); }
+  private cheat(p: Player, set: unknown, act?: CheatAct) {
+    const was = p.cheats; if (!was) return;
+    if (set) {
+      const c = (p.cheats = setCheats(was, set)), m = p.move;
+      if (c.gun !== was.gun && p.alive) p.gun = this.armed(p);
+      // Wer in einer Wand oder unter der Map aufhört zu fliegen, käme nicht mehr heraus
+      if (was.fly && !c.fly && (!this.world.free(m.x, m.y + 0.02, m.z, HEIGHT) || this.world.floor(m.x, m.y + 0.02, m.z) < this.map.killY)) { const { n } = this.closest(m.x, m.y, m.z); Object.assign(m, { x: n.x, y: n.y, z: n.z, vx: 0, vy: 0, vz: 0 }); }
+      this.msg(p, { t: 'cheats', c });
+    }
+    if (!act || this.over) return;
+    this.cheated = this.dirty = true;
+    if (act === 'heal') { if (p.alive) p.hp = p.maxHp; else this.spawn(p); }
+    else if (act === 'bots') { const w = p.gun.weapons[p.gun.slot]; for (const o of [...this.players.values()]) if ((o.bot || o.mob) && o.alive && !this.friends(o, p)) { o.shield = 0; this.damage(o, p, 1e5, w, false, o.move.x, o.move.y + 1, o.move.z); } }
+    else if (act === 'card') { if (p.run) this.horde?.gift(p, 1); }
+    else if (act === 'wave') this.horde?.skip();
+    else if (act === 'pot') { const s = this.horde?.story; if (s) s.st.pot += 5000; }
+    else if (act === 'end') { if (this.horde || isSolo(this.mode) || this.mode === 'sturm') this.finish('Runde beendet'); else this.time = 0; }
+  }
+  private perks(p: Player) { return cheated(p.perks, p.cheats); }
 
   /** Staut sich die Leitung eines Spielers? Der übliche Weg hin und zurück zählt nicht, nur was darüber liegt */
   private measure(p: Player, seen: number) {
@@ -310,13 +344,14 @@ export class Room {
   step() {
     const dt = 1 / SERVER_HZ;
     this.tick++;
+    this.frozen = false; for (const p of this.players.values()) if (p.cheats) { this.frozen ||= p.cheats.freeze; if (!this.over && !this.cheated && cheating(p.cheats)) this.cheated = this.dirty = true; }
     // Jeden Schritt andersherum: sonst schießt bei Gleichstand immer derselbe zuerst
     const turn = [...this.players.values()]; if (this.tick & 1) turn.reverse();
     for (const p of turn) {
       if (this.players.get(p.id) !== p) continue;
       if (!p.mob) wear(p.gun, p.kits);
-      if (p.mob) { if (p.alive && !this.over) { const c = this.horde!.think(p); this.run(p, c); this.run(p, c); } }
-      else if (p.bot) { for (let i = 0; i < 2; i++) if (p.alive) this.run(p, this.party?.drive?.(p) ?? p.bot.cmd(p, this, this.nav)); }
+      if (p.mob) { if (p.alive && !this.over) { const c = this.frozen ? rest(p) : this.horde!.think(p); this.run(p, c); this.run(p, c); } }
+      else if (p.bot) { for (let i = 0; i < 2; i++) if (p.alive) this.run(p, this.frozen ? rest(p) : this.party?.drive?.(p) ?? p.bot.cmd(p, this, this.nav)); }
       else {
         // Zeitbudget: im Schnitt höchstens 60 Schritte pro Sekunde, kurze Aussetzer dürfen aufholen.
         p.budget = Math.min(p.budget + 2.04, 24);
@@ -336,7 +371,7 @@ export class Room {
         if (!this.over && !p.idle && !p.perks.calm && !((p.quiet ?? 0) > 10)) this.tally!.hold(p, dt);
         p.hurtAgo += dt; p.shield = Math.max(0, p.shield - dt);
         if (p.hurtAgo > REGEN_DELAY && !p.mob) p.hp = Math.min(this.infected(p) ? INFECT_HP : p.maxHp, p.hp + REGEN_RATE * dt);
-        if (p.move.y < this.map.killY) this.fell(p);
+        if (p.move.y < this.map.killY && !p.cheats?.fly) this.fell(p);
       }
       p.hist.push({ tick: this.tick, x: p.move.x, y: p.move.y, z: p.move.z, crouched: p.move.crouched, lean: p.move.lean, yaw: p.yaw, ...this.build(p), alive: p.alive });
       if (p.hist.length > HISTORY) p.hist.shift();
@@ -349,6 +384,7 @@ export class Room {
 
   private fell(p: Player) {
     if (p.mob) { this.horde!.move(p); return; }
+    if (p.cheats?.god) { this.spawn(p); return; }
     // In den Abgrund kostet hier Leben, wirft einen aber nicht für die ganze Welle raus
     if (this.horde && p.hp > 40) { const { hp, gun } = p; this.spawn(p); p.hp = hp - 40; p.gun = gun; p.hurtAgo = 0; return; }
     if (this.party?.fell?.(p)) return;
@@ -361,10 +397,10 @@ export class Room {
     this.party?.input?.(p, c.buttons, p.move.prev);
     p.yaw = c.yaw; p.pitch = c.pitch; p.buttons = c.buttons;
     if (p.mob) { stepMove(p.move, c, this.world, p.mob.speed * p.mob.pace); return; }
-    stepMove(p.move, c, this.world, held(p.gun).speed * p.perks.speed, p.perks.grav);
+    const perks = this.perks(p); stepBody(p.move, c, this.world, held(p.gun).speed, perks);
     const m = p.move, k = m.fx & SEEN; this.horde?.moved(p);
     if (k) this.events.push({ e: 'move', id: p.id, k, x: r2(m.x), y: r2(m.y), z: r2(m.z), n: m.wallX ? m.wallX : m.wallZ * 2 });
-    if (stepGun(p.gun, (c.buttons & Btn.FIRE) !== 0, (c.buttons & Btn.RELOAD) !== 0, c.slot, DT, p.perks)) this.shoot(p, c);
+    if (stepGun(p.gun, (c.buttons & Btn.FIRE) !== 0, (c.buttons & Btn.RELOAD) !== 0, c.slot, DT, perks)) this.shoot(p, c);
   }
 
   launch(p: Player, w: number, x: number, y: number, z: number, vx: number, vy: number, vz: number) {
@@ -378,7 +414,7 @@ export class Room {
     // erst nach dem Schuss wirken lassen, damit die Schusslinie stimmt
     const back = () => recoilPush(m, c.yaw, c.pitch, w);
     const [ox, oy, oz] = eyeOf(m, c.yaw);
-    const dirs = shotDirs(c, w, m, p.id);
+    const dirs = shotDirs(c, w, m, p.id, p.cheats?.sharp);
     if (w.proj) {
       const [dx, dy, dz] = dirs[0];
       this.launch(p, w.id, ox, oy - 0.1, oz, dx * w.proj.speed, dy * w.proj.speed, dz * w.proj.speed);
@@ -533,7 +569,7 @@ export class Room {
   }
 
   damage(o: Player, by: Player, d: number, w: number, head: boolean, x: number, y: number, z: number) {
-    if (!o.alive || o.shield > 0 || this.over) return;
+    if (!o.alive || o.shield > 0 || this.over || o.cheats?.god) return;
     // Was ein frisch Infizierter vorher noch abgefeuert hat, zählt nicht mehr
     if (this.infected(by) && !WEAPONS[w].melee) return;
     if (this.party?.hurt) {
@@ -542,10 +578,12 @@ export class Room {
       if (d === 0 && o !== by) by.events.push({ e: 'hit', id: o.id, dmg: 0, head: false, x: r2(x), y: r2(y), z: r2(z) });
       if (d <= 0) return;
     }
+    const fatal = !!by.cheats?.kill && o !== by && !by.mob || d >= 1e5; if (fatal) d = 1e5;
     if (this.loot && o !== by) d *= this.loot.power(by);
     if (this.mode === 'krone' && o.id === this.gold) d *= 0.65; // die Krone fängt etwas ab
     if (this.horde) d = o.mob ? this.horde.boost(o, by, d, head, x, y, z, w) : d * this.horde.hurtBy(by);
     if (!o.alive) return;
+    if (fatal) d = Math.min(d, o.hp);
     if (o !== by) this.tally!.hit(by, w, Math.min(d, o.hp));
     o.hp -= d; o.hurtAgo = 0;
     if (WEAPONS[w]?.slow) o.move.slow = Math.max(o.move.slow, WEAPONS[w].slow!);
@@ -555,6 +593,8 @@ export class Room {
   }
 
   kill(o: Player, by: Player | null, w: number, head: boolean) {
+    // Lava, Bombe, Kreis: das geht an damage vorbei
+    if (o.cheats?.god) { o.hp = o.maxHp; return; }
     this.replay.kill(o, by, w, head); if (by && by !== o) this.tally!.kill(o, by, w, head);
     o.alive = false; o.hp = 0; o.deaths++; o.streak = 0; o.respawn = RESPAWN_TIME;
     this.events.push({ e: 'kill', by: by?.id ?? 0, id: o.id, w, head, x: r2(o.move.x), y: r2(o.move.y), z: r2(o.move.z) });
@@ -736,7 +776,7 @@ export class Room {
       const res = list.filter((p) => p.token).map((p) => ({ token: p.token!, name: p.name, kills: p.kills, deaths: p.deaths,
         // Am Ende sind bei Infektion alle infiziert, dann zählt nur der fleißigste Anstecker
         won: mode.teams && !(plague && team === 0) ? !tie && p.team === team : p === list[0] }));
-      if (res.length) this.opt.onResult?.(res);
+      if (res.length && !this.cheated) this.opt.onResult?.(res);
     }
   }
 
@@ -756,7 +796,7 @@ export class Room {
     let state: string | null = null;
     if (this.dirty || this.tick % SERVER_HZ === 0) {
       const players: PlayerInfo[] = [...this.players.values()].map((p) => this.card(p));
-      state = JSON.stringify({ t: 'state', players, time: Math.max(0, this.time), teams: [Math.floor(this.teams[0]), Math.floor(this.teams[1])], zone: this.zone, holder: this.holder, over: this.over, tick: this.tick, next: this.next, items: this.items.map(({ id, kind, x, y, z }) => ({ id, kind, x, y, z })), loot: this.loot?.bits ?? 0, gold: this.gold, wave: this.horde ? { n: this.horde.wave, left: this.horde.left, pause: this.horde.pause > 0 } : undefined, party: this.scene(), story: this.horde?.story?.st, koop: this.koop, top: this.replay.coming || undefined } satisfies ServerMsg);
+      state = JSON.stringify({ t: 'state', players, time: Math.max(0, this.time), teams: [Math.floor(this.teams[0]), Math.floor(this.teams[1])], zone: this.zone, holder: this.holder, over: this.over, tick: this.tick, next: this.next, items: this.items.map(({ id, kind, x, y, z }) => ({ id, kind, x, y, z })), loot: this.loot?.bits ?? 0, gold: this.gold, wave: this.horde ? { n: this.horde.wave, left: this.horde.left, pause: this.horde.pause > 0 } : undefined, party: this.scene(), story: this.horde?.story?.st, koop: this.koop, top: this.replay.coming || undefined, cheat: this.cheated || undefined } satisfies ServerMsg);
       this.dirty = false;
     }
     const lobby = this.lobby.dirty ? JSON.stringify({ t: 'room', ...this.lobby.info() } satisfies ServerMsg) : null; this.lobby.dirty = false;
@@ -773,6 +813,8 @@ export class Room {
   }
 }
 
+/** Nichts tun */
+const rest = (p: Player): Cmd => ({ seq: 0, buttons: 0, yaw: p.yaw, pitch: p.pitch, slot: p.gun.slot, viewTick: 0 });
 /** Steht am Boden und rührt sich nicht */
 export const still = (m: MoveState) => m.grounded && Math.abs(m.vx) + Math.abs(m.vz) < 0.05;
 

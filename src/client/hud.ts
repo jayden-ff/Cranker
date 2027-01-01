@@ -112,15 +112,15 @@ export class Hud {
   voteAt(x: number, y: number) { const b = document.elementFromPoint(x, y)?.closest('#vote button'); return b ? [...$('vote').querySelectorAll('button')].indexOf(b as HTMLButtonElement) : -1; }
   /** Gezeichneter Mauszeiger, null = weg */
   pointer(p: { x: number; y: number } | null) {
-    const e = $('pointer'); if (!p) { if (!e.hidden) e.hidden = true; return; }
+    const e = $('pointer'), old = $('cheats').querySelector('.over'), hit = p && !$('cheats').hidden ? document.elementFromPoint(p.x, p.y)?.closest('#cheats button') : null; if (old !== hit) { old?.classList.remove('over'); hit?.classList.add('over'); } if (!p) { if (!e.hidden) e.hidden = true; return; }
     e.hidden = false; e.style.transform = `translate(${p.x}px,${p.y}px)`; const at = this.voteAt(p.x, p.y); $('vote').querySelectorAll('button').forEach((b, i) => b.classList.toggle('over', i === at));
   }
   private tagPool: { e: HTMLElement; name: string }[] = [];
-  tags(list: { id: number; x: number; y: number; z: number; name: string; hp: number }[], cam: THREE.PerspectiveCamera) {
+  tags(list: { id: number; x: number; y: number; z: number; name: string; hp: number; foe?: boolean }[], cam: THREE.PerspectiveCamera) {
     while (this.tagPool.length < list.length) { const e = el('span', 'tag'); e.hidden = true; $('tags').append(e); this.tagPool.push({ e, name: '' }); }
     this.tagPool.forEach((t, i) => {
       const p = list[i], v = p && this.v.set(p.x, p.y + 2.15, p.z).project(cam), on = !!v && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1; if (t.e.hidden === on) t.e.hidden = !on; if (!on) return;
-      if (t.name !== p.name) t.e.textContent = t.name = p.name; t.e.classList.toggle('low', p.hp <= 35);
+      if (t.name !== p.name) t.e.textContent = t.name = p.name; t.e.classList.toggle('low', !p.foe && p.hp <= 35); t.e.classList.toggle('foe', !!p.foe);
       t.e.style.transform = `translate(${((v.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - v.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
     });
   }

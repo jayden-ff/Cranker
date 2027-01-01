@@ -151,6 +151,8 @@ export class Horde {
   /** Türen haben sich geändert: Wege neu sperren */
   reroute(l: Solid[]) { this.nav.close(l); this.flowT = this.roadT = 0; for (const m of this.mobs) m.mob!.re = 0; }
   get crowd() { return this.mobs.reduce((n, m) => n + (m.alive ? 1 : 0), 0); }
+  /** Cheat: Pause abkürzen oder die Welle sofort schaffen */
+  skip() { if (this.pause > 0) this.pause = 0.01; else if (!this.mission?.endless && !this.story?.fighting) this.clearAll(); }
   /** Karten außer der Reihe */
   gift(p: Player, n: number) { p.run!.due += n; this.deal(p); }
   /** Drei Zweitwaffen zur Wahl. false = er sucht gerade noch eine Karte aus */
@@ -385,7 +387,7 @@ export class Horde {
     b.cool -= dt; b.re -= dt; b.look -= dt; b.veer = Math.abs(b.veer) < 0.05 ? 0 : b.veer * 0.94;
     if (b.look <= 0 || !b.target?.alive) {
       b.look = 0.25 + this.rnd() * 0.15; let bd = Infinity; b.target = null;
-      for (const o of room.players.values()) if (!o.mob && o.alive) { const d = Math.hypot(o.move.x - m.x, (o.move.y - m.y) * 2, o.move.z - m.z); if (d < bd) { bd = d; b.target = o; } }
+      for (const o of room.players.values()) if (!o.mob && o.alive && !o.cheats?.ghost) { const d = Math.hypot(o.move.x - m.x, (o.move.y - m.y) * 2, o.move.z - m.z); if (d < bd) { bd = d; b.target = o; } }
       const core = this.mission?.decoy; if (core && this.mission!.wants(p, bd)) b.target = core;
       // Der Generator verdeckt seine eigene Mitte, deshalb zählt ein Punkt davor
       if (core && b.target === core) { const x = m.x - core.move.x, z = m.z - core.move.z, q = Math.max(1, Math.hypot(x, z)); b.sees = q < 2 || w.sees(m.x, m.y + EYE, m.z, core.move.x + x / q * 1.25, core.move.y + 1.2, core.move.z + z / q * 1.25); }

@@ -1,3 +1,4 @@
+import type { CheatAct, Cheats } from './cheats';
 import type { Cmd } from './constants';
 import type { FlagState } from './flag';
 import type { KoopState } from './koop';
@@ -27,6 +28,8 @@ export type ClientMsg =
   | { t: 'skip' }
   /** Nur vom Gastgeber: sofort eine neue Runde mit diesen Einstellungen */
   | { t: 'start'; mode: ModeId; map: MapId; fill: number; skill: number }
+  /** Cheats ändern oder einmal auslösen. Gilt nur, wenn der Raum sie einem erlaubt hat */
+  | { t: 'cheat'; set?: Partial<Cheats>; act?: CheatAct }
   | { t: 'ping'; at: number };
 
 /** Stand des Raums. host 0 = kein Gastgeber; vote ist leer, solange die Runde läuft */
@@ -76,7 +79,9 @@ export interface Item { id: number; kind: number; x: number; y: number; z: numbe
 export type ServerMsg =
   | { t: 'welcome'; id: number; map: MapId; mode: ModeId; tick: number; room: string }
   | { t: 'round'; map: MapId; mode: ModeId }
-  | { t: 'state'; players: PlayerInfo[]; time: number; teams: [number, number]; zone: number; holder: number; over: string | null; tick: number; next: number; items: Item[]; /** Extras der Map, die gerade daliegen, ein Bit pro Stück */ loot: number; /** Träger der Krone, 0 = keiner */ gold: number; /** Zombie-Wellen: Nummer, übrige Zombies, gerade Pause */ wave?: { n: number; left: number; pause: boolean }; party?: PartyState; story?: StoryState; koop?: KoopState; /** gleich kommt der beste Abschuss der Runde */ top?: boolean }
+  | { t: 'state'; players: PlayerInfo[]; time: number; teams: [number, number]; zone: number; holder: number; over: string | null; tick: number; next: number; items: Item[]; /** Extras der Map, die gerade daliegen, ein Bit pro Stück */ loot: number; /** Träger der Krone, 0 = keiner */ gold: number; /** Zombie-Wellen: Nummer, übrige Zombies, gerade Pause */ wave?: { n: number; left: number; pause: boolean }; party?: PartyState; story?: StoryState; koop?: KoopState; /** gleich kommt der beste Abschuss der Runde */ top?: boolean; /** In dieser Runde wurde gecheatet, sie zählt nicht */ cheat?: boolean }
+  /** Man darf cheaten, und das ist gerade an */
+  | { t: 'cheats'; c: Cheats }
   /** Upgrades: Werte für die Vorhersage, Stufen, Karten zur Wahl und wie viele Runden danach noch kommen */
   | { t: 'perks'; k: Perks; maxHp: number; lv: number[]; offer: number[] | null; more: number }
   | { t: 'ev'; l: GameEvent[] }

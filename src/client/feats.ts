@@ -93,7 +93,7 @@ export class Feats {
       const on = this.shots > 0; if (on) { this.me.d.rounds++; this.me.deed('round'); if (k.won) { this.me.d.wins++; this.me.deed('win'); } }
       this.sum(on ? Math.round(k.n / k.of * 200) + (k.won ? 200 : 0) : 0, k.won, [[k.won ? 'Geschafft' : `${k.n} von ${k.of}`, k.won ? 'alle zusammen' : 'geschafft'], [String(p.kills), 'Zombies erledigt'], [this.shots ? `${Math.min(100, Math.round(this.hits / this.shots * 100))} %` : '0 %', 'Trefferquote']]); return;
     }
-    const n = st.wave?.n ?? 0, tale = st.story, won = tale?.step === Step.DONE, record = !tale && n > this.me.d.wave, bonus = this.shots > 0 ? n * 15 + (won ? 500 : 0) : 0; if (this.shots > 0) { this.me.d.rounds++; this.me.deed('round'); if (won) { this.me.d.wins++; this.me.d.story++; this.me.deed('win'); } if (!tale) this.me.d.wave = Math.max(n, this.me.d.wave); }
+    const n = st.wave?.n ?? 0, tale = st.story, won = tale?.step === Step.DONE, record = !tale && !st.cheat && n > this.me.d.wave, bonus = this.shots > 0 ? n * 15 + (won ? 500 : 0) : 0; if (this.shots > 0) { this.me.d.rounds++; this.me.deed('round'); if (won) { this.me.d.wins++; this.me.d.story++; this.me.deed('win'); } if (record) this.me.d.wave = Math.max(n, this.me.d.wave); }
     this.sum(bonus, record || won, [tale ? [won ? 'Geschafft' : String(n), won ? `in ${n} Wellen` : 'Wellen überstanden'] : [String(n), record ? 'neuer Rekord' : `Welle, Rekord ${this.me.d.wave}`], [String(p.kills), 'Zombies erledigt'], [this.shots ? `${Math.min(100, Math.round(this.hits / this.shots * 100))} %` : '0 %', 'Trefferquote']]);
   }
 
@@ -121,7 +121,7 @@ export class Feats {
   /** Ende in einem Modus für einen allein. true = neuer Bestwert */
   private alone(st: State, mode: ModeId, map: string): boolean {
     const s = st.party?.solo; if (!s || s.value === undefined) return false; const medal = s.medal ?? 0, done = s.value > 0;
-    if (done) { this.me.d.rounds++; this.me.deed('round'); } const r = done ? this.me.result(bestKey(mode, map, s.w, s.day), s.value, medal) : { record: false, old: null, xp: 0 };
+    if (done) { this.me.d.rounds++; this.me.deed('round'); } const r = done && !st.cheat ? this.me.result(bestKey(mode, map, s.w, s.day), s.value, medal) : { record: false, old: null, xp: 0 };
     this.sum((done ? 25 : 0) + r.xp, medal > 0, [[mode === 'lauf' ? valueText(mode, s.value) : String(s.value), r.record ? 'neuer Bestwert' : r.old !== null ? `Bestwert ${valueText(mode, r.old)}` : 'Ergebnis'], [medal ? MEDALS[medal] : 'Keine', 'Medaille'], ...(mode === 'lauf' ? [] : [[this.shots ? `${Math.min(100, Math.round(this.hits / this.shots * 100))} %` : '0 %', 'Trefferquote'] as [string, string]])]);
     return r.record;
   }

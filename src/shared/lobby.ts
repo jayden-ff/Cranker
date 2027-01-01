@@ -12,7 +12,7 @@ export interface Choice { mode: ModeId; map: MapId }
 /** Was von einem Spieler bleibt, wenn seine Verbindung abreißt. Reines JSON, damit es auch einen Neustart des Servers übersteht. */
 export interface Seat { key: string; token: string | null; team: number; kills: number; deaths: number; score: number; streak: number; stage: number; carry: number; run: Run | null; side: number; alive: boolean; wave: number }
 /** Ein gespeicherter Raum */
-export interface Saved { mode: ModeId; map: MapId; fill: number; skill: number; owner: string; /** läuft gerade eine Runde, die man fortsetzen kann? */ live: boolean; now: ModeId; time: number; teams: [number, number]; wave: number; /** Stand der Zombie-Story */ story?: StoryState; /** Stand eines Koop-Modus */ koop?: KoopState; seats: Seat[] }
+export interface Saved { mode: ModeId; map: MapId; fill: number; skill: number; owner: string; /** läuft gerade eine Runde, die man fortsetzen kann? */ live: boolean; now: ModeId; time: number; teams: [number, number]; wave: number; /** Stand der Zombie-Story */ story?: StoryState; /** Stand eines Koop-Modus */ koop?: KoopState; /** Runde zählt nicht mehr */ cheated?: boolean; seats: Seat[] }
 
 export const MAX_FILL = 10;
 
@@ -100,12 +100,12 @@ export class Lobby {
 
   save(): Saved {
     const r = this.room, o = r.opt, seats = [...this.seats.values(), ...this.people().filter((p) => p.seat).map((p) => this.seat(p))].slice(-24);
-    return { mode: o.mode, map: r.map.id as MapId, fill: o.fill, skill: o.botSkill, owner: this.owner, live: !r.over, now: r.mode, time: r.time, teams: r.teams, wave: r.horde ? (r.horde.pause > 0 ? r.horde.wave : r.horde.wave - 1) : 0, story: r.over ? undefined : r.horde?.story?.st, koop: r.over ? undefined : r.koop, seats: r.over ? [] : seats };
+    return { mode: o.mode, map: r.map.id as MapId, fill: o.fill, skill: o.botSkill, owner: this.owner, live: !r.over, now: r.mode, time: r.time, teams: r.teams, wave: r.horde ? (r.horde.pause > 0 ? r.horde.wave : r.horde.wave - 1) : 0, story: r.over ? undefined : r.horde?.story?.st, koop: r.over ? undefined : r.koop, cheated: r.cheated || undefined, seats: r.over ? [] : seats };
   }
   /** Setzt eine gespeicherte Runde fort. Die Zombie-Welle, die gerade lief, fängt dabei neu an. */
   load(s: Saved, round: boolean) {
     this.owner = s.owner; if (!round || !s.live || s.now !== this.room.mode) return;
-    const r = this.room; r.time = s.time; r.teams = s.teams; r.horde?.jump(s.wave); if (s.story) r.horde?.story?.load(s.story); if (s.koop) r.resume(s.koop);
+    const r = this.room; r.time = s.time; r.cheated = !!s.cheated; r.teams = s.teams; r.horde?.jump(s.wave); if (s.story) r.horde?.story?.load(s.story); if (s.koop) r.resume(s.koop);
     for (const q of s.seats) this.seats.set(q.key, { ...q, alive: true });
   }
 }
