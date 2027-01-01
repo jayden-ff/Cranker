@@ -15,6 +15,7 @@ import { BOMB_RED, rulesFor, type Rules } from './party';
 import { decodeCmds, encodeSnap, seenOf, type ClientMsg, type GameEvent, type Item, type ModeNews, type PlayerInfo, type RemoteState, type ServerMsg } from './protocol';
 import { Recorder } from './replay';
 import { daily, SOLO_BOTS, today } from './solo';
+import { Tally, type Report, type Result } from './tally';
 import { Horde, isMob, MOB, scaleOf, U, type Mob, type Run } from './zombies';
 import { cleanKits, held, LADDER, newGun, NO_PERKS, PRIMARIES, recoilPush, rewind, SIDEARM, stepGun, wear, WEAPONS, type GunState, type Kits, type Perks } from './weapons';
 
@@ -57,6 +58,7 @@ export interface RoomOptions {
   /** läuft im eigenen Browser, nur dort gibt es die Modi für einen allein */ local?: boolean;
   /** Tag der Tagesaufgabe, sonst heute */ day?: string;
   onResult?: (r: MatchResult[]) => void;
+  /** Zahlen der Runde zum Ausbalancieren, ohne Namen */ onReport?: (r: Report) => void;
 }
 
 /** Streuung hängt nur von seq ab, damit Client und Server dieselben Schusslinien sehen. */
@@ -84,8 +86,8 @@ export class Room {
   zone = -1; holder = -1; items: (Item & { life: number })[] = []; gold = 0;
   /** so viele Bots will der Modus, null = auffüllen wie eingestellt */ crowd: number | null = null; readonly day: string;
   horde: Horde | null = null; readonly lobby = new Lobby(this); private was: ModeId | null = null; private party: Rules | null = null; private loot: LootBox | null = null; private turn = -1; private nav!: Nav; projectiles: Projectile[] = []; private pid = 0; private nextId = 1;
-  private rnd: () => number; private zoneT = 0; private events: GameEvent[] = []; private dirty = true;
-  private replay!: Recorder; private itemId = 0; private goldAt = { x: 0, y: 0, z: 0 }; private lastOne = false;
+  private rnd: () => number; private zoneT = 0; private zoneN = 0; private mirror = false; private events: GameEvent[] = []; private dirty = true;
+  private replay!: Recorder; private tally: Tally | null = null; private itemId = 0; private goldAt = { x: 0, y: 0, z: 0 }; private lastOne = false;
 
   constructor(readonly opt: RoomOptions, saved?: Saved, round = true) {
     this.rnd = rng(opt.seed);
@@ -102,7 +104,11 @@ export class Room {
 
   get humans() { let n = 0; for (const p of this.players.values()) if (!p.bot && !p.mob) n++; return n; }
 
+  /** Zahlen der Runde abgeben. null = sie wurde verlassen oder abgebrochen */
+  report(result: Result | null = null) { const r = this.tally?.close(result); if (r) this.opt.onReport?.(r); }
+
   private load(id: MapId) {
+    this.report();
     if (this.opt.mode === 'mix') {
       this.turn = this.turn < 0 ? Math.floor(this.rnd() * MIX.length) : (this.turn + 1) % MIX.length; this.mode = MIX[this.turn];
       let i = 0; for (const p of this.players.values()) p.team = i++ % 2;
@@ -113,8 +119,8 @@ export class Room {
     this.world = new World(this.map.solids, ...this.map.area);
     this.nav = new Nav(this.world, this.map.killY);
     this.time = MODES[this.mode].time; this.teams = [0, 0]; this.over = null; this.projectiles = [];
-    this.zone = this.mode === 'zone' || this.mode === 'marken' || this.mode === 'schubsen' ? 0 : -1; this.zoneT = 0; this.holder = -1;
-    this.items = []; this.gold = 0; this.lastOne = false; this.replay = new Recorder(this);
+    this.zone = this.mode === 'zone' || this.mode === 'marken' || this.mode === 'schubsen' ? 0 : -1; this.zoneT = 0; this.zoneN = 0; this.mirror = this.rnd() < 0.5; this.holder = -1;
+    this.items = []; this.gold = 0; this.lastOne = false; this.replay = new Recorder(this); this.tally = new Tally(this.mode, this.map.id);
     if (this.mode === 'krone') { const z = this.map.zones[0]; this.drop(2, z.x, z.y, z.z); }
     if (this.mode === 'infektion') for (const p of this.players.values()) p.team = 1;
     for (const p of [...this.players.values()]) if (p.mob) this.players.delete(p.id);
@@ -200,7 +206,7 @@ export class Room {
   emit(e: GameEvent) { this.events.push(e); }
   touch() { this.dirty = true; }
   /** Runde vorbei */
-  finish(text: string) { if (this.over) return; this.over = text; this.next = this.mode === 'sturm' ? Math.max(12, 9 + this.replay.end()) : 12; this.dirty = true; }
+  finish(text: string, won = !!this.koop?.won) { if (this.over) return; this.report({ win: won ? 1 : 0, gap: 0 }); this.over = text; this.next = this.mode === 'sturm' ? Math.max(12, 9 + this.replay.end()) : 12; this.dirty = true; }
   /** Wie stark einen Stöße und Sog bewegen */
   heft(p: Player) { const s = scaleOf(this.shape(p)); return s > 1.6 ? 0 : 1 / (s * s * s); }
 
@@ -221,7 +227,9 @@ export class Room {
       const used = new Set([...this.players.values()].map((p) => p.name));
       const free = BOT_NAMES.filter((n) => !used.has(n));
       const bot = new Bot(clamp(this.opt.botSkill + (this.rnd() - 0.5) * Math.min(0.3, this.opt.botSkill), 0, 1), rng(Math.floor(this.rnd() * 1e9)));
-      this.join(free[Math.floor(this.rnd() * free.length)] ?? 'Spieler', Math.floor(this.rnd() * PRIMARIES.length), null, null, bot, anyLook(() => this.rnd()), '', WEAPONS.map(() => (this.rnd() < 0.5 ? 0 : 1 + Math.floor(this.rnd() * (SKINS.length - 1)))));
+      // Raketen, die von selbst treffen, sind für schwache Bots zu gut
+      const arms = PRIMARIES.filter((w) => bot.skill >= 0.5 || !WEAPONS[w].proj?.home);
+      this.join(free[Math.floor(this.rnd() * free.length)] ?? 'Spieler', arms[Math.floor(this.rnd() * arms.length)], null, null, bot, anyLook(() => this.rnd()), '', WEAPONS.map(() => (this.rnd() < 0.5 ? 0 : 1 + Math.floor(this.rnd() * (SKINS.length - 1)))));
     }
     while (this.players.size > fill) {
       const count = [0, 0]; for (const p of this.players.values()) count[p.team]++;
@@ -301,7 +309,10 @@ export class Room {
   step() {
     const dt = 1 / SERVER_HZ;
     this.tick++;
-    for (const p of this.players.values()) {
+    // Jeden Schritt andersherum: sonst schießt bei Gleichstand immer derselbe zuerst
+    const turn = [...this.players.values()]; if (this.tick & 1) turn.reverse();
+    for (const p of turn) {
+      if (this.players.get(p.id) !== p) continue;
       if (!p.mob) wear(p.gun, p.kits);
       if (p.mob) { if (p.alive && !this.over) { const c = this.horde!.think(p); this.run(p, c); this.run(p, c); } }
       else if (p.bot) { for (let i = 0; i < 2; i++) if (p.alive) this.run(p, this.party?.drive?.(p) ?? p.bot.cmd(p, this, this.nav)); }
@@ -321,6 +332,7 @@ export class Room {
         if (p.mob || !this.horde || this.horde.mission?.endless) p.respawn -= dt;
         if (p.respawn <= 0 && !this.over && !p.mob) this.spawn(p);
       } else {
+        if (!this.over && !p.idle && !p.perks.calm && !((p.quiet ?? 0) > 10)) this.tally!.hold(p, dt);
         p.hurtAgo += dt; p.shield = Math.max(0, p.shield - dt);
         if (p.hurtAgo > REGEN_DELAY && !p.mob) p.hp = Math.min(this.infected(p) ? INFECT_HP : p.maxHp, p.hp + REGEN_RATE * dt);
         if (p.move.y < this.map.killY) this.fell(p);
@@ -329,7 +341,7 @@ export class Room {
       if (p.hist.length > HISTORY) p.hist.shift();
     }
     this.stepProjectiles(dt);
-    if (!this.over) this.loot?.step(dt);
+    if (!this.over) { this.loot?.step(dt); this.tally!.step(dt, this.humans); }
     this.stepRound(dt);
     this.broadcast();
   }
@@ -361,7 +373,7 @@ export class Room {
 
   private shoot(p: Player, c: Cmd) {
     p.shield = 0; p.late = clamp(this.tick - c.viewTick, 0, 12);
-    const w = held(p.gun), m = p.move;
+    const w = held(p.gun), m = p.move; this.tally!.shot(p, w.id);
     // erst nach dem Schuss wirken lassen, damit die Schusslinie stimmt
     const back = () => recoilPush(m, c.yaw, c.pitch, w);
     const [ox, oy, oz] = eyeOf(m, c.yaw);
@@ -531,6 +543,7 @@ export class Room {
     if (this.mode === 'krone' && o.id === this.gold) d *= 0.65; // die Krone fängt etwas ab
     if (this.horde) d = o.mob ? this.horde.boost(o, by, d, head, x, y, z, w) : d * this.horde.hurtBy(by);
     if (!o.alive) return;
+    if (o !== by) this.tally!.hit(by, w, Math.min(d, o.hp));
     o.hp -= d; o.hurtAgo = 0;
     if (WEAPONS[w]?.slow) o.move.slow = Math.max(o.move.slow, WEAPONS[w].slow!);
     if (o !== by) by.events.push({ e: 'hit', id: o.id, dmg: Math.round(d), head, x: r2(x), y: r2(y), z: r2(z) });
@@ -539,7 +552,7 @@ export class Room {
   }
 
   kill(o: Player, by: Player | null, w: number, head: boolean) {
-    this.replay.kill(o, by, w, head);
+    this.replay.kill(o, by, w, head); if (by && by !== o) this.tally!.kill(o, by, w, head);
     o.alive = false; o.hp = 0; o.deaths++; o.streak = 0; o.respawn = RESPAWN_TIME;
     this.events.push({ e: 'kill', by: by?.id ?? 0, id: o.id, w, head, x: r2(o.move.x), y: r2(o.move.y), z: r2(o.move.z) });
     this.dirty = true;
@@ -693,7 +706,11 @@ export class Room {
     const z = this.activeZone();
     if (z) {
       this.zoneT += dt;
-      if (this.zoneT > ZONE_TIME) { this.zoneT = 0; this.zone = (this.zone + 1) % this.map.zones.length; this.dirty = true; }
+      if (this.zoneT > ZONE_TIME) {
+        // Nach der Mitte liegen die Zonen paarweise mal näher an Rot, mal näher an Blau. Wer zuerst dran ist, entscheidet jede Runde das Los
+        this.zoneT = 0; const i = ++this.zoneN % this.map.zones.length, pair = i % 2 ? i + 1 : i - 1;
+        this.zone = this.mirror && i && pair < this.map.zones.length ? pair : i; this.dirty = true;
+      }
     }
     if (z && this.mode === 'zone') {
       const n = [0, 0], inside: Player[] = [];
@@ -709,6 +726,8 @@ export class Room {
       const tie = mode.teams && !plague && Math.floor(this.teams[0]) === Math.floor(this.teams[1]);
       const team = plague ? (this.teams[1] > 0 ? 1 : 0) : this.teams[0] > this.teams[1] ? 0 : 1;
       this.over = mode.teams ? (tie ? 'Unentschieden' : mode.sides[team].wins) : `${list[0]?.name ?? 'Niemand'} gewinnt`;
+      // Ohne Teams zählt, ob ein Mensch vorn liegt
+      this.report(mode.teams ? { win: tie ? 2 : team, gap: plague ? 0 : Math.abs(this.teams[0] - this.teams[1]) / mode.goal } : { win: list[0] && !list[0].bot ? 1 : 0, gap: ((list[0]?.score ?? 0) - (list[1]?.score ?? 0)) / mode.goal });
       // Erst der beste Abschuss, danach bleibt Zeit für Tafel und Abstimmung
       this.next = 9 + this.replay.end(); this.dirty = true;
       const res = list.filter((p) => p.token).map((p) => ({ token: p.token!, name: p.name, kills: p.kills, deaths: p.deaths,

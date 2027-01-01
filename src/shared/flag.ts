@@ -41,10 +41,12 @@ export function flags(r: Room, nav: Nav): Rules {
       }
     },
     goal(me) {
+      // Nummer im eigenen Team: die Ids wechseln zwischen Rot und Blau ab, damit hätte immer nur Rot seine Flagge zurückgeholt
+      let nr = 0; for (const p of r.players.values()) if (p.team === me.team && p.id < me.id) nr++;
       const mine = f[me.team], theirs = f[1 - me.team], to = (o: { x: number; y: number; z: number }, p: number) => ({ x: o.x, y: o.y, z: o.z, r: 0, p, live: true });
       if (theirs.by === me.id) return to(bases[me.team], 1);
-      if (!mine.home && (me.id % 2 || !mine.by)) return to(mine, 0.9);
-      return me.id % 3 === 0 && mine.home ? { ...to(bases[me.team], 0.6), r: 9 } : to(theirs.by ? bases[me.team] : theirs, 0.8);
+      if (!mine.home && (nr % 2 === 0 || !mine.by)) return to(mine, 0.9);
+      return nr % 3 === 2 && mine.home ? { ...to(bases[me.team], 0.6), r: 9 } : to(theirs.by ? bases[me.team] : theirs, 0.8);
     },
     state: () => ({ flags: f.map(({ x, y, z, by, home }) => ({ x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), by, home })), bases }),
   };

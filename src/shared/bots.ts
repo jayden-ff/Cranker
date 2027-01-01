@@ -27,7 +27,7 @@ export class Bot {
    * skill 0..1. Unten sind Bots Übungsziele: sie bemerken einen spät, zielen grob, laufen dem Ziel hinterher
    * und machen Pausen. Mit der Stärke wird alles davon enger, oben zielen sie so gut wie früher auf hohen Stufen.
    */
-  constructor(private skill: number, private rnd: () => number) {}
+  constructor(readonly skill: number, private rnd: () => number) {}
 
   reset(yaw: number) { this.path = []; this.i = 0; this.target = null; this.yaw = yaw; this.pitch = 0; this.seenFor = 0; }
 
@@ -133,7 +133,9 @@ export class Bot {
       if (w.zoom < 0.5 || dist > 24) b |= Btn.AIM;
       this.burst -= DT;
       if (this.burst < -lerp(1.5, 0.1, Math.sqrt(this.skill))) this.burst = 0.25 + this.rnd() * (0.2 + this.skill * 0.4);
-      if (off < (w.melee ? 0.4 : 0.09) && (this.burst > 0 || w.melee) && (w.auto || !(me.move.prev & Btn.FIRE)) && dist < (w.range ?? w.far) && (w.auto || this.tap(w.rate))) b |= Btn.FIRE;
+      // Was erst anlaufen muss, wird gehalten, sonst kommt nie ein Schuss
+      if (w.windup && dist < w.far && off < 0.35) b |= Btn.FIRE;
+      else if (off < (w.melee ? 0.4 : 0.09) && (this.burst > 0 || w.melee) && (w.auto || !(me.move.prev & Btn.FIRE)) && dist < (w.range ?? w.far) && (w.auto || this.tap(w.rate))) b |= Btn.FIRE;
     }
     if (!t && !w.melee && me.gun.ammo[me.gun.slot] < w.mag * 0.5) b |= Btn.RELOAD;
 

@@ -12,6 +12,8 @@
 - Kostenloser Cloudflare-Tarif: Durable Objects nur mit SQLite-Klassen, eingehende Nachrichten sparsam (Eingaben gebündelt, 15 Pakete/s; wer im Menü oder ausgeschaltet ist, schickt nichts).
 - Konten: `src/server/accounts.ts` und `src/client/account.ts`. Neue Felder in `Data` (`profile.ts`) brauchen eine Regel in `merge`, sonst gehen sie zwischen Geräten verloren.
 - Datenbank: neue Datei in `migrations`. Das Deployment führt sie nicht aus, sie muss vor dem Mergen auf der echten D1 laufen (und in `d1_migrations` stehen).
+- Balance: Waffenwerte nicht nach Gefühl ändern. `npm run balance` (Waffen) und `npm run balance modi` (Seiten) rechnen Bot-Runden durch, was Menschen auf dem Server spielen, steht anonym summiert in D1 (`stat_weapons`, `stat_modes`, siehe `src/shared/tally.ts`). Nach jeder Änderung an der Balance `BALANCE` dort um eins erhöhen.
+- In `Room.step()` nie nach fester Reihenfolge oder nach `id % 2` entscheiden: Rot hat immer ungerade Ids, das gab Rot einen Vorteil.
 - Netze aus `Parts` zum Schluss durch `tight()` schicken (gleiche Ecken zusammenlegen, mit meshoptimizer sortieren) und beim Kopieren von Geometrien den Index mitnehmen (`twin()`). Nie die Szene aus einem `onBeforeRender` heraus noch einmal zeichnen und Lichter auf allen Ebenen lassen: sonst prüft three.js jedes Bild alle Materialien neu.
 - Neue fremde Bausteine gehören mit Lizenz in `public/lizenzen.txt`.
 - Vor dem Mergen: `npm run build && npm test`.

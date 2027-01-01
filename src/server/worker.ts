@@ -8,6 +8,7 @@ import type { Saved } from '../shared/lobby';
 import { Room, type MatchResult } from '../shared/room';
 import { tagged, untagged } from '../shared/social';
 import { accountApi, whoIs, type Who } from './accounts';
+import { saveStats } from './stats';
 import { cleanName, json, sha } from './web';
 
 export interface Env {
@@ -94,6 +95,7 @@ export class RoomObject implements DurableObject {
       id, open, mode: old?.mode ?? (isMode(m) && !isSolo(m) ? m : 'ffa'), map: old?.map ?? (isMap(map) ? map : MAP_IDS[seed % MAP_IDS.length]),
       fill: open ? 6 : old?.fill ?? Math.round(num('fill', 6, 1, 12)), botSkill: open ? 0.3 : old?.skill ?? num('skill', 0.3, 0, 1),
       rotate: true, seed, onResult: (r) => this.ctx.waitUntil(this.save(r)),
+      onReport: (r) => { if (this.env.DB) this.ctx.waitUntil(saveStats(this.env.DB, r).catch((e) => console.error('Spielzahlen', e))); },
     }, old ?? undefined, !!old && Date.now() - old.at < RESUME_MS);
     this.ctx.waitUntil(this.ctx.storage.setAlarm(Date.now() + KEEP_MS));
     return this.room;
@@ -166,7 +168,7 @@ export class RoomObject implements DurableObject {
     } else if (n === 0) {
       if (this.timer) clearTimeout(this.timer);
       this.timer = null;
-      if (this.room) { this.keep(); this.room = null; }
+      if (this.room) { this.keep(); this.room.report(); this.room = null; }
     }
     this.report(id);
   }

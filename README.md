@@ -7,6 +7,7 @@ Schneller Arena-Shooter im Browser. Eigene Maps, Waffen, Figuren, Texturen und S
 ```
 npm install
 npm run dev          # Übungsspiel mit Bots
+npm run balance      # Waffen mit Bots durchmessen, `npm run balance modi` für die Team-Modi
 npm run preview:cf   # Build + lokaler Cloudflare-Server, damit auch Online geht
 npm test
 ```

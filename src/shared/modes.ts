@@ -22,7 +22,7 @@ export const MODES: Record<ModeId, Mode> = {
   gungame: { id: 'gungame', group: 'klassisch', name: 'Gun Game', blurb: '38 Waffen, jeder Abschuss bringt die nächste. Wer am Ende mit dem Messer trifft, gewinnt.', teams: false, goal: 38, time: 900, unit: 'Stufen', sides: RB },
   marken: { id: 'marken', group: 'klassisch', name: 'Marken sammeln', blurb: 'Ausgeschaltete Gegner lassen ihre Marke fallen. Bring sie zur Abgabe: je mehr auf einmal, desto mehr Punkte.', teams: true, goal: 60, time: 420, unit: 'Punkte', sides: RB },
   krone: { id: 'krone', group: 'klassisch', name: 'Kronenjagd', blurb: 'Alle jagen eine Krone. Wer sie trägt, sammelt Sekunden, aber nur solange er rennt.', teams: false, goal: 30, time: 300, unit: 'Sekunden', sides: RB },
-  infektion: { id: 'infektion', group: 'klassisch', name: 'Infektion', blurb: 'Einer ist infiziert und steckt mit dem Messer alle an. Bleib gesund, bis die Zeit um ist.', teams: true, goal: 0, time: 100, unit: 'Punkte', sides: INFECTED },
+  infektion: { id: 'infektion', group: 'klassisch', name: 'Infektion', blurb: 'Einer ist infiziert und steckt mit dem Messer alle an. Bleib gesund, bis die Zeit um ist.', teams: true, goal: 0, time: 90, unit: 'Punkte', sides: INFECTED },
   zombies: { id: 'zombies', group: 'koop', name: 'Zombie-Wellen', blurb: 'Haltet zusammen durch, solange es geht. Nach jeder Welle suchst du dir ein Upgrade aus, jede fünfte bringt einen Boss.', teams: true, goal: 0, time: 0, unit: 'Abschüsse', sides: UNDEAD },
   story: { id: 'story', group: 'koop', name: 'Zombie-Story', blurb: 'Eingesperrt im Bergwerk: Verdient Punkte, kauft Türen frei, löst die Rätsel und besiegt am Ende den Boss.', teams: true, goal: 0, time: 0, unit: 'Abschüsse', sides: UNDEAD },
   abwehr: { id: 'abwehr', group: 'koop', name: 'Generator verteidigen', blurb: 'Die Zombies wollen euren Generator kaputt machen. Haltet ihn zehn Wellen lang am Laufen.', teams: true, goal: 0, time: 0, unit: 'Abschüsse', sides: UNDEAD },
@@ -64,7 +64,7 @@ export const GOLD_SPEED = 5;
 /** Infektion: so lange sind am Anfang alle noch gesund */
 export const INFECT_DELAY = 8;
 /** Infizierte halten weniger aus und kommen langsamer zurück. Der allererste startet mit vollem Leben. */
-export const INFECT_HP = 50;
-export const INFECT_RESPAWN = 5;
+export const INFECT_HP = 40;
+export const INFECT_RESPAWN = 6;
 /** Reihenfolge im Party-Mix, eine Runde pro Modus */
 export const MIX: ModeId[] = ['bombe', 'verstecken', 'lava', 'einekugel', 'riese', 'schubsen', 'letzter', 'eis', 'zufall'];
