@@ -40,7 +40,7 @@ try { const p = JSON.parse(localStorage.getItem('cranker.pick') ?? '{}'); if (is
 
 const me = new Profile(), acc = new Account(me), sound = new Sound(), input = new Input(S), hud = new Hud();
 let view = newView(), game: Game | null = null, shown: MapId | null = null, orbit = 0.6;
-sound.volume(S.volume); sound.musicVolume(S.music, false);
+sound.volume(S.volume); sound.tune(S.space, S.air); sound.musicVolume(S.music, false);
 
 function newView() { const c = document.createElement('canvas'); $('stage').replaceChildren(c); const v = new View(c, gfxOf(S)); v.look(S.pic, S.flash); v.goal = S.cap || 60; v.onReady = () => ($('loading').hidden = true); return v; }
 /** Die Zombie-Story hat ihre eigene Map, die Tagesaufgabe jeden Tag eine andere */
@@ -200,7 +200,7 @@ function armName() { $('armname').textContent = WEAPONS[S.primary].name; }
 armName(); showAccount();
 let tune: number[] = [];
 /** Beim Auswählen hört man die Waffe einmal. */
-function play(i: number) { tune.forEach(clearTimeout); sound.start(); tune = beats(WEAPONS[i]).map((t) => window.setTimeout(() => sound.shot(i, 0.7), t * 1000)); }
+function play(i: number) { tune.forEach(clearTimeout); sound.start(); tune = beats(WEAPONS[i]).map((t) => window.setTimeout(() => sound.shot(i), t * 1000)); }
 for (const [id, k, f] of [['bots', 'bots', (v: number) => (v ? String(v) : 'keine')], ['skill', 'skill', (v: number) => (v < 0.15 ? 'sehr leicht' : v < 0.4 ? 'leicht' : v < 0.65 ? 'normal' : v < 0.85 ? 'stark' : 'brutal')]] as const) {
   const i = $<HTMLInputElement>(id), o = i.previousElementSibling!; i.value = String(pick[k]); const p = () => { o.textContent = f(Number(i.value)); fill(i); }; i.oninput = () => { pick[k] = Number(i.value); p(); save(); }; p();
 }
@@ -271,7 +271,7 @@ $('ctlopts').replaceChildren(
   select('Fadenkreuz', [['kreuz', 'Kreuz'], ['punkt', 'Punkt'], ['beides', 'Kreuz und Punkt']], S.cross, (v) => { S.cross = v as typeof S.cross; crosshair(); save(); }),
   select('Farbe des Fadenkreuzes', [['#ffffff', 'Weiß'], ['#ffd02e', 'Gelb'], ['#5dff6b', 'Grün'], ['#4fe9ff', 'Türkis'], ['#ff5cc8', 'Pink']], S.crossColor, (v) => { S.crossColor = v; crosshair(); save(); }),
   range('Größe des Fadenkreuzes', 0.5, 2.5, 0.1, S.crossSize, pc, (v) => { S.crossSize = v; crosshair(); save(); }),
-  range('Sichtfeld', 70, 130, 1, S.fov, (v) => v + '°', (v) => { S.fov = v; save(); }), range('Musik im Menü', 0, 1, 0.05, S.music, pc, (v) => { S.music = v; sound.start(); sound.musicVolume(v, !$('menu').hidden); save(); }), range('Lautstärke', 0, 1, 0.05, S.volume, pc, (v) => { S.volume = v; sound.volume(v); save(); }), range('Kamera-Wackeln', 0, 1, 0.05, S.shake, pc, (v) => { S.shake = v; save(); }), range('Blitze und Aufleuchten', 0, 1, 0.05, S.flash, pc, (v) => { S.flash = v; view.look(S.pic, v); save(); }), check('Killcam nach dem Tod', S.killcam, (v) => { S.killcam = v; game?.camera(); save(); }), check('Schadenszahlen', S.dmgNumbers, (v) => { S.dmgNumbers = v; save(); }),
+  range('Sichtfeld', 70, 130, 1, S.fov, (v) => v + '°', (v) => { S.fov = v; save(); }), range('Musik im Menü', 0, 1, 0.05, S.music, pc, (v) => { S.music = v; sound.start(); sound.musicVolume(v, !$('menu').hidden); save(); }), range('Lautstärke', 0, 1, 0.05, S.volume, pc, (v) => { S.volume = v; sound.volume(v); save(); }), range('Umgebungsgeräusche', 0, 1, 0.05, S.air, pc, (v) => { S.air = v; sound.tune(S.space, v); save(); }), check('Raumklang für Kopfhörer', S.space, (v) => { S.space = v; sound.tune(v, S.air); save(); }), range('Kamera-Wackeln', 0, 1, 0.05, S.shake, pc, (v) => { S.shake = v; save(); }), range('Blitze und Aufleuchten', 0, 1, 0.05, S.flash, pc, (v) => { S.flash = v; view.look(S.pic, v); save(); }), check('Killcam nach dem Tod', S.killcam, (v) => { S.killcam = v; game?.camera(); save(); }), check('Schadenszahlen', S.dmgNumbers, (v) => { S.dmgNumbers = v; save(); }),
 );
 $('tricks').replaceChildren(...([
   ['Abpraller', 'Dash gegen eine Wand: du prallst ab und bekommst Energie zurück. Schau nach oben, dann geht es höher.'],
@@ -379,6 +379,11 @@ $('restart').onclick = () => { game?.say({ t: 'start', ...next }); void start();
 $('swap').onclick = () => { game?.say({ t: 'team' }); void start(); };
 // Browser erlauben Ton erst nach der ersten Berührung
 addEventListener('pointerdown', () => { sound.start(); sound.music(!$('menu').hidden && !game); }, { once: true });
+// Klänge holen, sobald das Menü steht, und jeden Knopf hörbar machen
+setTimeout(() => sound.preload(), 1200);
+const knob = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLElement>('button, select, summary, input[type=checkbox], input[type=range]') : null); let over: HTMLElement | null = null;
+addEventListener('pointerdown', (e) => { if (knob(e.target) && !input.locked) sound.ui(true); }, true);
+addEventListener('pointerover', (e) => { const b = e.pointerType === 'mouse' && !input.locked ? knob(e.target) : null; if (b && b !== over) sound.ui(false); over = b; }, { passive: true });
 addEventListener('pagehide', () => { me.save(); acc.flush(); });
 const saidWhere = (localStorage.getItem('cranker.pick') ?? '').includes('"where"');
 try { if (sessionStorage.getItem('cranker.neu')) { sessionStorage.removeItem('cranker.neu'); error('Cranker wurde gerade erneuert. Ein Klick und du bist wieder dabei.'); } } catch { /* egal */ }

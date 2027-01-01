@@ -1,6 +1,6 @@
 # Cranker
 
-Schneller Arena-Shooter im Browser. Eigene Maps, Waffen, Figuren, Texturen und Sounds; Grafik und Ton entstehen komplett im Code.
+Schneller Arena-Shooter im Browser. Eigene Maps, Waffen, Figuren, Texturen und Sounds; die Grafik entsteht komplett im Code.
 
 ## Starten
 
@@ -30,6 +30,8 @@ Killcam und bester Abschuss: `src/shared/replay.ts` schneidet auf dem Server mit
 Koop-Modi (Generator verteidigen, Begleitschutz, Flucht, Boss-Jagd, Team gegen Bots): `src/shared/koop.ts`, Stellschrauben stehen ganz oben. Die ersten vier sind ein `Mission`-Auftrag über der Horde aus `zombies.ts`, der letzte ein Rules-Objekt wie bei den Party-Modi. Generatorplatz, Roboterstrecke und Landeplatz entstehen aus dem Wegenetz, neue Maps brauchen dafür nichts.
 
 Modi für einen allein (Zeitlauf, Zielübung, Duell-Leiter, Ein Leben, Tagesaufgabe): `src/shared/solo.ts`, Stellschrauben stehen über jedem Modus. Sie laufen nur im Browser, der Server lehnt sie ab. Strecken entstehen aus dem Wegenetz der Map, die Tagesaufgabe aus dem Datum.
+
+Ton: `src/client/audio.ts` spielt fertig gemischte Klänge ab und rechnet Richtung, Entfernung, Wände und Raumhall, `src/client/steps.ts` macht Schritte aus den Positionen der anderen. Die Klänge mischt `werkzeug/klang/mischen.py` aus freien Aufnahmen (CC0), dort stehen auch die Quellen. Neue Waffe: dort eine Zeile `two(id, ...)` ergänzen und neu mischen.
 
 ## Auf Cloudflare
 
