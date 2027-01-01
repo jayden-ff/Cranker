@@ -2,6 +2,8 @@ export interface Gfx {
   /** Renderauflösung relativ zum Bildschirm */
   scale: number;
   autoScale: boolean;
+  /** Kleiner gezeichnete Bilder mit scharfen Kanten hochrechnen statt weich aufziehen (nur ohne Kantenglättung und Nachbearbeitung) */
+  sharp: boolean;
   shadows: 0 | 1 | 2 | 3;
   material: 0 | 1 | 2;
   textures: 0 | 1 | 2 | 3;
@@ -33,12 +35,12 @@ export const DAYTIMES = { map: 'Wie die Map', morgen: 'Morgen', mittag: 'Mittag'
 export type Daytime = keyof typeof DAYTIMES;
 export type Preset = 'potato' | 'niedrig' | 'mittel' | 'hoch' | 'ultra' | 'extrem';
 export const PRESETS: Record<Preset, Gfx> = {
-  potato: { scale: 0.5, autoScale: true, shadows: 0, material: 0, textures: 0, ao: 0, soft: 0, relief: 0, gi: false, lights: false, clouds: false, bloom: false, shafts: false, film: false, grass: 0, msaa: 0, water: 0, particles: 0, decor: false },
-  niedrig: { scale: 0.75, autoScale: true, shadows: 0, material: 0, textures: 1, ao: 0, soft: 0, relief: 0, gi: false, lights: false, clouds: false, bloom: false, shafts: false, film: false, grass: 0, msaa: 0, water: 0, particles: 1, decor: true },
-  mittel: { scale: 1, autoScale: true, shadows: 1, material: 1, textures: 1, ao: 0, soft: 0, relief: 0, gi: false, lights: false, clouds: true, bloom: false, shafts: false, film: false, grass: 0, msaa: 4, water: 1, particles: 1, decor: true },
-  hoch: { scale: 1, autoScale: true, shadows: 2, material: 1, textures: 2, ao: 1, soft: 0, relief: 0, gi: false, lights: true, clouds: true, bloom: true, shafts: false, film: true, grass: 1, msaa: 1, water: 1, particles: 2, decor: true },
-  ultra: { scale: 1, autoScale: true, shadows: 3, material: 2, textures: 3, ao: 2, soft: 1, relief: 1, gi: true, lights: true, clouds: true, bloom: true, shafts: true, film: true, grass: 2, msaa: 1, water: 2, particles: 2, decor: true },
-  extrem: { scale: 1.25, autoScale: true, shadows: 3, material: 2, textures: 3, ao: 2, soft: 2, relief: 2, gi: true, lights: true, clouds: true, bloom: true, shafts: true, film: true, grass: 3, msaa: 1, water: 2, particles: 2, decor: true },
+  potato: { scale: 0.5, autoScale: true, sharp: false, shadows: 0, material: 0, textures: 0, ao: 0, soft: 0, relief: 0, gi: false, lights: false, clouds: false, bloom: false, shafts: false, film: false, grass: 0, msaa: 0, water: 0, particles: 0, decor: false },
+  niedrig: { scale: 0.75, autoScale: true, sharp: true, shadows: 0, material: 0, textures: 1, ao: 0, soft: 0, relief: 0, gi: false, lights: false, clouds: false, bloom: false, shafts: false, film: false, grass: 0, msaa: 0, water: 0, particles: 1, decor: true },
+  mittel: { scale: 1, autoScale: true, sharp: true, shadows: 1, material: 1, textures: 1, ao: 0, soft: 0, relief: 0, gi: false, lights: false, clouds: true, bloom: false, shafts: false, film: false, grass: 0, msaa: 4, water: 1, particles: 1, decor: true },
+  hoch: { scale: 1, autoScale: true, sharp: true, shadows: 2, material: 1, textures: 2, ao: 1, soft: 0, relief: 0, gi: false, lights: true, clouds: true, bloom: true, shafts: false, film: true, grass: 1, msaa: 1, water: 1, particles: 2, decor: true },
+  ultra: { scale: 1, autoScale: true, sharp: true, shadows: 3, material: 2, textures: 3, ao: 2, soft: 1, relief: 1, gi: true, lights: true, clouds: true, bloom: true, shafts: true, film: true, grass: 2, msaa: 1, water: 2, particles: 2, decor: true },
+  extrem: { scale: 1.25, autoScale: true, sharp: true, shadows: 3, material: 2, textures: 3, ao: 2, soft: 2, relief: 2, gi: true, lights: true, clouds: true, bloom: true, shafts: true, film: true, grass: 3, msaa: 1, water: 2, particles: 2, decor: true },
 };
 export const PRESET_NAMES: Record<Preset, string> = { potato: 'Potato', niedrig: 'Niedrig', mittel: 'Mittel', hoch: 'Hoch', ultra: 'Ultra', extrem: 'Extrem' };
 

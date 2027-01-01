@@ -6,6 +6,7 @@ import type { MapDef } from '../../shared/maps';
 import type { PlayerInfo, RemoteState } from '../../shared/protocol';
 import { PIC, type Gfx, type Pic } from '../settings';
 import { cssOf } from './bild';
+import { Sharp } from './scharf';
 import { sunShadows } from './schatten';
 import { atTime } from './tageszeit';
 import { Effects } from './effects';
@@ -36,7 +37,7 @@ export class View {
   private zone!: THREE.Mesh; private sky!: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>; private water: THREE.Object3D | null = null; private waves: THREE.Texture | null = null; private light!: THREE.DirectionalLight; private env: THREE.WebGLRenderTarget | null = null;
   private gfx!: Gfx; private dyn = 1; private ema = 16; private hold = 0; private time = 0; private antialias: boolean; private low = false;
   private noise: THREE.Texture | null = null; private shore: THREE.Texture | null = null; private mirror: { r: Reflector; u: Mirror; hide: THREE.Object3D[] } | null = null; private clock = { value: 0 }; private snow: Snow | null = null;
-  private patch: ShadowPatch | null = null; private seen: Seen | null = null; private bodies: Body[] = []; private lastPos = new Map<number, THREE.Vector3>(); private movers: { x: number; y: number; z: number; r: number }[] = []; private n = 0; private ceil = 1; private ceilT = 0; private dir = new THREE.Vector3(); private turn = 0;
+  private patch: ShadowPatch | null = null; private sharp: Sharp | null = null; /** gezeichnete Höhe in Punkten */ private ph = 1; private seen: Seen | null = null; private reflectWater: (() => void) | null = null; private bodies: Body[] = []; private lastPos = new Map<number, THREE.Vector3>(); private movers: { x: number; y: number; z: number; r: number }[] = []; private n = 0; private ceil = 1; private ceilT = 0; private dir = new THREE.Vector3(); private turn = 0;
   private pic: Pic = PIC; private flash = 1; private ray: World['ray'] | null = null; /** gewünschte Bilder pro Sekunde, danach richtet sich die Auflösung */ goal = 60;
   /** Bildeinstellungen übernehmen, wirkt sofort */
   look(p: Pic, flash: number) { this.pic = p; this.flash = flash; const c = this.post ? { filter: '', tint: '' } : cssOf(p); this.canvas.style.filter = c.filter; const s = this.canvas.parentElement; if (s) s.style.setProperty('--tint', c.tint || 'transparent'), s.classList.toggle('tint', !!c.tint); }
@@ -69,6 +70,8 @@ export class View {
     if (l.snow) sc.add((this.snow = new Snow(world, [160, 700, 1800][g.particles])).mesh);
     sc.add(new THREE.HemisphereLight(l.ambient, real ? new THREE.Color(l.ambientGround).lerp(new THREE.Color(0x8a8a8a), 0.4) : l.ambientGround, l.ambientPower * (this.low ? 2.3 : 0.62)));
     const sun = (this.light = new THREE.DirectionalLight(real ? new THREE.Color(l.sunColor).lerp(new THREE.Color(0xfff6ea), 0.35) : l.sunColor, l.sunPower * (this.low ? 0.72 : 1.3))); sun.position.set(...l.sun).normalize().multiplyScalar(80); sc.add(sun);
+    // Lichter auch im Schattenbild zählen lassen: sonst wechselt three.js zweimal pro Bild die Lichtliste und prüft jedes Material neu
+    sc.traverse((o) => { if ((o as THREE.Light).isLight) o.layers.enableAll(); });
     if (g.shadows) {
       const b = new THREE.Box3(); for (const s of def.solids) if (!s.clip) { b.expandByPoint(new THREE.Vector3(s.x0, Math.max(-1, s.y0), s.z0)); b.expandByPoint(new THREE.Vector3(s.x1, s.y1, s.z1)); }
       const cam = sun.shadow.camera; sun.updateMatrixWorld(); const m = new THREE.Matrix4().lookAt(sun.position, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)); m.setPosition(sun.position); b.applyMatrix4(m.invert());
@@ -101,16 +104,20 @@ export class View {
         const w = new Water(new THREE.PlaneGeometry(420, 420), { textureWidth: 1024, textureHeight: 1024, waterNormals: this.waves!, sunDirection: new THREE.Vector3(...l.sun).normalize(), sunColor: l.sunColor, waterColor: 0x0a3a42, fog: true });
         const wm = w.material as THREE.ShaderMaterial; wm.fragmentShader = WATER_FRAGMENT; wm.uniforms.tShore = { value: (this.shore = shoreMap(def)) }; wm.uniforms.tN = { value: this.noise ??= noiseMap() };
         w.rotation.x = -Math.PI / 2; w.position.y = l.water.y; this.water = w;
-        // Mit TAA genügt der Wasserspiegel jedes zweite Bild: er wird an seiner alten Stelle abgelesen
-        if (g.msaa === 1) {
+        // Der Spiegel wird vor der Szene gezeichnet statt mitten darin: verschachtelt müsste three.js danach jedes Material neu prüfen.
+        // Mit TAA genügt er jedes zweite Bild und wird dazwischen an seiner alten Stelle abgelesen.
+        const f = w.onBeforeRender, tm = g.msaa === 1, seen = tm ? (this.seen = new Seen(r.getContext() as WebGL2RenderingContext)) : null; let at = -9;
+        this.reflectWater = () => {
           // Die Grafikkarte zählt mit, ob vom Wasser ein Punkt zu sehen war. Steckt es hinter Wänden, wird der Spiegel nur selten aufgefrischt
-          const f = w.onBeforeRender, seen = (this.seen = new Seen(r.getContext() as WebGL2RenderingContext)); let at = -9;
-          w.onBeforeRender = (...a) => {
-            if (this.n < 3 || (this.n % 2 && (seen.now || this.n - at > 12))) { at = this.n; NAH.value = 0; f.apply(w, a); NAH.value = 1; } else wm.uniforms.eye.value.copy(this.cam.position);
-            if (a[2] === this.cam) seen.begin(); // nicht im Pfützenspiegel mitzählen
-          };
-          w.onAfterRender = () => seen.end();
-        }
+          if (seen && this.n >= 3 && !(this.n % 2 && (seen.now || this.n - at > 12))) return;
+          at = this.n; NAH.value = 0; this.cam.updateMatrixWorld(); w.updateMatrixWorld(); f.call(w, r, sc, this.cam, w.geometry, wm, null as never); NAH.value = 1;
+        };
+        w.onBeforeRender = (...a) => {
+          wm.uniforms.eye.value.copy(this.cam.position); if (a[2] === this.cam) seen?.begin(); // nicht im Pfützenspiegel mitzählen
+          // Beim Aufnehmen der Umgebung landet alles nach dem Wasser auf einer Seite des Würfels. Das war früher ein Versehen, aber der satte Look der Wasser-Maps hängt daran
+          if (this.taking) r.setRenderTarget(r.getRenderTarget());
+        };
+        w.onAfterRender = () => seen?.end();
       } else this.water = waterMesh(def, g, this.waves);
       sc.add(this.water);
     }
@@ -124,12 +131,13 @@ export class View {
     this.koop = new KoopProps(this.figMat, g.shadows > 0, g.bloom ? 2.2 : 1.15); sc.add(this.koop.group);
     this.lava = lavaMesh(sc.fog as THREE.Fog); sc.add(this.lava);
     this.post = View.wantsPost(g) ? new Post(r, g, l.sun, l.sunColor, l.skyHorizon, sun, l.water?.y ?? (l.mist !== undefined ? -6 : 0)) : null; r.autoClear = true;
+    this.sharp = !this.post && !this.antialias && g.sharp && g.scale < 1.5 ? new Sharp() : null;
     this.patch = g.shadows > 1 ? new ShadowPatch(r, sun, g.soft > 0) : null;
     sunShadows(sc, sun, g, !l.planet && !l.stars, this.patch?.grob ?? { value: UNKLAR }); if (this.post && this.patch) this.post.grob = this.patch.grob; this.ray = (...a) => world.ray(...a); this.look(this.pic, this.flash);
     this.resize();
     // Shader im Hintergrund übersetzen lassen, statt das Fenster einzufrieren. Alte Materialien erst danach wegwerfen, dann werden gleiche Shader weiterbenutzt.
     const old = this.late, before = this.building; this.late = [];
-    r.setRenderTarget(this.post?.target ?? null); const now = (this.building = r.compileAsync(sc, this.cam).catch(() => {})); r.setRenderTarget(null);
+    r.setRenderTarget(this.post?.target ?? this.sharp?.target ?? null); const now = (this.building = r.compileAsync(sc, this.cam).catch(() => {})); r.setRenderTarget(null);
     void Promise.all([before, now, painted()]).then(() => {
       if (this.gone) return; for (const m of old) m.dispose();
       if (run !== this.run) return;
@@ -137,10 +145,10 @@ export class View {
       this.ready = true; this.hold = 2; this.ema = 16; this.onReady();
     });
   }
-  private gone = false;
+  private gone = false; private taking = false;
   /** Ultra: Spiegelungen zeigen die echte Umgebung der Map statt nur den Himmel */
   private reflect(sc: THREE.Scene) {
-    const r = this.renderer, pm = new THREE.PMREMGenerator(r), rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(0.1, 300, rt), gun = this.gun.root.visible; this.gun.root.visible = false; cc.position.set(-15, 5, 14); cc.update(r, sc); this.gun.root.visible = gun;
+    const r = this.renderer, pm = new THREE.PMREMGenerator(r), rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(0.1, 300, rt), gun = this.gun.root.visible; this.gun.root.visible = false; cc.position.set(-15, 5, 14); this.taking = true; cc.update(r, sc); this.taking = false; this.gun.root.visible = gun;
     const e = pm.fromCubemap(rt.texture); this.env?.dispose(); this.env = e; sc.environment = e.texture; sc.environmentIntensity = 0.85; rt.dispose(); pm.dispose();
   }
   /** Ausstellungsstück für die Profil im Menü */
@@ -196,9 +204,10 @@ export class View {
 
   resize() {
     if (!this.gfx) return;
-    const w = innerWidth, h = innerHeight, k = Math.min(devicePixelRatio || 1, this.gfx.scale > 1 ? 3 : 2) * this.gfx.scale * (this.post?.temporal ? 1 : this.dyn);
-    this.renderer.setPixelRatio(1); const pw = Math.max(160, Math.round(w * k)), ph = Math.max(90, Math.round(h * k));
-    this.renderer.setSize(pw, ph, false); this.post?.size(pw, ph); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
+    const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, this.gfx.scale > 1 ? 3 : 2), k = dpr * this.gfx.scale * (this.post?.temporal ? 1 : this.dyn);
+    // Mit dem Hochrechnen bleibt die Zeichenfläche groß, nur die Szene wird kleiner gezeichnet. Mehr als doppelt so fein bringt der Filter nichts
+    const out = this.sharp ? Math.max(k, Math.min(dpr, dpr * this.gfx.scale * 2)) : k, px = (f: number) => [Math.max(160, Math.round(w * f)), Math.max(90, Math.round(h * f))] as const, [pw, ph] = px(k), [W, H] = px(out);
+    this.ph = ph; this.renderer.setPixelRatio(1); const c = this.canvas; if (c.width !== W || c.height !== H) this.renderer.setSize(W, H, false); this.sharp?.size(pw, ph); this.post?.size(pw, ph); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
   }
 
   /** slow = Zeitlupe für Teilchen und Rauch */
@@ -212,7 +221,9 @@ export class View {
       const low = tm ? 0.58 : 0.5, f = 60 / Math.min(60, this.goal), slow = (tm ? 17.6 : 20) * f;
       if (this.hold <= 0) {
         // Eine Stufe, die gerade zu teuer war, wird erst nach einer Weile wieder probiert
-        if (this.ema > slow && this.dyn > low) { this.ceil = Math.max(low, this.dyn - 0.04); this.ceilT = 25; this.dyn = Math.max(low, this.dyn - (this.ema > 22 * f ? 0.14 : 0.07)); this.hold = 0.7; if (!tm) this.resize(); }
+        // Immer noch zu langsam, obwohl schon kleiner gezeichnet wird: dann ist das Hochrechnen selbst zu teuer
+        if (this.ema > slow && this.sharp && this.dyn < 0.85) { this.sharp.dispose(); this.sharp = null; this.dyn = 1; this.hold = 1.5; this.resize(); }
+        else if (this.ema > slow && this.dyn > low) { this.ceil = Math.max(low, this.dyn - 0.04); this.ceilT = 25; this.dyn = Math.max(low, this.dyn - (this.ema > 22 * f ? 0.14 : 0.07)); this.hold = 0.7; if (!tm) this.resize(); }
         else if (this.ema < 17.2 * f && this.dyn < (tm && this.ceilT > 0 ? this.ceil : 1)) { this.dyn = Math.min(1, this.dyn + (tm ? 0.03 : 0.05)); this.hold = tm ? 1.5 : 4; if (!tm) this.resize(); }
       }
     }
@@ -224,23 +235,24 @@ export class View {
     this.time += dt; this.clock.value = this.time; this.sky.material.uniforms.time.value = this.time;
     for (const s of this.map!.spin) s.o.rotation.z += s.speed * dt;
     if (this.water) { if (this.gfx.water === 2) ((this.water as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time.value = this.time; else this.waves?.offset.set(this.time * 0.02, this.time * 0.013); }
-    this.snow?.update(this.time, this.cam, this.renderer.domElement.height);
+    this.snow?.update(this.time, this.cam, this.ph);
     this.fx.update(dt * slow); this.renderer.info.reset();
     if (this.patch) { const l = this.movers; for (const q of this.map!.spin) { if (!q.o.userData.r) continue; const p = q.o.getWorldPosition(new THREE.Vector3()); l.push({ x: p.x, y: p.y, z: p.z, r: q.o.userData.r }); } if (this.light.shadow.map) this.patch.update(this.scene, l); }
     this.movers = []; this.n++;
     if (this.mirror && (!tm || this.n < 3 || this.n % 2 === 0)) { const m = this.mirror, gun = this.gun.root.visible; this.cam.updateMatrixWorld(); for (const o of m.hide) o.visible = false; this.gun.root.visible = false; NAH.value = 0; m.r.onBeforeRender(this.renderer, this.scene, this.cam, m.r.geometry, m.r.material as THREE.Material, null as never); NAH.value = 1; for (const o of m.hide) o.visible = true; this.gun.root.visible = gun; }
     if (this.gfx.shadows) this.light.shadow.radius = this.time;
+    this.reflectWater?.();
     if (this.post) {
       const p = this.post, c = this.cam.position, l = this.gfx.lights && this.flash > 0 ? this.fx.sparks.glows : []; p.pic = this.pic; p.dt = dt; p.aim = this.gun.root.visible ? this.gun.aim : 0;
       p.glows = l.length > GLOWS ? [...l].sort((a, b) => b.now / (4 + c.distanceToSquared(b as unknown as THREE.Vector3)) - a.now / (4 + c.distanceToSquared(a as unknown as THREE.Vector3))).slice(0, GLOWS) : l; p.flash = this.flash;
       if (this.pic.dof && p.aim > 0 && this.ray) { const d = this.cam.getWorldDirection(new THREE.Vector3()); p.focus += (Math.max(3, this.ray(c.x, c.y, c.z, d.x, d.y, d.z, 90).t) - p.focus) * (1 - Math.exp(-dt * 10)); }
     }
-    if (this.post) this.post.render(this.scene, this.cam); else this.renderer.render(this.scene, this.cam);
+    if (this.post) this.post.render(this.scene, this.cam); else if (this.sharp && this.ph < this.canvas.height) this.sharp.render(this.renderer, this.scene, this.cam); else this.renderer.render(this.scene, this.cam);
     this.calls = this.renderer.info.render.calls; this.tris = this.renderer.info.render.triangles;
   }
 
   private clear() {
-    this.doll = null; this.snow?.dispose(); this.snow = null; this.patch?.dispose(); this.patch = null; this.seen?.dispose(); this.seen = null; this.lastPos.clear(); this.bodies = []; this.movers = []; this.post?.dispose(); this.post = null; this.map?.dispose(); this.map = null; this.fx?.dispose(); this.env?.dispose(); this.env = null; this.waves?.dispose(); this.waves = null; this.shore?.dispose(); this.shore = null; this.mirror?.r.dispose(); this.mirror?.r.geometry.dispose(); this.mirror = null; this.water = null; this.figs.clear(); this.light?.dispose();
+    this.doll = null; this.snow?.dispose(); this.snow = null; this.patch?.dispose(); this.patch = null; this.seen?.dispose(); this.seen = null; this.reflectWater = null; this.lastPos.clear(); this.bodies = []; this.movers = []; this.post?.dispose(); this.post = null; this.sharp?.dispose(); this.sharp = null; this.map?.dispose(); this.map = null; this.fx?.dispose(); this.env?.dispose(); this.env = null; this.waves?.dispose(); this.waves = null; this.shore?.dispose(); this.shore = null; this.mirror?.r.dispose(); this.mirror?.r.geometry.dispose(); this.mirror = null; this.water = null; this.figs.clear(); this.light?.dispose();
     if (this.gun) this.cam.remove(this.gun.root);
     this.scene?.traverse((o) => { const m = o as THREE.Mesh; if ((m as THREE.SkinnedMesh).isSkinnedMesh) (m as THREE.SkinnedMesh).skeleton.dispose(); if (m.isMesh) { m.geometry.dispose(); if (m.material && !Array.isArray(m.material)) this.late.push(m.material); } });
   }

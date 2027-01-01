@@ -197,11 +197,11 @@ function check(label: string, val: boolean, set: (v: boolean) => void) { const l
 function gfxOptions() {
   const g = S.gfx, own = <K extends keyof Gfx>(k: K, v: Gfx[K]) => { const post = hasPost(); S.gfx[k] = v; S.preset = 'eigen'; paintPreset(); if (hasPost() !== post || k === 'film' || k === 'bloom' || k === 'shafts') picOptions(); applyGfx(); };
   const n = (k: 'shadows' | 'material' | 'textures' | 'ao' | 'water' | 'particles' | 'msaa' | 'grass' | 'soft' | 'relief', label: string, o: [number, string][]) => select(label, o, g[k], (v) => own(k, Number(v) as never));
-  const on = (k: 'film' | 'bloom' | 'shafts' | 'decor' | 'gi' | 'lights' | 'clouds' | 'autoScale', label: string) => check(label, g[k], (v) => own(k, v));
+  const on = (k: 'film' | 'bloom' | 'shafts' | 'decor' | 'gi' | 'lights' | 'clouds' | 'autoScale' | 'sharp', label: string) => check(label, g[k], (v) => own(k, v));
   $('gfxopts').replaceChildren(
     el('h3', '', 'Leistung'),
     range('Auflösung', 0.25, 2, 0.05, g.scale, (v) => Math.round(v * 100) + ' %', (v) => own('scale', v), false),
-    on('autoScale', 'Auflösung bei Rucklern senken'),
+    on('autoScale', 'Auflösung bei Rucklern senken'), on('sharp', 'Bei kleiner Auflösung scharf hochrechnen'),
     select('Bilder pro Sekunde', [[0, 'So viele wie möglich'], [30, 'Höchstens 30'], [60, 'Höchstens 60'], [90, 'Höchstens 90'], [120, 'Höchstens 120'], [144, 'Höchstens 144'], [240, 'Höchstens 240']], S.cap, (v) => { S.cap = Number(v); view.goal = S.cap || 60; save(); }),
     check('FPS anzeigen', S.fps, (v) => { S.fps = v; save(); }),
     n('msaa', 'Kantenglättung', [[0, 'Aus'], [1, 'Weich (TAA)'], [4, '4x'], [8, '8x']]),
@@ -360,7 +360,9 @@ let due = 0, last = performance.now(), fpsT = 0, frames = 0;
 function frame(now: number) {
   requestAnimationFrame(frame);
   // Grenze für die Bildrate: zu frühe Bilder auslassen. Ein bisschen Spiel, weil der Bildschirm nie ganz genau taktet
-  if (S.cap) { const step = 1000 / S.cap; if (now < due - 1.5) return; due = Math.max(due, now - step) + step; }
+  // Im Menü reichen 60, auch auf schnellen Bildschirmen: das spart Strom und hält den Rechner für die Runde kühl
+  const cap = game ? S.cap : Math.min(S.cap || 60, 60);
+  if (cap) { const step = 1000 / cap; if (now < due - 1.5) return; due = Math.max(due, now - step) + step; }
   const dt = Math.min(0.25, Math.max(0.0005, (now - last) / 1000)); last = now;
   if (game) game.frame(dt);
   if (!game && shown) {

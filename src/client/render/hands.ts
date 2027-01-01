@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { isFine, Parts } from './geo';
+import { isFine, Parts, tight } from './geo';
 
 /**
  * Hände für die Ich-Ansicht: zwei Handschuhe mit fünf einzeln beweglichen Fingern, Handgelenk und Unterarm.
@@ -30,14 +30,10 @@ class Builder {
   p = new Parts(); idx: number[] = []; wgt: number[] = [];
   constructor(private side: number, private from: number) {}
   add(g: THREE.BufferGeometry, c: number, s: Stuff, w: Weigh, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
-    this.p.stuff = s; const n = this.p.count, t = new Parts(); t.stuff = s; t.add(g, c, x, y, z, rx, ry, rz); const b = t.build(), q = b.getAttribute('position'), m = b.getAttribute('normal');
+    this.p.stuff = s; const t = new Parts(); t.stuff = s; t.add(g, c, x, y, z, rx, ry, rz); const b = t.build(), q = b.getAttribute('position'), m = b.getAttribute('normal');
     for (let i = 0; i < q.count; i++) { const [a, d, k] = w(q.getX(i), q.getY(i), q.getZ(i)); this.idx.push(this.from + a, this.from + d, 0, 0); this.wgt.push(1 - k, k, 0, 0); }
-    if (this.side < 0) for (let i = 0; i < q.count; i += 3) {
-      // gespiegelt: Umlaufrichtung drehen
-      for (const v of [q, m, b.getAttribute('uv')]) for (let k = 0; k < v.itemSize; k++) { const r = v.getComponent(i + 1, k); v.setComponent(i + 1, k, v.getComponent(i + 2, k)); v.setComponent(i + 2, k, r); }
-      for (let k = 0; k < 3; k++) { q.setX(i + k, -q.getX(i + k)); m.setX(i + k, -m.getX(i + k)); }
-      const o = (n + i) * 4; for (let k = 0; k < 4; k++) { let r = this.idx[o + 4 + k]; this.idx[o + 4 + k] = this.idx[o + 8 + k]; this.idx[o + 8 + k] = r; r = this.wgt[o + 4 + k]; this.wgt[o + 4 + k] = this.wgt[o + 8 + k]; this.wgt[o + 8 + k] = r; }
-    }
+    // gespiegelt: Umlaufrichtung drehen
+    if (this.side < 0) { for (const v of [q, m]) for (let i = 0; i < v.count; i++) v.setX(i, -v.getX(i)); const ix = b.index!; for (let i = 0; i < ix.count; i += 3) { const r = ix.getX(i + 1); ix.setX(i + 1, ix.getX(i + 2)); ix.setX(i + 2, r); } }
     this.p.merge(b); return this;
   }
   /** Schlauch entlang z aus Querschnitten [z, halbe Breite, halbe Höhe, x, y, Eckigkeit]. from/to nur ein Teil des Umfangs, 0 = Oberseite */
@@ -141,7 +137,7 @@ export class Hands {
     }
     this.mesh = new THREE.SkinnedMesh(this.shape(), mat); this.mesh.add(...roots); this.mesh.bind(new THREE.Skeleton(this.bones, inv), new THREE.Matrix4()); this.mesh.frustumCulled = false; this.mesh.castShadow = false;
   }
-  private shape() { const r = new Builder(1, 0), l = new Builder(-1, PER); hand(r, this.color, false); hand(l, this.color, true); r.p.merge(l.p.build()); const g = r.p.build(); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute([...r.idx, ...l.idx], 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute([...r.wgt, ...l.wgt], 4)); return g; }
+  private shape() { const r = new Builder(1, 0), l = new Builder(-1, PER); hand(r, this.color, false); hand(l, this.color, true); r.p.merge(l.p.build()); const g = r.p.build(); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute([...r.idx, ...l.idx], 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute([...r.wgt, ...l.wgt], 4)); return tight(g); }
   /** Ärmelfarbe */
   dress(c: number) { if (c === this.color) return; this.color = c; this.mesh.geometry.dispose(); this.mesh.geometry = this.shape(); }
   /** Finger weich in eine Stellung bringen. k = Anteil des Weges in diesem Bild */

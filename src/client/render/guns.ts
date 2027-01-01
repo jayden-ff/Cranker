@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { isFine, Parts } from './geo';
+import { isFine, Parts, roundBox, tight, twin } from './geo';
 
 /**
  * Waffenmodelle. Alle Waffen zeigen nach -z, der Griff liegt im Ursprung, +y ist oben, Maße in Metern.
@@ -35,7 +34,7 @@ class Gun {
   /** Nur in der eigenen Hand: feine Einzelheiten, die man bei anderen nicht sieht */
   fine(fn: (g: this) => void) { if (this.hi) fn(this); return this; }
   both(fn: (k: number) => void) { fn(1); fn(-1); return this; }
-  box(m: Mat, w: number, h: number, d: number, x: number, y: number, f: number, rx = 0, ry = 0, rz = 0) { const e = Math.min(w, h, d); return this.add(m, this.hi && e > 0.009 ? new RoundedBoxGeometry(w, h, d, 1, Math.min(0.006, e * 0.2)) : new THREE.BoxGeometry(w, h, d), x, y, f, rx, ry, rz); }
+  box(m: Mat, w: number, h: number, d: number, x: number, y: number, f: number, rx = 0, ry = 0, rz = 0) { const e = Math.min(w, h, d); return this.add(m, this.hi && e > 0.009 ? roundBox(w, h, d, Math.min(0.006, e * 0.2)) : new THREE.BoxGeometry(w, h, d), x, y, f, rx, ry, rz); }
   ball(m: Mat, r: number, x: number, y: number, f: number, sx = 1, sy = 1, sz = 1) { return this.add(m, new THREE.SphereGeometry(r, this.hi ? 20 : 10, this.hi ? 14 : 7), x, y, f, 0, 0, 0, sx, sy, sz); }
   torus(m: Mat, r: number, t: number, x: number, y: number, f: number, rx = 0, ry = 0) { return this.add(m, new THREE.TorusGeometry(r, t, this.hi ? 10 : 5, this.hi ? 32 : 14), x, y, f, rx, ry); }
   /** quer liegender Bolzen */
@@ -181,7 +180,7 @@ class Gun {
     const put = (n: PartName, f: Fit | undefined, at: V3 | null) => { if (f && at) { const g = f.geo.clone(); if (!g.getAttribute('zone')) g.setAttribute('zone', new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute('position').count), 1)); this.to(n); this.cur.merge(g.translate(...at)); } };
     if (kit && spec) { const m = mounts(spec); put('body', kit.optic, m.optic); put(this.p.aux && spec.reload === 'break' ? 'aux' : 'body', kit.muzzle, m.muzzle); put(spec.cycle === 'pump' ? 'slide' : spec.reload === 'break' ? 'aux' : 'body', kit.under, m.under); put(this.p.mag ? 'mag' : 'body', kit.mag, m.mag); }
     const hook = kit?.charm && this.hook(spec); if (hook) put('charm', kit!.charm, hook);
-    const out: Partial<GunModel> = {}; if (hook) out.hook = hook; for (const n of PART_NAMES) { const p = this.p[n]; if (p && !p.empty) { const g = p.build(); kit?.paint?.(g); out[n] = g; } } return out as GunModel;
+    const out: Partial<GunModel> = {}; if (hook) out.hook = hook; for (const n of PART_NAMES) { const p = this.p[n]; if (p && !p.empty) { const g = tight(p.build()); kit?.paint?.(g); out[n] = g; } } return out as GunModel;
   }
 }
 
@@ -502,13 +501,13 @@ export function gunModel(id: number, kit?: Kit): GunModel { const k = `${id}/${k
 export function gunGeometry(id: number, kit?: Kit, hi = false): THREE.BufferGeometry {
   const k = `${id}/${kit?.key ?? ''}/${hi}`; let g = flat.get(k); if (g) return g;
   // Gleiche Form, andere Farbe: die Ecken nur einmal bauen und gemeinsam benutzen
-  if (kit?.paint) { const b = gunGeometry(id, kit.shape ? { ...kit, key: kit.shape, paint: undefined } : undefined, hi); g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(b.attributes)) g.setAttribute(n, a); kit.paint(g); flat.set(k, g); return g; }
-  const m = make(id, hi, kit), shown = ['rocket', 'bow'].includes(SPECS[id].reload), all = new Parts(); for (const n of PART_NAMES) { if (n === 'round' && !shown) continue; const q = m[n]; if (q) all.merge(q); } flat.set(k, (g = all.build())); return g;
+  if (kit?.paint) { const b = gunGeometry(id, kit.shape ? { ...kit, key: kit.shape, paint: undefined } : undefined, hi); g = twin(b); kit.paint(g); flat.set(k, g); return g; }
+  const m = make(id, hi, kit), shown = ['rocket', 'bow'].includes(SPECS[id].reload), all = new Parts(); for (const n of PART_NAMES) { if (n === 'round' && !shown) continue; const q = m[n]; if (q) all.merge(q); } flat.set(k, (g = tight(all.build()))); return g;
 }
 /** Ein Stück zum Anprobieren im Menü: wird umgefärbt statt für jede Farbe neu angelegt */
 export function tryOn(id: number, kit: Kit | undefined, hi: boolean) {
   const shape = kit?.shape || undefined, b = gunGeometry(id, shape ? { ...kit!, key: shape, paint: undefined } : undefined, hi), k = `${id}/${shape ?? ''}/${hi}/probe`; let g = flat.get(k);
-  if (!g) { g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(b.attributes)) g.setAttribute(n, a); flat.set(k, g); g.userData.key = ''; }
+  if (!g) { g = twin(b); flat.set(k, g); g.userData.key = ''; }
   const key = kit?.paint ? kit.key : ''; if (g.userData.key !== key) { if (kit?.paint) kit.paint(g); else (g.getAttribute('skin') as THREE.BufferAttribute | undefined)?.array.fill(0), g.getAttribute('skin') && (g.getAttribute('skin').needsUpdate = true); g.userData.key = key; }
   return g;
 }

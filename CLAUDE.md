@@ -12,4 +12,6 @@
 - Kostenloser Cloudflare-Tarif: Durable Objects nur mit SQLite-Klassen, eingehende Nachrichten sparsam (Eingaben gebündelt, 15 Pakete/s; wer im Menü oder ausgeschaltet ist, schickt nichts).
 - Konten: `src/server/accounts.ts` und `src/client/account.ts`. Neue Felder in `Data` (`profile.ts`) brauchen eine Regel in `merge`, sonst gehen sie zwischen Geräten verloren.
 - Datenbank: neue Datei in `migrations`. Das Deployment führt sie nicht aus, sie muss vor dem Mergen auf der echten D1 laufen (und in `d1_migrations` stehen).
+- Netze aus `Parts` zum Schluss durch `tight()` schicken (gleiche Ecken zusammenlegen, mit meshoptimizer sortieren) und beim Kopieren von Geometrien den Index mitnehmen (`twin()`). Nie die Szene aus einem `onBeforeRender` heraus noch einmal zeichnen und Lichter auf allen Ebenen lassen: sonst prüft three.js jedes Bild alle Materialien neu.
+- Neue fremde Bausteine gehören mit Lizenz in `public/lizenzen.txt`.
 - Vor dem Mergen: `npm run build && npm test`.

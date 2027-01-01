@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rng } from '../../shared/math';
 import { LEVERS, Step, type StoryMap, type StoryState } from '../../shared/story';
-import { Parts } from './geo';
+import { Parts, tight } from './geo';
 
 const DARK = 0x23272b, STEEL = 0x5a636a, YELLOW = 0xe8b23a, RED = 0xc8371f, BRASS = 0xc9962f, WOOD = 0x9a6638, CREAM = 0xf3ead6;
 interface Bulb { x: number; y: number; z: number; s: number; /** Farbe muss man genau erkennen, also ohne Überstrahlen */ pure: boolean; color: (s: StoryState, t: number) => number }
@@ -22,7 +22,7 @@ function gate(look: string, w: number, h: number) {
   for (let i = 0; i < n; i++) p.box(i % 2 ? main : new THREE.Color(main).multiplyScalar(0.8).getHex(), w, h / n - 0.03, 0.5 + (i % 2) * 0.08, 0, (i + 0.5) * h / n, 0);
   for (let i = 0; i < 10; i++) for (const s of [-1, 1]) p.add(new THREE.BoxGeometry(w / 10, 0.42, 0.05), i % 2 ? DARK : YELLOW, (i - 4.5) * w / 10, 0.24, s * 0.31);
   for (const s of [-1, 1]) { p.box(STEEL, 0.22, h, 0.72, s * (w / 2 - 0.11), h / 2, 0); for (const k of [-1, 1]) p.box(BRASS, 0.7, 0.12, 0.14, k * 0.5, 1.15, s * 0.36); }
-  return p.build();
+  return tight(p.build());
 }
 function plate(title: string, sub: string) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 192; const q = c.getContext('2d')!; q.fillStyle = '#14181b'; q.fillRect(0, 0, 512, 192); q.strokeStyle = '#e8b23a'; q.lineWidth = 8; q.strokeRect(8, 8, 496, 176);

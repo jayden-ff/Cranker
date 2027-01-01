@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { along, FLEE, pathLength, ROBOT, type KoopState } from '../../shared/koop';
 import { wrapAngle } from '../../shared/math';
-import { Parts } from './geo';
+import { Parts, tight } from './geo';
 
 const DARK = 0x23272b, STEEL = 0x5a636a, LIGHT = 0x7b868c, YELLOW = 0xe8b23a, ORANGE = 0xe0702a, RED = 0xc8371f, CREAM = 0xf3ead6, BLUE = 0x2f6f9a, GREEN = 0x4f6b3c;
 type P3 = { x: number; y: number; z: number };
@@ -14,7 +14,7 @@ function generator() {
   p.box(0x3d6a86, 1.02, 0.66, 1.02, 0, 0.55, 0).box(STEEL, 1.08, 0.08, 1.08, 0, 0.9, 0); for (let i = 0; i < 6; i++) for (const s of [-1, 1]) p.box(DARK, 0.1, 0.44, 0.05, -0.38 + i * 0.15, 0.55, s * 0.52);
   p.cyl(STEEL, 0.44, 0.44, 0.1, 0, 0.98, 0, 0, 0, 0, 26).cyl(STEEL, 0.44, 0.44, 0.1, 0, 1.68, 0, 0, 0, 0, 26); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; p.cyl(LIGHT, 0.035, 0.035, 0.66, Math.cos(a) * 0.4, 1.33, Math.sin(a) * 0.4, 0, 0, 0, 10); }
   p.cyl(DARK, 0.09, 0.09, 0.5, 0.36, 2.02, -0.36, 0, 0, 0, 14).cyl(RED, 0.12, 0.12, 0.08, 0.36, 2.26, -0.36, 0, 0, 0, 14); for (const s of [-1, 1]) p.box(CREAM, 0.34, 0.22, 0.04, s * 0.24, 1.14, 0.6).box(RED, 0.08, 0.08, 0.06, s * 0.24, 1.14, 0.62);
-  return p.build();
+  return tight(p.build());
 }
 function robot() {
   const p = new Parts();
@@ -23,7 +23,7 @@ function robot() {
   p.box(ORANGE, 0.74, 0.46, 1.16, 0, 0.66, 0.04).box(CREAM, 0.76, 0.1, 1.18, 0, 0.72, 0.04).box(DARK, 0.5, 0.12, 0.05, 0, 0.56, -0.57);
   p.box(0x57623f, 0.66, 0.4, 0.62, 0, 1.08, 0.24).box(DARK, 0.7, 0.06, 0.1, 0, 1.3, 0.1).box(DARK, 0.7, 0.06, 0.1, 0, 1.3, 0.4).box(YELLOW, 0.2, 0.16, 0.03, 0, 1.08, 0.56);
   p.cyl(STEEL, 0.05, 0.07, 0.3, 0, 1.0, -0.36, 0, 0, 0, 12).box(CREAM, 0.5, 0.3, 0.32, 0, 1.28, -0.38).box(DARK, 0.4, 0.18, 0.04, 0, 1.28, -0.55).cyl(STEEL, 0.015, 0.015, 0.42, 0.18, 1.62, -0.34, 0, 0, 0, 8).add(new THREE.SphereGeometry(0.045, 10, 8), RED, 0.18, 1.84, -0.34);
-  return p.build();
+  return tight(p.build());
 }
 function jerry() {
   const p = new Parts(); p.box(RED, 0.4, 0.52, 0.2, 0, 0.3, 0); for (const s of [-1, 1]) p.box(0x9c2a16, 0.36, 0.05, 0.03, 0, 0.3, s * 0.1, 0, 0, 0.9).box(0x9c2a16, 0.36, 0.05, 0.03, 0, 0.3, s * 0.1, 0, 0, -0.9);
@@ -36,7 +36,7 @@ function helicopter() {
   for (const s of [-1, 1]) { p.cyl(DARK, 0.06, 0.06, 3.2, s * 0.95, 0.08, -0.1, Math.PI / 2, 0, 0, 10); for (const z of [-0.9, 0.8]) p.cyl(DARK, 0.045, 0.045, 0.8, s * 0.8, 0.42, z, 0, 0, s * 0.4, 8); p.box(DARK, 0.05, 0.95, 1.05, s * 1.02, 1.5, 0.35).box(CREAM, 0.04, 0.16, 1.5, s * 0.72, 1.85, 2.0); }
   // Er schwebt über dem Platz, denn im Kreis stehen die Spieler. Hoch geht es über Strickleitern
   for (const s of [-1, 1]) { for (const z of [-0.2, 0.2]) p.cyl(CREAM, 0.02, 0.02, 3.2, s * 1.25, -0.5, 0.35 + z, 0, 0, 0, 6); for (let i = 0; i < 8; i++) p.box(0x9a6638, 0.05, 0.05, 0.46, s * 1.25, -1.9 + i * 0.4, 0.35); }
-  return p.build();
+  return tight(p.build());
 }
 function pad() {
   const p = new Parts(); p.cyl(DARK, FLEE.R, FLEE.R, 0.06, 0, 0.03, 0, 0, 0, 0, 48).add(new THREE.RingGeometry(FLEE.R - 0.45, FLEE.R - 0.2, 48), YELLOW, 0, 0.07, 0, -Math.PI / 2);
