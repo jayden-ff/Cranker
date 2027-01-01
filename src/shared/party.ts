@@ -7,7 +7,11 @@ import type { ModeId } from './modes';
 import type { Nav } from './nav';
 import type { PartyState } from './protocol';
 import type { Player, Room } from './room';
-import { LADDER, newGun, NO_PERKS, type GunState, type Perks } from './weapons';
+import { soloRules } from './solo';
+import type { Cmd } from './constants';
+import { KNIFE, LADDER, newGun, NO_PERKS, type GunState, type Perks } from './weapons';
+
+export { KNIFE };
 
 /** Ziel eines Bots, siehe Room.botGoal */
 export interface Goal { x: number; y: number; z: number; r: number; p: number; live: boolean }
@@ -29,6 +33,12 @@ export interface Rules {
   hurt?(o: Player, by: Player, d: number, w: number, head: boolean): number;
   /** Punkte für einen Abschuss */
   scored?(by: Player, o: Player, w: number): void;
+  /** Jemand wurde ausgeschaltet, mit oder ohne Kopftreffer. Kommt vor scored */
+  hit?(o: Player, by: Player, head: boolean): void;
+  /** In den Abgrund gefallen. true = schon erledigt, kostet nichts */
+  fell?(p: Player): boolean;
+  /** Eigene Steuerung für einen Bot statt seines Kopfs */
+  drive?(p: Player): Cmd | null;
   /** Wer jemanden in den Abgrund geschubst hat */
   pusher?(p: Player): Player | null;
   /** jemand ist umgefallen, egal wodurch */
@@ -45,7 +55,7 @@ export interface Rules {
   state?(): PartyState;
 }
 
-export const KNIFE = LADDER[LADDER.length - 1], AIR = 13, HAND = 15;
+export const AIR = 13, HAND = 15;
 export const BOMB_RED = 0xff3b2a;
 /** Statt einer Waffe im Abschuss: von der Bombe erwischt */
 export const BY_BOMB = -2, BY_LAVA = -3, BY_RING = -4;
@@ -335,7 +345,7 @@ function chance(r: Room, _nav: Nav, rnd: () => number): Rules {
 
 const MAKERS: Partial<Record<ModeId, (r: Room, nav: Nav, rnd: () => number) => Rules>> = { lava, verstecken: hide, flagge: flags, letzter: lastOne, riese: giant, eis: ice, bombe: bomb, einekugel: bullet, schubsen: shove, zufall: chance };
 export function rulesFor(r: Room, nav: Nav, rnd: () => number): Rules | null {
-  const rules = MAKERS[r.mode]?.(r, nav, rnd) ?? null;
+  const rules = MAKERS[r.mode]?.(r, nav, rnd) ?? soloRules(r, nav, rnd, r.opt.mode === 'tag' ? r.day : null);
   if (rules?.enter) for (const p of r.players.values()) rules.enter(p);
   return rules;
 }

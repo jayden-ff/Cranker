@@ -1,6 +1,6 @@
 import { MAP_IDS, isMap, mapFor, type MapId } from './maps';
 import { clamp } from './math';
-import { isHorde, isMode, MODES, MODE_IDS, type ModeId } from './modes';
+import { isHorde, isMode, isSolo, MODES, MODE_IDS, type ModeId } from './modes';
 import type { ClientMsg, RoomInfo } from './protocol';
 import type { Player, Room } from './room';
 import type { StoryState } from './story';
@@ -34,7 +34,7 @@ export class Lobby {
     if (m.t === 'pause') { p.idle = m.on === true; p.queue.length = 0; p.quiet = 0; this.room.touch(); }
     else if (m.t === 'vote') this.vote(p, m.i);
     else if (m.t === 'team') this.swap(p);
-    else if (m.t === 'start' && this.host === p && isMode(m.mode) && isMap(m.map)) {
+    else if (m.t === 'start' && this.host === p && isMode(m.mode) && isMap(m.map) && (this.room.opt.local || !isSolo(m.mode))) {
       const o = this.room.opt; if (Number.isFinite(m.fill)) o.fill = clamp(Math.round(m.fill), 1, 12); if (Number.isFinite(m.skill)) o.botSkill = clamp(m.skill, 0, 1);
       this.room.start(m.mode, m.map);
     }
@@ -45,15 +45,20 @@ export class Lobby {
   /** Die erste Wahl gilt, wenn niemand abstimmt: derselbe Modus geht weiter */
   open() {
     const { opt, map } = this.room, mode = opt.mode, i = MAP_IDS.indexOf(map.id as MapId), mix = <T>(l: readonly T[]) => { const a = [...l]; for (let k = a.length - 1; k > 0; k--) { const j = Math.floor(this.room.random() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; } return a; };
+    if (isSolo(mode)) {
+      // Allein will man es meistens gleich noch mal versuchen
+      const here = map.id as MapId, next = MAP_IDS[(i + 1) % MAP_IDS.length], rest = mix(MODE_IDS.filter((m) => isSolo(m) && m !== mode && m !== 'tag'));
+      this.votes = [{ mode, map: here }, ...(mode === 'tag' ? [] : [{ mode, map: next }]), ...rest.map((m) => ({ mode: m, map: here }))].slice(0, 4); this.ballots.clear(); this.dirty = true; return;
+    }
     const same: Choice = { mode, map: opt.rotate && !isHorde(mode) ? MAP_IDS[(i + 1) % MAP_IDS.length] : (map.id as MapId) }, maps = mix(MAP_IDS.filter((m) => m !== same.map));
     // Wer öffentlich spielt, hat sich seinen Modus ausgesucht: dort geht es nur um die Map
-    this.votes = [same, ...(opt.open ? (mode === 'story' ? [] : maps.slice(0, 3)).map((m) => ({ mode, map: m })) : mix(MODE_IDS.filter((m) => m !== mode)).slice(0, 3).map((m, k) => ({ mode: m, map: mapFor(m, maps[k]) })))];
+    this.votes = [same, ...(opt.open ? (mode === 'story' ? [] : maps.slice(0, 3)).map((m) => ({ mode, map: m })) : mix(MODE_IDS.filter((m) => m !== mode && !isSolo(m))).slice(0, 3).map((m, k) => ({ mode: m, map: mapFor(m, maps[k]) })))];
     this.ballots.clear(); this.dirty = true;
   }
   private vote(p: Player, i: number) {
     if (!this.room.over || !Number.isInteger(i) || !this.votes[i]) return;
     this.ballots.set(p.id, i); this.dirty = true;
-    if (this.people().every((q) => q.idle || this.ballots.has(q.id))) this.room.next = Math.min(this.room.next, 2.5);
+    if (this.people().every((q) => q.idle || this.ballots.has(q.id))) this.room.next = Math.min(this.room.next, isSolo(this.room.opt.mode) ? 0.2 : 2.5);
   }
   result(): Choice {
     const n = this.votes.map(() => 0); for (const [id, i] of this.ballots) if (this.room.players.has(id)) n[i]++;

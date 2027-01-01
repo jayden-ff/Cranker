@@ -1,7 +1,8 @@
 import { WEAPONS } from '../shared/weapons';
 import type { MapId } from '../shared/maps';
-import { isHorde, MODES, type ModeId } from '../shared/modes';
+import { isHorde, isSolo, MODES, type ModeId } from '../shared/modes';
 import type { ServerMsg } from '../shared/protocol';
+import { bestKey, MEDALS, valueText } from '../shared/solo';
 import type { Sound } from './audio';
 import { badgeArt } from './badges';
 import { el } from './hud';
@@ -103,15 +104,22 @@ export class Feats {
   }
 
   /** Ende der Runde: Bonus, Zahlen und was neu ist. */
-  over(st: State, my: number, mode: ModeId) {
-    const p = st.players.find((q) => q.id === my); if (!p) return;
-    if (isHorde(mode)) { this.waves(st, p); return; }
+  over(st: State, my: number, mode: ModeId, map: string): boolean {
+    const p = st.players.find((q) => q.id === my); if (!p) return false;
+    if (isHorde(mode)) { this.waves(st, p); return false; } if (isSolo(mode)) return this.alone(st, mode, map);
     const teams = MODES[mode].teams, list = [...st.players].sort((a, b) => b.score - a.score || a.deaths - b.deaths), rank = list.indexOf(p) + 1;
     const won = teams ? st.over === MODES[mode].sides[p.team].wins : rank === 1;
     // Wer erst zum Schluss dazukommt und nichts tut, bekommt keinen Rundenbonus
     const active = this.shots > 0 || p.score > 0, bonus = active ? (won ? 100 : 40) + (!teams && rank > 1 && rank < 4 ? 20 : 0) : 0;
     if (active) { this.me.d.rounds++; this.me.deed('round'); if (won) { this.me.d.wins++; this.me.deed('win'); } }
-    this.sum(bonus, won, [[teams ? (won ? 'Sieg' : 'Vorbei') : `${rank}.`, teams ? 'dein Team' : 'Platz'], [this.shots ? `${Math.min(100, Math.round(this.hits / this.shots * 100))} %` : '0 %', 'Trefferquote'], [String(this.best), 'beste Serie']]);
+    this.sum(bonus, won, [[teams ? (won ? 'Sieg' : 'Vorbei') : `${rank}.`, teams ? 'dein Team' : 'Platz'], [this.shots ? `${Math.min(100, Math.round(this.hits / this.shots * 100))} %` : '0 %', 'Trefferquote'], [String(this.best), 'beste Serie']]); return false;
+  }
+  /** Ende in einem Modus für einen allein. true = neuer Bestwert */
+  private alone(st: State, mode: ModeId, map: string): boolean {
+    const s = st.party?.solo; if (!s || s.value === undefined) return false; const medal = s.medal ?? 0, done = s.value > 0;
+    if (done) { this.me.d.rounds++; this.me.deed('round'); } const r = done ? this.me.result(bestKey(mode, map, s.w, s.day), s.value, medal) : { record: false, old: null, xp: 0 };
+    this.sum((done ? 25 : 0) + r.xp, medal > 0, [[mode === 'lauf' ? valueText(mode, s.value) : String(s.value), r.record ? 'neuer Bestwert' : r.old !== null ? `Bestwert ${valueText(mode, r.old)}` : 'Ergebnis'], [medal ? MEDALS[medal] : 'Keine', 'Medaille'], ...(mode === 'lauf' ? [] : [[this.shots ? `${Math.min(100, Math.round(this.hits / this.shots * 100))} %` : '0 %', 'Trefferquote'] as [string, string]])]);
+    return r.record;
   }
   private sum(bonus: number, won: boolean, l: [string, string][]) {
     this.xp += bonus; this.me.add(bonus); this.me.d.shots += this.shots; this.me.d.hits += this.hits; this.me.save(); this.sound.finish(won);

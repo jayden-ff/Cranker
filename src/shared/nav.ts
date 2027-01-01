@@ -66,6 +66,8 @@ export class Nav {
     const top = Math.max(a.y, b.y) + 0.05;
     if (!w.free(a.x, top, a.z, HEIGHT)) return;
     for (let k = 1; k <= 4; k++) if (!w.free(a.x + (b.x - a.x) * k / 4, top, a.z + (b.z - a.z) * k / 4, HEIGHT)) return;
+    // Runter geht es nur, wenn dort nicht noch ein Boden dazwischen liegt
+    if (dy < 0 && w.floor(b.x, top, b.z) > b.y + 0.3) return;
     a.links.push({ to: ib, cost: len + (dy > 0 ? 2 : 0.6), jump: dy > 0.5 });
   }
 
@@ -92,7 +94,8 @@ export class Nav {
   nearest(x: number, y: number, z: number): number {
     let best = -1, bd = Infinity;
     const i = Math.round(x / GRID), j = Math.round(z / GRID);
-    for (let r = 0; r <= 3 && best < 0; r++) for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) {
+    // Steht der nächste Knoten eine Etage höher, lieber noch einen Ring weiter suchen, sonst läuft man gegen die Wand darunter
+    for (let r = 0; r <= 3 && (best < 0 || bd > 2.5); r++) for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) {
       for (const n of this.cols.get(this.key(i + di, j + dj)) ?? []) {
         if (this.shut[n]) continue; const q = this.nodes[n], dy = q.y - y;
         const d = Math.hypot(q.x - x, q.z - z) + (dy > 0.6 ? dy * 4 : -dy * 1.5);

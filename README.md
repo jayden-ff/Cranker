@@ -27,6 +27,8 @@ Level, Aufträge und Aussehen liegen nur im Browser (`src/client/profile.ts`). N
 
 Killcam und bester Abschuss: `src/shared/replay.ts` schneidet auf dem Server mit und bewertet die Abschüsse (`rate`), `src/client/replay.ts` spielt die Aufnahme ab.
 
+Modi für einen allein (Zeitlauf, Zielübung, Duell-Leiter, Ein Leben, Tagesaufgabe): `src/shared/solo.ts`, Stellschrauben stehen über jedem Modus. Sie laufen nur im Browser, der Server lehnt sie ab. Strecken entstehen aus dem Wegenetz der Map, die Tagesaufgabe aus dem Datum.
+
 ## Auf Cloudflare
 
 `npm run deploy` lädt alles hoch. Die Rangliste liegt in der D1-Datenbank `cranker`. Neue Migrationen: `npx wrangler d1 migrations apply cranker --remote`.

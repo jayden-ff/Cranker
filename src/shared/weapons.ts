@@ -129,6 +129,7 @@ export function wear(g: GunState, kits: Kits) { for (let i = 0; i < 2; i++) if (
 /** Beide Magazine voll */
 export function topUp(g: GunState, k: Perks) { for (let i = 0; i < 2; i++) if (g.weapons[i] >= 0) g.ammo[i] = magOf(held(g, i), k); }
 
+export const KNIFE = 19;
 /** second = -1: keine Zweitwaffe. kits nur mitgeben, wenn der Spieler die Waffe selbst ausgesucht hat */
 export function newGun(primary: number, second = SIDEARM, kits: Kits = BARE): GunState {
   const g: GunState = { slot: 0, weapons: [primary, second], ammo: [0, 0], cooldown: 0, reload: 0, prevFire: false, burst: 0, kits: [kits[primary] ?? 0, kits[second] ?? 0] };

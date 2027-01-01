@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { Move } from '../shared/movement';
 import { cardOf, UPGRADES } from '../shared/zombies';
 import { getMap, type MapId } from '../shared/maps';
-import { isHorde, MODES, type Mode, type ModeId } from '../shared/modes';
+import { isHorde, isSolo, MODES, type Mode, type ModeId } from '../shared/modes';
 import { BY_MISS } from '../shared/hide';
 import { BY_BOMB, BY_LAVA, BY_RING } from '../shared/party';
 import type { PlayerInfo, ServerMsg } from '../shared/protocol';
+import { marksText } from './solo';
 import { LADDER, WEAPONS, type Weapon } from '../shared/weapons';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -26,7 +27,7 @@ export function voteButtons(list: { mode: ModeId; map: MapId; n: number }[], min
 export interface HudData {
   /** Aufnahme läuft und zeigt die Sicht des Schützen / Hinweis dazu */ film: boolean; skip: string;
   hp: number; alive: boolean; respawn: number; killer: string; ammo: number; mag: number; weapon: Weapon; other: string; reload: number; spring: number; speed: number; scoped: boolean; aim: boolean; /** Visier mit eigenem Leuchtpunkt */ optic: boolean; spread: number;
-  mode: Mode; state: Extract<ServerMsg, { t: 'state' }> | null; time: number; next: number; id: number; team: number; color: number; board: boolean; cam: THREE.PerspectiveCamera; zone: { x: number; y: number; z: number; text: string } | null; running: boolean; chain: number; hot: number; ping: number; room: string; target: string; maxHp: number; /** Leben des Bosses in Prozent, -1 = keiner da */ boss: number; bossName: string; /** Stufen der Upgrades */ lv: number[]; /** Zeile der Party-Modi unter der Uhr */ line: string | null; /** Sucher mit geschlossenen Augen */ blind: boolean; /** ohne Waffe, als Gegenstand */ calm: boolean; /** Zombie-Story: Aufgabe, was hier geht, Restzeit der Lunte */ quest: string; use: { text: string; key: string; cost: string; poor: boolean } | null; fuse: number;
+  mode: Mode; state: Extract<ServerMsg, { t: 'state' }> | null; time: number; next: number; id: number; team: number; color: number; board: boolean; cam: THREE.PerspectiveCamera; zone: { x: number; y: number; z: number; text: string } | null; running: boolean; chain: number; hot: number; ping: number; room: string; target: string; maxHp: number; /** Leben des Bosses in Prozent, -1 = keiner da */ boss: number; bossName: string; /** Stufen der Upgrades */ lv: number[]; /** Zeile der Party-Modi unter der Uhr */ line: string | null; /** steht statt der Uhr da */ clock: string | null; /** Sucher mit geschlossenen Augen */ blind: boolean; /** ohne Waffe, als Gegenstand */ calm: boolean; /** Zombie-Story: Aufgabe, was hier geht, Restzeit der Lunte */ quest: string; use: { text: string; key: string; cost: string; poor: boolean } | null; fuse: number;
 }
 
 const IDS = ['hp', 'hpfill', 'speed', 'spring', 'springfill', 'ammo', 'ammoslot', 'ammofill', 'gun', 'other', 'belt', 'cross', 'dot', 'scope', 'hitmark', 'killmark', 'target', 'banner', 'dead', 'deadby', 'deadin', 'clock', 'solo', 'tred', 'tblue', 'zonemark', 'zonedist', 'board', 'pain', 'streaks', 'numbers', 'hurts', 'feed', 'flow', 'flowname', 'cards', 'boss', 'bossname', 'bossfill', 'reelskip', 'quest', 'questtext', 'pot', 'use', 'usekey', 'usetext', 'usecost'] as const;
@@ -152,7 +153,7 @@ export class Hud {
     if (e.hurts.firstChild) { const yaw = d.cam.rotation.y; for (const a of Array.from(e.hurts.children) as HTMLElement[]) a.style.transform = `rotate(${(yaw - Number(a.dataset.a)).toFixed(3)}rad)`; }
     this.show('dead', !d.alive && !d.state?.over); if (!d.alive) { this.text('deadby', d.killer ? `${d.killer} hat dich ausgeschaltet` : 'Du bist raus'); this.text('deadin', isHorde(d.mode.id) ? (s0?.story?.step === 6 ? 'Beim nächsten Schild bist du wieder dabei' : 'Nach dieser Welle bist du wieder dabei') : d.mode.id === 'letzter' ? 'Weiter, sobald nur noch einer steht' : `Weiter in ${Math.max(0, d.respawn).toFixed(1).replace('.', ',')} s`); }
     const s = d.state; if (!s) return;
-    const t = Math.floor(d.time), run = s.wave && !s.wave.pause; if (run) { this.text('clock', s.story?.step === 6 ? 'Endboss' : s.story?.t ? `Lunte ${Math.ceil(d.fuse)}` : `Welle ${s.wave!.n}`); this.last.sec = -1; } else if (this.is('sec', t)) this.text('clock', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
+    const t = Math.floor(d.time), run = s.wave && !s.wave.pause; if (d.clock !== null) { this.text('clock', d.clock); this.last.sec = -1; } else if (run) { this.text('clock', s.story?.step === 6 ? 'Endboss' : s.story?.t ? `Lunte ${Math.ceil(d.fuse)}` : `Welle ${s.wave!.n}`); this.last.sec = -1; } else if (this.is('sec', t)) this.text('clock', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
     // Platz und Punkte ändern sich nur mit einer neuen Nachricht vom Server
     if (this.seen !== s || (s.gold === d.id && this.is('running', d.running)) || this.is('line', d.line ?? '')) { this.seen = s; this.score(d, s); }
     this.show('zonemark', !!d.zone && d.alive);
@@ -185,12 +186,13 @@ export class Hud {
   /** Jede Zeile ist ein Balken, der bis zum Punktestand farbig ist. Ganz rechts ist das Ziel. */
   private board(d: HudData, s: NonNullable<HudData['state']>) {
     const teams = d.mode.teams && !s.wave, by = (a: PlayerInfo, b: PlayerInfo) => b.score - a.score || a.deaths - b.deaths, folk = s.wave ? s.players.filter((p) => p.team === 1) : s.players, goal = d.mode.teams ? Math.max(5, ...folk.map((p) => p.score)) : d.mode.goal;
-    $('boardtitle').textContent = s.over ?? d.mode.name; $('boardsub').textContent = s.over ? `Nächste Runde in ${Math.ceil(d.next)} s` : d.room === 'LOKAL' ? (s.wave ? `Welle ${s.wave.n}` : 'Übungsspiel mit Bots') : `Raum ${d.room}, Ping ${d.ping} ms`;
+    $('boardtitle').textContent = s.over ?? d.mode.name; $('boardsub').textContent = s.over ? `Nächste Runde in ${Math.ceil(d.next)} s` : d.room === 'LOKAL' ? (s.wave ? `Welle ${s.wave.n}` : s.party?.solo ? marksText(d.mode.id, s.party.solo) : 'Übungsspiel mit Bots') : `Raum ${d.room}, Ping ${d.ping} ms`;
     const cell = (t: string | number) => el('span', '', String(t));
     const list = (l: PlayerInfo[], head: string) => {
       const box = el('div', 'half'), h = el('div', 'head'); h.append(cell(head), cell('Abschüsse'), cell('Tode'), cell('Punkte'));
       box.append(h, ...l.sort(by).map((p) => { const r = el('div', p.id === d.id ? 'row me' : 'row'), f = el('i'); f.style.width = `calc(8px + ${Math.min(1, p.score / goal).toFixed(3)} * (100% - 8px))`; f.style.background = pale(p.color); r.append(f, cell(p.name + (p.bot ? ' (Bot)' : '')), cell(p.kills), cell(p.deaths), cell(p.score)); return r; })); return box;
     };
+    if (isSolo(d.mode.id)) { const me = folk.filter((p) => p.id === d.id); $('rows').replaceChildren(list(me, 'Du')); return; }
     if (s.wave) {
       const box = el('div', 'half ups'), h = el('div', 'head'); h.append(cell('Deine Upgrades')); const l = d.lv.flatMap((n, i) => (n ? [[UPGRADES[i].name, n, UPGRADES[i].max] as const] : []));
       box.append(h, ...(l.length ? l.map(([a, n, m]) => { const r = el('div', 'row'); r.append(cell(a), cell(m > 1 ? `Stufe ${n}` : 'aktiv')); return r; }) : [el('p', '', 'Noch keine. Nach jeder Welle gibt es eins.')])); $('rows').replaceChildren(list(folk, 'Überlebende'), box); return;
