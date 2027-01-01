@@ -32,6 +32,8 @@ Koop-Modi (Generator verteidigen, Begleitschutz, Flucht, Boss-Jagd, Team gegen B
 
 Modi für einen allein (Zeitlauf, Zielübung, Duell-Leiter, Ein Leben, Tagesaufgabe): `src/shared/solo.ts`, Stellschrauben stehen über jedem Modus. Sie laufen nur im Browser, der Server lehnt sie ab. Strecken entstehen aus dem Wegenetz der Map, die Tagesaufgabe aus dem Datum.
 
+Ladescreen: `src/client/lader.ts`. Das Bild jeder Map liegt in `public/maps` und entsteht nach einer neuen oder umgebauten Map mit `npx vite build && node werkzeug/ladebilder.mjs <id>`.
+
 Ton: `src/client/audio.ts` spielt fertig gemischte Klänge ab und rechnet Richtung, Entfernung, Wände und Raumhall, `src/client/steps.ts` macht Schritte aus den Positionen der anderen. Die Klänge mischt `werkzeug/klang/mischen.py` aus freien Aufnahmen (CC0), dort stehen auch die Quellen. Neue Waffe: dort eine Zeile `two(id, ...)` ergänzen und neu mischen.
 
 ## Auf Cloudflare

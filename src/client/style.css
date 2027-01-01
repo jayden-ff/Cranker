@@ -171,7 +171,7 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 #jobs { display: grid; gap: 4px; } .job b { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; } .looks button { padding: 9px 12px 10px; text-align: left; font-weight: 700; background: var(--hell); display: flex; justify-content: space-between; gap: 6px; } .looks button:disabled { background: none; box-shadow: inset 0 0 0 2px var(--matt); color: #3a4447; cursor: not-allowed; }
 .shop #launch { display: none; } .looks span { font-size: 13px; white-space: nowrap; align-self: center; }
-#loading { left: 50%; bottom: 40%; transform: translateX(-50%); font-weight: 700; padding: 8px 16px 9px; background: var(--tinte0); color: #fff; }
+#loading { left: 50%; bottom: 24px; transform: translateX(-50%); font-weight: 700; padding: 8px 16px 9px; background: var(--tinte0); color: #fff; }
 #invite { margin-right: 40px; padding: 9px 18px 11px; font-weight: 700; background: var(--flaeche); box-shadow: inset 0 2px #ffffff80, inset 0 -3px #00000038; }
 #newroom { justify-self: end; grid-column: -2; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; padding: 0; }
 #cross { --k: #fff; --g: 1; scale: var(--g); } #cross i { background: var(--k); } #cross[data-form=punkt] i { display: none; } #cross:not([data-form=kreuz])::after { content: ""; position: absolute; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: var(--k); box-shadow: 0 0 0 1px #12181ab0; }
@@ -314,3 +314,18 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 #cheats :is(.two, .row) { display: grid; gap: 3px; grid-template-columns: 1fr 1fr; } #cheats .row { grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); }
 #cheats button { min-height: 40px; padding: 7px 11px 8px; text-align: left; font-weight: 700; font-size: 15px; line-height: 1.2; background: var(--hell); } #cheats button.over { background: #fff; } #cheats [aria-pressed=true], #cheats [aria-pressed=true].over { background: var(--akzent); color: var(--tinte); }
 .tag.foe { background: #b3200e; } #touch [data-btn=cheats] { left: 84px; top: 0; width: auto; height: 42px; padding: 0 18px; border-radius: 0; background: var(--flaeche); box-shadow: inset 0 -3px #00000038; }
+
+/* ---- Laden: grau = fehlt noch, farbig = da. Bewegt wird nur transform, das läuft auch weiter, während die Map gebaut wird ---- */
+#start { position: fixed; z-index: 9; inset: 0; display: grid; place-content: center; background: #1b2224; } #start b { position: relative; font: var(--fett); font-size: clamp(54px, 13vw, 190px); letter-spacing: -0.02em; color: var(--tief); }
+#start b::after { content: attr(data-t); position: absolute; left: 0; top: 0; color: var(--akzent); animation: start 6s cubic-bezier(.1, .7, .3, 1) both; } @keyframes start { from { clip-path: inset(-20% 100% -20% 0); } to { clip-path: inset(-20% 8% -20% 0); } }
+#lader { --map: var(--akzent); position: fixed; z-index: 4; inset: 0; overflow: hidden; pointer-events: none; transition: opacity 0.25s; } #lader.weg { opacity: 0; } #menu { z-index: 5; }
+#ladegrau, #ladefarbe, #ladefarbe div { position: absolute; inset: 0; } #ladegrau, #ladefarbe div { background: var(--bild, none) center / cover no-repeat var(--tief); } #ladefarbe div { background-color: var(--map); }
+#ladegrau { filter: grayscale(1) brightness(0.62); } #ladefarbe { overflow: hidden; will-change: transform; } #ladefarbe div { will-change: transform; }
+#ladetext { position: absolute; left: 0; bottom: 9vh; display: grid; justify-items: start; color: var(--tinte0); } #ladetext > * { background: var(--flaeche); padding: 10px 24px 12px 40px; max-width: min(640px, 92vw); } #ladetext :empty { display: none; }
+#ladetext h2 { font-size: clamp(34px, 6vw, 84px); letter-spacing: -0.02em; background: var(--map); color: var(--tinte); padding: 16px 44px 22px 40px; max-width: 96vw; clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%); }
+#ladeinfo { font-weight: 700; font-size: 18px; } #ladetext div { margin-top: 5px; } #lademodus { font: var(--fett); font-size: 22px; } #laderegel { margin-top: 6px; } #ladetext div:not(:has(:not(:empty))) { display: none; }
+#ladetext #ladewas { margin-top: 5px; background: var(--tinte0); color: #fff; font-weight: 700; } #ladetext #ladetipp { background: var(--hell); margin-top: 5px; }
+/* Ist das Menü offen, bleibt nur das Bild dahinter */
+#lader:has(+ #menu:not([hidden])) #ladetext { display: none; }
+@media (max-height: 560px) { #ladetext { bottom: 10px; } #ladetext > * { padding: 6px 18px 8px 20px; font-size: 14px; } #ladetext h2 { font-size: 30px; padding: 9px 34px 13px 20px; } #ladeinfo { font-size: 15px; } #lademodus { font-size: 17px; } #ladetipp { display: none; } }
+@media (prefers-reduced-motion: reduce) { #start b::after { animation-duration: 0.01s; } #ladefarbe, #ladefarbe div { transition: none !important; } #lader { transition: none; } }

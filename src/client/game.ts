@@ -87,13 +87,13 @@ export class Game {
   private showVote() { this.hud.vote(this.lobby?.vote ?? [], this.ballot, this.input.touch, this.vote); this.onRoom(); }
   /** Killcam oder bester Abschuss, der gerade läuft; Ereignis stammt aus der Aufnahme; bester Abschuss, der noch kommt; Zeit seit dem Ende der Runde, 99 = schon erledigt */
   private reel: Reel | null = null; private playing = false; private top: Clip | null = null; private overT = 99; private held = 0;
-  private stateAt = 0; closed = false; onLoad: () => void = () => {}; onEnd: (why: string) => void = () => {};
+  private stateAt = 0; closed = false; onLoad: () => void = () => {}; /** Gleich wird eine neue Map gebaut, das hält das Fenster kurz an. go() erst rufen, wenn der Ladescreen zu sehen ist */ onBuild: (map: MapId, mode: ModeId, go: () => void) => void = (_, __, go) => go(); onEnd: (why: string) => void = () => {};
 
   get local() { return this.conn.local; }
   get ping() { return this.conn.ping; }
   constructor(private conn: Conn, private view: View, private input: Input, private hud: Hud, private sound: Sound, private s: Settings, private feats: Feats) {
     conn.onStatus = (t) => { this.away = !!t; this.hud.link(t); }; conn.onUpdate = () => this.onUpdate();
-    hud.vote([], -1, false, this.vote); hud.link(null); conn.onMsg = (m) => this.msg(m); conn.onSnap = (q) => this.snap(q); conn.onClip = (c) => this.clip(c); conn.onClose = (w) => { if (!this.closed) this.onEnd(w); }; addEventListener('keydown', this.onKey, true); hud.cards(null, [], 0, false, this.pick); input.onLook = () => this.view.gun.inspect(); input.onUse = () => this.use(); input.onPoint = this.press; input.onScroll = (y) => this.panel.scroll(y); input.onCheats = this.toggleCheats; document.getElementById('use')!.onpointerdown = (e) => { e.preventDefault(); this.use(); };
+    hud.vote([], -1, false, this.vote); hud.link(null); conn.onMsg = (m) => this.take(m); conn.onSnap = (q) => { if (!this.queue) this.snap(q); }; conn.onClip = (c) => this.clip(c); conn.onClose = (w) => { if (!this.closed) this.onEnd(w); }; addEventListener('keydown', this.onKey, true); hud.cards(null, [], 0, false, this.pick); input.onLook = () => this.view.gun.inspect(); input.onUse = () => this.use(); input.onPoint = this.press; input.onScroll = (y) => this.panel.scroll(y); input.onCheats = this.toggleCheats; document.getElementById('use')!.onpointerdown = (e) => { e.preventDefault(); this.use(); };
   }
   /** Skyblock und Battle Royale: was man gerade nehmen kann, die Übersichtskarte und wem man zusieht */
   private reach: Reach | null = null; private karte = new Karte(); private watch = 0;
@@ -142,6 +142,12 @@ export class Game {
     this.reach = null; this.watch = 0; this.karte.load(this.map); this.view.load(this.map, this.world, gfxOf(this.s)); this.steps.clear(); this.sound.air(map, this.s.time === 'nacht'); this.sound.rain(this.view.air.rain); this.cues(); this.onLoad();
   }
 
+  /** Was ankommt, während der Ladescreen erst noch erscheint. null = alles gleich verarbeiten */
+  private queue: ServerMsg[] | null = null;
+  private take(m: ServerMsg) {
+    if (this.queue) { this.queue.push(m); return; } if ((m.t !== 'welcome' && m.t !== 'round') || this.view.has(getMap(m.map), gfxOf(this.s))) { this.msg(m); return; }
+    this.queue = []; this.onBuild(m.map, m.mode, () => { const q = this.queue ?? []; this.queue = null; if (this.closed) return; this.msg(m); for (const x of q) this.take(x); });
+  }
   private msg(m: ServerMsg) {
     if (m.t === 'cheats') this.allow(m.c);
     else if (m.t === 'welcome') { this.allow(null); this.id = m.id; this.room = m.room; this.load(m.map, m.mode); if (!this.s.killcam) this.camera(); }
@@ -453,7 +459,7 @@ export class Game {
 
   frame(dt: number) {
     // Übung wartet, bis die Map steht. Online läuft die Runde ohne uns weiter.
-    if (!this.view.ready && this.conn.local && this.id) return;
+    if ((!this.view.ready && this.conn.local && this.id) || this.queue) return;
     // Allein hält das Menü das Spiel an
     const held = this.local && !this.input.locked && !!this.id; this.conn.update(held ? 0 : dt); if (!this.map || !this.id) return;
     if (!held) this.acc = Math.min(this.acc + dt, 0.15); while (this.acc >= DT) { this.acc -= DT; this.tick(); }

@@ -1,0 +1,7 @@
+import { describe, expect, it } from 'vitest';
+import { MAP_IDS, OWN_MAP } from '../src/shared/maps';
+
+const files = Object.keys(import.meta.glob('../public/maps/*.webp'));
+describe('Ladescreen', () => {
+  it.each([...MAP_IDS, ...Object.values(OWN_MAP)])('%s hat ein Bild (werkzeug/ladebilder.mjs)', (id) => expect(files).toContain(`../public/maps/${id}.webp`));
+});
