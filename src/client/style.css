@@ -15,38 +15,42 @@ h1, h2 { font: var(--fett); font-weight: 400; }
 /* ---- Menü: Laschen, die an den Bildschirmrändern stecken ---- */
 #menu { position: fixed; inset: 0; pointer-events: none; }
 #menu > * { position: absolute; pointer-events: auto; }
-#modes button, #maps button, #menu nav button, h1, #setup, #sheet, #golabel, #nameplate, #quit { background: var(--flaeche); box-shadow: inset 0 2px #ffffff80, inset 0 -3px #00000038; }
+.mode, #more, #mapbtn, #menu nav button, h1, #setup, #sheet, #golabel, #nameplate, #quit { background: var(--flaeche); box-shadow: inset 0 2px #ffffff80, inset 0 -3px #00000038; }
 #menu [aria-checked=true], #menu [aria-expanded=true] { background: var(--akzent); color: var(--tinte); }
 
 #lobby { left: 0; top: 0; bottom: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 5px; pointer-events: none !important; } #lobby > * { pointer-events: auto; }
 h1 { position: absolute; left: 0; top: 0; font-size: 30px; letter-spacing: -0.02em; padding: 14px 26px 15px 40px; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%); }
+/* Ein Modus: Name zum Anklicken, rechts der Stern für die Favoriten */
+.mode { position: relative; } .mode > button:first-child { width: 100%; height: 100%; text-align: left; } .mode:has([aria-checked=true]) { background: var(--akzent); color: var(--tinte); }
+.mode small { display: block; font-weight: 700; font-size: 14px; line-height: 1.2; margin-bottom: 4px; } .mode b { display: block; font: var(--fett); letter-spacing: -0.02em; } .mode span { display: block; }
+.star { position: absolute; display: grid; place-content: center; width: 44px; height: 44px; } .star svg { width: 24px; height: 24px; fill: none; stroke: var(--tinte0); stroke-width: 2; stroke-linejoin: round; } .star:hover svg { fill: #ffffff90; } .star[aria-pressed=true] svg { fill: #ffd02e; } [aria-checked=true] + .star[aria-pressed=true] svg { fill: var(--tinte0); }
 #modes { display: grid; justify-items: start; gap: 5px; pointer-events: none; }
-#modes button { pointer-events: auto; text-align: left; margin-left: -34px; padding: clamp(6px, 1.2vh, 13px) 40px clamp(8px, 1.5vh, 16px) 74px; clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%); transition: transform 0.16s cubic-bezier(0.2, 1.5, 0.5, 1); }
-#groups { pointer-events: auto; width: min(400px, 100%); margin-bottom: 8px; }
-#modes b { display: block; font: var(--fett); font-size: clamp(18px, min(3.2vw, 31vh / var(--n, 8)), 48px); letter-spacing: -0.02em; }
-#modes span { display: block; max-width: 440px; margin-top: 9px; font-weight: 700; font-size: 16px; }
+#modes .mode { pointer-events: auto; margin-left: -34px; clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%); transition: transform 0.16s cubic-bezier(0.2, 1.5, 0.5, 1); } #modes .mode > button:first-child { padding: clamp(6px, 1.2vh, 13px) 74px clamp(8px, 1.5vh, 16px) 74px; } #modes .star { right: 20px; top: calc(50% - 22px); }
+#more { margin-top: 8px; padding: 12px 24px 14px 40px; font-weight: 700; font-size: 18px; background: var(--tinte0); color: #fff; clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%); } #more:hover { background: var(--tief); }
+#modes b { font-size: clamp(18px, min(2.8vw, 26vh / var(--n, 6)), 38px); }
+#modes span { max-width: 440px; margin-top: 9px; font-weight: 700; font-size: 16px; }
 #modes [aria-checked=false] span { display: none; }
-#modes button:hover { transform: translateX(10px); } #modes [aria-checked=true], #modes [aria-checked=true]:hover { transform: translateX(34px); }
-#setup { width: 440px; margin-top: 16px; padding: 16px 22px 18px 40px; display: grid; gap: 12px; clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%); }
+@media (max-width: 1100px) and (min-width: 821px) and (min-height: 561px) { #modes span { max-width: calc(100vw - 660px); } }
+#modes .mode:hover { transform: translateX(10px); } #modes .mode:has([aria-checked=true]) { transform: translateX(34px); }
+#setup { width: 400px; margin-right: 40px; padding: 16px 20px 18px 24px; display: grid; gap: 12px; clip-path: polygon(0 0, 100% 0, 100% 100%, 14px 100%, 0 calc(100% - 14px)); }
 
-#maps { right: 40px; bottom: 0; display: grid; grid-template-columns: repeat(5, auto); gap: 5px; }
-#maps::before { content: attr(data-note); position: absolute; right: 0; bottom: 100%; margin-bottom: 8px; background: var(--tinte0); color: #fff; font-size: 14px; padding: 3px 10px; white-space: nowrap; } #maps[data-note=""]::before { display: none; }
-#maps button { text-align: left; padding: 10px 18px 12px; font: var(--fett); font-size: 18px; clip-path: polygon(0 10px, 10px 0, 100% 0, 100% 100%, 0 100%); transition: transform 0.16s cubic-bezier(0.2, 1.5, 0.5, 1); }
-#maps button:hover { background: var(--hell); } #maps [aria-checked=true]:hover { background: var(--akzent); }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; } #maps button, #allmodes .mode { background: var(--hell); box-shadow: none; } #maps button, #allmodes .mode > button:first-child { display: grid; align-content: start; gap: 6px; text-align: left; padding: 12px 14px 14px; font-size: 15px; line-height: 1.3; } #allmodes b { padding-right: 34px; }
+#maps b { font: var(--fett); } .tiles b { font-size: 18px; } #maps button:hover, #allmodes .mode:hover { background: #fff; } #maps [aria-checked=true], #maps [aria-checked=true]:hover, #allmodes .mode:has([aria-checked=true]) { background: var(--akzent); } #allmodes .star { right: 0; top: 0; place-content: start end; padding: 9px 9px 0 0; } #allmodes .star svg { width: 20px; height: 20px; }
+#mapbtn { margin-right: 40px; padding: 10px 18px 12px; font-weight: 700; } #mapbtn:hover:not(:disabled, [aria-expanded=true]) { background: var(--hell); } #mapbtn:disabled { cursor: default; } #gowhat { display: block; margin-top: 7px; font: 700 16px/1.1 Barlow, sans-serif; letter-spacing: 0; text-align: left; } #gowhat:empty { display: none; }
 
 #menu nav { right: 40px; top: 0; display: flex; gap: 5px; }
 #menu nav button { padding: 12px 18px 13px; font-weight: 700; clip-path: polygon(0 0, 100% 0, 100% 100%, 12px 100%, 0 calc(100% - 12px)); } #menu nav button:hover { background: var(--hell); } #menu nav [aria-expanded=true]:hover { background: var(--akzent); }
 
 #launch { right: 0; top: 50%; transform: translateY(-54%); display: grid; justify-items: end; gap: 10px; }
 #nameplate { display: flex; align-items: center; gap: 12px; margin-right: 40px; padding: 7px 8px 9px 16px; font-weight: 700; font-size: 14px; }
-#go { display: flex; align-items: stretch; margin-right: 40px; transition: transform 0.16s cubic-bezier(0.2, 1.5, 0.5, 1); }
+#go { padding: 0; display: flex; align-items: stretch; margin-right: 40px; transition: transform 0.16s cubic-bezier(0.2, 1.5, 0.5, 1); }
 #golabel { font: var(--fett); font-size: 40px; letter-spacing: -0.02em; padding: 19px 28px 22px; background: var(--akzent); color: var(--tinte); clip-path: polygon(0 0, 100% 0, 100% 100%, 20px 100%, 0 calc(100% - 20px)); }
 #go svg { width: 86px; padding: 24px; background: var(--tinte0); fill: #fff; }
 #go:hover { transform: translateX(-10px); } #go:active { transform: translateX(-4px); } #go:focus-visible { outline: 0; } #go:focus-visible #golabel { outline: 4px solid #fff; outline-offset: -8px; }
 #go:disabled { cursor: wait; } #go:disabled svg { animation: wait 0.6s ease-in-out infinite alternate; } @keyframes wait { to { fill: var(--tief); } }
 #quit { margin-right: 40px; padding: 9px 18px 11px; font-weight: 700; }
 #error { max-width: 420px; margin-right: 40px; background: var(--tinte0); color: #fff; font-weight: 700; padding: 8px 14px; } #error:empty { display: none; }
-.pause #modes, .pause #groups, .open #groups, .pause #setup, .pause #maps, .pause #nameplate, .open #modes, .open #setup, .open h1 { display: none; }
+.pause :is(#modes, #more, #setup, #mapbtn, #nameplate), .open :is(#modes, #more, #setup, h1) { display: none; }
 
 #sheet { left: 0; top: 0; bottom: 0; width: min(600px, 100%); display: flex; flex-direction: column; clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%); }
 #sheet header { display: flex; justify-content: space-between; align-items: center; padding: 24px 40px 14px; } #sheet h2 { font-size: 40px; letter-spacing: -0.02em; } #sheet header button { font-weight: 700; padding: 7px 14px; box-shadow: inset 0 0 0 2px var(--tinte0); }
@@ -140,39 +144,36 @@ table { width: 100%; border-collapse: collapse; } th { font-size: 14px; font-wei
   #dead { right: 270px; } #dead b { font-size: 20px; padding: 9px 16px 11px; } #banner { font-size: 16px; left: calc(50% - 135px); } #hud:has(#dead:not([hidden])) #banner { display: none; }
   #feed { top: 50px; right: auto; left: 0; justify-items: start; font-size: 13px; } #clock { font-size: 21px; } .teamnum { font-size: 23px; min-width: 54px; } #board { top: 46px; } #board:not([hidden]) ~ #touch button:not([data-btn=menu]), #hud:has(#board:not([hidden])) :is(#belt, #feed) { display: none; }
 }
-@media (max-width: 1290px) { #maps { right: 16px; gap: 4px; } #maps button { padding: 9px 10px 11px; font-size: 14px; } }
 @media (max-height: 560px) {
   h1 { position: static; font-size: 20px; padding: 8px 18px 9px 20px; margin-bottom: 4px; } #lobby { justify-content: flex-start; overflow-y: auto; padding-bottom: 70px; scrollbar-width: none; pointer-events: auto !important; }
-  #modes { gap: 3px; } #modes button { padding: 7px 26px 9px 54px; } #modes b { font-size: 21px; } #modes span { font-size: 13px; margin-top: 4px; max-width: 300px; } #modes [aria-checked=true] { transform: translateX(16px) !important; }
-  #setup { width: 330px; margin-top: 5px; padding: 9px 14px 10px 20px; gap: 7px; } .pair { gap: 14px; } #setup .seg button { padding: 6px 4px 7px; font-size: 14px; }
-  #menu nav { right: 10px; } #menu nav button { font-size: 14px; padding: 9px 11px 10px; } #maps { right: 10px; gap: 3px; } #maps button { padding: 6px 9px 8px; font-size: 13px; }
-  #launch { gap: 5px; } #golabel { font-size: 25px; padding: 13px 18px 15px; } #go svg { width: 58px; padding: 15px; } #go { margin-right: 10px; } #nameplate, #quit, #error { margin-right: 10px; } #nameplate input { width: 140px; padding: 6px 9px; }
+  #modes { gap: 3px; } #modes .mode > button:first-child { padding: 6px 54px 8px 54px; } #modes .star { right: 8px; } #modes b { font-size: 19px; } #modes span { font-size: 13px; margin-top: 4px; max-width: 290px; } .mode small { font-size: 12px; margin-bottom: 2px; } #modes .mode:has([aria-checked=true]) { transform: translateX(14px); } #more { margin-top: 3px; padding: 8px 18px 10px 20px; font-size: 15px; }
+  #setup { width: 320px; margin-right: 10px; padding: 9px 14px 10px 16px; gap: 7px; } .pair { gap: 14px; } #setup .seg button { padding: 6px 4px 7px; font-size: 14px; } #mapbtn { margin-right: 10px; padding: 6px 14px 8px; font-size: 14px; } #gowhat { font-size: 13px; margin-top: 4px; }
+  #menu nav { right: 10px; } #menu nav button { font-size: 14px; padding: 9px 11px 10px; }
+  #launch { gap: 5px; top: calc(50% + 21px); transform: translateY(-50%); } .tiles b { font-size: 15px; } #maps button, #allmodes .mode > button:first-child { font-size: 13px; padding: 8px 10px 10px; gap: 3px; } #golabel { font-size: 25px; padding: 13px 18px 15px; } #go svg { width: 58px; padding: 15px; } #go { margin-right: 10px; } #nameplate, #quit, #error { margin-right: 10px; } #nameplate input { width: 140px; padding: 6px 9px; }
   #sheet { width: min(480px, 53%); } #sheet header { padding: 12px 20px 8px; } #sheet h2 { font-size: 24px; } #sheet section { padding: 2px 20px 14px; } .opts label, .opts .row { grid-template-columns: 1fr 180px; }
   #board { padding: 10px 14px 12px; } #board h2 { font-size: 24px; } #board p { margin: 2px 0 5px; } #rows .row { height: 25px; font-size: 14px; } .half { gap: 2px; }
 }
-@media (min-width: 821px) and (min-height: 561px) and (max-height: 760px) { #lobby { padding-top: 56px; } #modes span { margin-top: 5px; } #setup { margin-top: 6px; padding-top: 10px; padding-bottom: 12px; gap: 8px; } }
-@media (max-height: 560px), (max-width: 820px) { .open #maps { display: none; } }
+@media (min-width: 821px) and (min-height: 561px) and (max-height: 760px) { #lobby { padding-top: 56px; } #modes span { margin-top: 5px; } }
 @media (max-width: 820px) and (min-height: 561px) {
   .open #nameplate { display: none; }
-  #lobby { top: 62px; bottom: 286px; right: 0; justify-content: flex-start; overflow-y: auto; pointer-events: auto !important; } h1 { position: static; padding: 9px 20px 11px; font-size: 24px; } #setup { width: min(440px, 100%); padding-left: 20px; } #modes button { padding-left: 54px; } #modes [aria-checked=true] { transform: translateX(14px) !important; } #modes span { max-width: 300px; }
+  #lobby { top: 62px; bottom: 352px; right: 0; justify-content: flex-start; overflow-y: auto; pointer-events: auto !important; } h1 { position: static; padding: 9px 20px 11px; font-size: 24px; } #setup { width: min(400px, 100vw - 20px); margin-right: 10px; } #modes .mode > button:first-child { padding-left: 54px; padding-right: 64px; } #modes .mode:has([aria-checked=true]) { transform: translateX(14px); } #modes span { max-width: 290px; } #modes b { font-size: 21px; } #more { padding-left: 20px; }
   #menu nav { left: 0; right: 0; gap: 2px; } #menu nav button { flex: auto; padding: 10px 4px 11px; font-size: 14px; }
-  #launch { top: auto; bottom: 148px; transform: none; gap: 2px; } #go svg { width: 60px; padding: 16px; } #go { margin-right: 10px; } #golabel { font-size: 27px; padding: 13px 18px 15px; } #nameplate, #quit, #error { margin-right: 10px; } #nameplate input { width: 150px; }
-  #maps { left: 0; right: 0; gap: 2px; grid-template-columns: repeat(3, 1fr); } #maps::before { display: none; } #maps button { padding: 9px 8px 10px; font-size: 14px; }
+  #mapbtn { margin-right: 10px; } #launch { top: auto; bottom: 10px; transform: none; gap: 4px; } #go svg { width: 60px; padding: 16px; } #go { margin-right: 10px; } #golabel { font-size: 27px; padding: 13px 18px 15px; } #nameplate, #quit, #error { margin-right: 10px; } #nameplate input { width: 150px; }
   #sheet { top: 48px; bottom: 170px; width: 100%; } #sheet header, #sheet section { padding-left: 20px; padding-right: 20px; } #sheet h2 { font-size: 28px; } .slotrow { grid-template-columns: 1fr; gap: 2px; } #trial { margin: 0 -20px -24px; padding: 9px 20px 11px; } .opts label, .opts .row { grid-template-columns: 1fr 160px; }
   #rows { grid-auto-flow: row; }
 }
 @media (max-width: 560px) and (pointer: coarse) { #belt { right: calc(50% - 141px); bottom: 310px; } }
-@media (prefers-reduced-motion: reduce) { #modes button, #maps button, #go { transition: none; } #go:disabled svg { animation: none; } #streaks { display: none; } }
+@media (prefers-reduced-motion: reduce) { #modes .mode, #go { transition: none; } #go:disabled svg { animation: none; } #streaks { display: none; } }
 
 /* ---- Profil, Erfahrung, Hinweise ---- */
 h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 .xpbar { position: relative; overflow: hidden; min-height: 34px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 12px; background: var(--hell); font-weight: 700; flex: none; } .xpbar i { position: absolute; inset: 0; background: var(--akzent); transform-origin: 0 0; transform: scaleX(0); } .xpbar span, .xpbar b { position: relative; }
 #jobs { display: grid; gap: 4px; } .job b { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; } .looks button { padding: 9px 12px 10px; text-align: left; font-weight: 700; background: var(--hell); display: flex; justify-content: space-between; gap: 6px; } .looks button:disabled { background: none; box-shadow: inset 0 0 0 2px var(--matt); color: #3a4447; cursor: not-allowed; }
-.shop #launch, .shop #maps { display: none; } .looks span { font-size: 13px; white-space: nowrap; align-self: center; }
+.shop #launch { display: none; } .looks span { font-size: 13px; white-space: nowrap; align-self: center; }
 #loading { left: 50%; bottom: 40%; transform: translateX(-50%); font-weight: 700; padding: 8px 16px 9px; background: var(--tinte0); color: #fff; }
 #invite { margin-right: 40px; padding: 9px 18px 11px; font-weight: 700; background: var(--flaeche); box-shadow: inset 0 2px #ffffff80, inset 0 -3px #00000038; }
-#newroom { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; padding: 0; }
+#newroom { justify-self: end; grid-column: -2; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; padding: 0; }
 #cross { --k: #fff; --g: 1; scale: var(--g); } #cross i { background: var(--k); } #cross[data-form=punkt] i { display: none; } #cross:not([data-form=kreuz])::after { content: ""; position: absolute; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: var(--k); box-shadow: 0 0 0 1px #12181ab0; }
 #hud:has(#dead:not([hidden])) #points, #hud:has(#board:not([hidden])) :is(#points, #tip) { display: none; }
 #points { left: calc(50% + 70px); top: calc(50% - 84px); white-space: nowrap; display: grid; justify-items: start; gap: 2px; color: #fff; font-weight: 700; -webkit-text-stroke: 4px var(--tinte0); paint-order: stroke fill; } #points b { font: var(--fett); font-size: 24px; color: #ffd02e; }
@@ -190,7 +191,7 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 @media (max-height: 560px) {
   #rows .row { height: 25px; } #board { max-height: calc(100% - 50px); display: flex; flex-direction: column; } #board:has(#sum:not([hidden])) { top: 46px; } #rows { order: 2; overflow: hidden; } #sum { margin: 0 0 5px; } #sum .xpbar, #sum .note { display: none; }
 }
-#modes button[data-n]:not([data-n=""])::after { content: attr(data-n); display: inline-block; margin-top: 7px; padding: 1px 9px 2px; background: var(--tinte0); color: #fff; font-weight: 700; font-size: 14px; }
+.mode [data-n]:not([data-n=""])::after { content: attr(data-n); display: inline-block; justify-self: start; margin-top: 7px; padding: 1px 9px 2px; background: var(--tinte0); color: #fff; font-weight: 700; font-size: 14px; }
 #zonemark { z-index: 1; }
 
 /* Tricks am Stück: ein Feld pro Trick, farbig = geschafft */
@@ -231,7 +232,7 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 
 /* ---- Raum mit Freunden ---- */
 #room { width: 440px; max-height: calc(100vh - 90px); overflow-y: auto; scrollbar-width: thin; padding: 18px 22px 20px 40px; display: grid; gap: 12px; background: var(--flaeche); box-shadow: inset 0 2px #ffffff80, inset 0 -3px #00000038; clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%); }
-.open #room { display: none; } .join #modes, .join #groups, .join #maps { display: none; } #roominfo { font-weight: 700; }
+.open #room { display: none; } .join :is(#modes, #more, #mapbtn) { display: none; } #roominfo { font-weight: 700; }
 #roomhead { display: flex; justify-content: space-between; align-items: center; gap: 12px; } #roomname { font-size: 24px; letter-spacing: -0.02em; user-select: text; -webkit-user-select: text; }
 #room button { font-weight: 700; padding: 8px 14px 10px; background: var(--hell); } #room button:hover { background: #fff; } #room #invite, #room #restart { background: var(--akzent); color: var(--tinte); } #room #invite { margin: 0; box-shadow: none; }
 #crew { list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; } #crew li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; padding: 6px 10px 7px; background: var(--hell); border-left: 6px solid var(--tief); font-weight: 700; } #crew span { font-weight: 500; font-size: 14px; } #crew .me { outline: 2px solid var(--tinte0); outline-offset: -2px; }
@@ -258,7 +259,6 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 @media (pointer: coarse) { #quest { left: auto; right: 0; top: 0; max-width: 34vw; padding: 5px 11px 7px; font-size: 13px; } #quest p { font-size: 12px; margin-bottom: 2px; } #pot { font-size: 17px; } #use { pointer-events: auto; z-index: 2; left: calc(50% - 100px); } #use kbd { font-size: 14px; } }
 @media (max-width: 820px) and (pointer: fine) { #quest { top: 80px; } }
 @media (max-height: 560px) { #hud:has(#use:not([hidden])) #banner { top: 73%; } }
-.story #maps { display: none; }
 /* ---- Killcam und bester Abschuss: zwei Balken, dazwischen läuft die Aufnahme ---- */
 #reel { inset: 0; } #reel > div { position: absolute; left: 0; right: 0; min-height: 11vh; display: flex; align-items: center; gap: 8px 16px; padding: 10px 28px; background: var(--tinte0); color: #fff; font-weight: 700; } #reel > div:first-child { top: 0; justify-content: space-between; } #reel > div:last-child { bottom: 0; flex-wrap: wrap; }
 #reelkind { font: var(--fett); font-size: 24px; } #reelname { font: var(--fett); font-size: 26px; padding: 9px 16px 11px; } #reelhow { display: flex; flex-wrap: wrap; gap: 4px; } #reelhow span { background: var(--flaeche); color: var(--tinte0); padding: 5px 12px 6px; }
@@ -284,8 +284,6 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 @media (max-width: 1290px) and (min-width: 821px) { #menu nav button { padding-left: 12px; padding-right: 12px; } }
 @media (max-width: 820px) and (min-height: 561px) { #menu nav button { font-size: 13px; padding-left: 2px; padding-right: 2px; } }
 .open #menu nav b { display: none; }
-/* Auf kleinen Bildschirmen muss man die Modi schieben. Mit wem man spielt, steht deshalb davor, sonst findet man es nicht */
-@media (max-height: 560px), (max-width: 820px) { #setup { order: -1; margin: 0 0 5px; } #groups { order: -2; } #lobby h1 { order: -3; } #room { order: 1; }}
 @media (max-width: 820px) and (min-height: 561px) { .open #launch { display: none; } #sheet { bottom: 0; } }
 /* Handy hochkant: oben ist nur Platz für eine Sache nebeneinander, und Ansagen dürfen umbrechen */
 @media (max-width: 560px) and (pointer: coarse) {
@@ -294,3 +292,6 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 }
 @media (pointer: coarse) { #banner { max-width: calc(100vw - 290px); width: max-content; white-space: normal; text-align: center; } #hud.blind::before { padding-right: 250px; } }
 @media (max-width: 560px) and (pointer: coarse) { #banner { max-width: 94vw; } #hud.blind::before { padding: 0 20px 200px; } }
+/* Wenig Platz: der Weg zu allen Modi bleibt immer sichtbar, und im Feld für den Raum-Code steht nur das Nötigste */
+@media (max-height: 560px), (max-width: 820px) { #more { position: sticky; bottom: 0; flex: none; margin-top: auto; } #lobby { padding-bottom: 0 !important; } #roominfo.neu, #friendopt label { display: none; } }
+@media (max-width: 820px) and (min-height: 561px) { #menu:has(#friendopt:not([hidden])) #lobby { bottom: 388px; } }

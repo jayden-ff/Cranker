@@ -14,4 +14,5 @@
 - Datenbank: neue Datei in `migrations`. Das Deployment führt sie nicht aus, sie muss vor dem Mergen auf der echten D1 laufen (und in `d1_migrations` stehen).
 - Netze aus `Parts` zum Schluss durch `tight()` schicken (gleiche Ecken zusammenlegen, mit meshoptimizer sortieren) und beim Kopieren von Geometrien den Index mitnehmen (`twin()`). Nie die Szene aus einem `onBeforeRender` heraus noch einmal zeichnen und Lichter auf allen Ebenen lassen: sonst prüft three.js jedes Bild alle Materialien neu.
 - Neue fremde Bausteine gehören mit Lizenz in `public/lizenzen.txt`.
+- Menü: die Startseite zeigt nur eine kurze Liste (`src/client/modepick.ts`: Vorschlag, Favoriten, zuletzt gespielt). Neue Modi und Maps erscheinen von selbst in den Schubladen „Alle Modi“ und „Map wählen“.
 - Vor dem Mergen: `npm run build && npm test`.
