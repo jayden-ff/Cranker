@@ -1,5 +1,5 @@
 export type ModeId = 'ffa' | 'team' | 'zone' | 'gungame' | 'marken' | 'krone' | 'infektion' | 'zombies' | 'story' | 'abwehr' | 'roboter' | 'flucht' | 'bosse' | 'sturm'
-  | 'bombe' | 'einekugel' | 'zufall' | 'schubsen' | 'lava' | 'riese' | 'eis' | 'verstecken' | 'letzter' | 'flagge' | 'mix'
+  | 'bombe' | 'einekugel' | 'zufall' | 'schubsen' | 'lava' | 'riese' | 'eis' | 'verstecken' | 'letzter' | 'flagge' | 'mix' | 'skyblock' | 'royale'
   | 'lauf' | 'ziele' | 'duell' | 'einleben' | 'tag';
 /** Wonach die Moduswahl sortiert: Party, das Übliche, zusammen gegen Gegner und allein */
 export type ModeGroup = 'party' | 'klassisch' | 'koop' | 'solo';
@@ -19,6 +19,8 @@ export const MODES: Record<ModeId, Mode> = {
   ffa: { id: 'ffa', group: 'klassisch', name: 'Jeder gegen jeden', blurb: 'Wer zuerst 25 Abschüsse hat, gewinnt.', teams: false, goal: 25, time: 300, unit: 'Abschüsse', sides: RB },
   team: { id: 'team', group: 'klassisch', name: 'Rot gegen Blau', blurb: 'Zwei Teams, 50 Abschüsse zum Sieg.', teams: true, goal: 50, time: 420, unit: 'Abschüsse', sides: RB },
   zone: { id: 'zone', group: 'klassisch', name: 'Zone halten', blurb: 'Haltet die Zone, bis ihr 100 Punkte habt. Alle 45 Sekunden wandert sie.', teams: true, goal: 100, time: 420, unit: 'Punkte', sides: RB },
+  skyblock: { id: 'skyblock', group: 'klassisch', name: 'Skyblock', blurb: 'Jeder startet auf einer eigenen fliegenden Insel. Waffen liegen in Truhen, die besten auf der Insel in der Mitte. Wer als Letzter steht, gewinnt.', teams: false, goal: 0, time: 240, unit: 'Abschüsse', sides: RB },
+  royale: { id: 'royale', group: 'klassisch', name: 'Battle Royale', blurb: 'Spring über einer riesigen Map ab, such dir Waffen aus Truhen und bleib im Kreis. Ein Leben, der Letzte gewinnt.', teams: false, goal: 0, time: 340, unit: 'Abschüsse', sides: RB },
   gungame: { id: 'gungame', group: 'klassisch', name: 'Gun Game', blurb: '38 Waffen, jeder Abschuss bringt die nächste. Wer am Ende mit dem Messer trifft, gewinnt.', teams: false, goal: 38, time: 900, unit: 'Stufen', sides: RB },
   marken: { id: 'marken', group: 'klassisch', name: 'Marken sammeln', blurb: 'Ausgeschaltete Gegner lassen ihre Marke fallen. Bring sie zur Abgabe: je mehr auf einmal, desto mehr Punkte.', teams: true, goal: 60, time: 420, unit: 'Punkte', sides: RB },
   krone: { id: 'krone', group: 'klassisch', name: 'Kronenjagd', blurb: 'Alle jagen eine Krone. Wer sie trägt, sammelt Sekunden, aber nur solange er rennt.', teams: false, goal: 30, time: 300, unit: 'Sekunden', sides: RB },

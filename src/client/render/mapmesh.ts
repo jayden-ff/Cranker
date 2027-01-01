@@ -137,8 +137,8 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
     const { x0, x1, y0, y1, z0, z1 } = s, X = x1 - x0, Y = y1 - y0, Z = z1 - z0;
     if (s.ramp === undefined) {
       face(s, [x0, y1, z1], [X, 0, 0], [0, 0, -Z], [0, 1, 0], fine);
-      if (y0 > 0.3 || !fine) face(s, [x0, y0, z0], [X, 0, 0], [0, 0, Z], [0, -1, 0], fine);
-      const yb = fine ? Math.max(y0, map.killY < -5 && y0 < -10 ? y0 : Math.min(y0, 0)) : y0, H = y1 - yb;
+      if (y0 > 0.3 || !fine || map.look.float) face(s, [x0, y0, z0], [X, 0, 0], [0, 0, Z], [0, -1, 0], fine);
+      const yb = fine ? Math.max(y0, map.look.float || map.killY < -5 && y0 < -10 ? y0 : Math.min(y0, 0)) : y0, H = y1 - yb;
       face(s, [x0, yb, z1], [X, 0, 0], [0, H, 0], [0, 0, 1], fine);
       face(s, [x1, yb, z0], [-X, 0, 0], [0, H, 0], [0, 0, -1], fine);
       face(s, [x1, yb, z1], [0, 0, -Z], [0, H, 0], [1, 0, 0], fine);

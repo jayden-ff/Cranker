@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { MAP_IDS, STORY_MAP } from '../src/shared/maps';
+import { MAP_IDS, OWN_MAP } from '../src/shared/maps';
 import type { Saved } from '../src/shared/lobby';
 import { isHorde, isSolo, MODE_IDS, MODES, type ModeId } from '../src/shared/modes';
 import { daily } from '../src/shared/solo';
 import type { ClientMsg, ServerMsg } from '../src/shared/protocol';
-import { Room, type Player, type RoomOptions } from '../src/shared/room';
+import { Room, ROYALE, type Player, type RoomOptions } from '../src/shared/room';
 
 type M<T extends ServerMsg['t']> = Extract<ServerMsg, { t: T }>;
 function raum(mode: ModeId, more: Partial<RoomOptions> = {}, saved?: Saved) {
@@ -22,8 +22,8 @@ describe('Raum', () => {
     for (const y of MODE_IDS) {
       g.room.start(x, MAP_IDS[0]); g.run(3); g.room.start(y, MAP_IDS[0]); g.run(3);
       const all = [...g.room.players.values()], bots = all.filter((p: Player) => p.bot).length;
-      expect(people(g.room).length).toBe(2); expect(bots, `${x} nach ${y}`).toBe(isHorde(y) ? 0 : g.room.crowd ?? 4); expect(all.every((p) => p.alive && p.hp > 0)).toBe(true);
-      expect(!!a.p.run).toBe(isHorde(y)); expect(!!g.room.horde?.story).toBe(y === 'story'); expect(g.room.map.id).toBe(y === 'story' ? STORY_MAP : y === 'tag' ? daily(g.room.day).map : MAP_IDS[0]); expect(a.last('round')!.mode).toBe(g.room.mode);
+      expect(people(g.room).length).toBe(2); expect(bots, `${x} nach ${y}`).toBe(isHorde(y) ? 0 : y === 'royale' ? ROYALE - 2 : g.room.crowd ?? 4); expect(all.every((p) => p.alive && p.hp > 0)).toBe(true);
+      expect(!!a.p.run).toBe(isHorde(y)); expect(!!g.room.horde?.story).toBe(y === 'story'); expect(g.room.map.id).toBe(OWN_MAP[y] ? OWN_MAP[y] : y === 'tag' ? daily(g.room.day).map : MAP_IDS[0]); expect(a.last('round')!.mode).toBe(g.room.mode);
       // Bei Infektion und Verstecken fängt jeder auf derselben Seite an
       if (g.room.mode === 'verstecken') expect(all.every((p) => p.team === 1 && p.form > 0)).toBe(true);
       else if (MODES[g.room.mode].teams && !isHorde(y) && y !== 'infektion' && y !== 'sturm') expect(all.filter((p) => p.team === 0).length).toBe(3);

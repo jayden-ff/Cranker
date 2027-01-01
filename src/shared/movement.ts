@@ -341,7 +341,17 @@ export function stepMove(s: MoveState, cmd: Cmd, w: World, speedMul: number, gra
 /** Ein Schritt eines Spielers mit allem, was Modus, Upgrades und Cheats daran ändern */
 export function stepBody(s: MoveState, cmd: Cmd, w: World, gun: number, k: Perks) {
   if (k.full) s.spring = 1;
-  if (k.fly) stepFly(s, cmd, w, k.speed); else stepMove(s, cmd, w, gun * k.speed, k.grav);
+  if (k.fly) stepFly(s, cmd, w, k.speed); else if (k.glide && !s.grounded) stepGlide(s, cmd, w); else stepMove(s, cmd, w, gun * k.speed, k.grav);
+}
+/** So weit kommt man beim Gleiten und so schnell sinkt man dabei, in m/s */
+export const GLIDE = { SPEED: 19, SINK: 8.5, DIVE: 24 };
+/** Absprung: langsam sinken und dabei weit kommen. Ducken taucht steil nach unten */
+function stepGlide(s: MoveState, cmd: Cmd, w: World) {
+  const b = cmd.buttons, on = (k: number) => (b & k ? 1 : 0), f = on(Btn.F) - on(Btn.B), r = on(Btn.R) - on(Btn.L), sin = Math.sin(cmd.yaw), cos = Math.cos(cmd.yaw), dive = on(Btn.CROUCH), l = Math.max(1, Math.hypot(f, r));
+  const v = GLIDE.SPEED * (dive ? 0.6 : 1) / l, k = 1.8 * DT;
+  s.prev = b; s.fx = 0; s.crouched = s.sliding = false; s.lean = s.press = s.jumpBuf = s.coyote = s.dashT = 0;
+  s.vx += ((-sin * f + cos * r) * v - s.vx) * k; s.vz += ((-cos * f - sin * r) * v - s.vz) * k; s.vy += ((dive ? -GLIDE.DIVE : -GLIDE.SINK) - s.vy) * 2.5 * DT;
+  collide(s, w, false, false, 0, 0, cmd.pitch);
 }
 /** Fliegen: dahin, wohin man schaut, Springen hoch, Ducken runter. Wände halten einen nicht auf */
 function stepFly(s: MoveState, cmd: Cmd, w: World, speed: number) {

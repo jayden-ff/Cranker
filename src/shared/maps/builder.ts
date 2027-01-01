@@ -1,5 +1,6 @@
 import type { Mat, RampDir, Solid } from '../collision';
 import type { StoryMap } from '../story';
+import type { Chest } from '../truhen';
 
 export interface Spawn { x: number; y: number; z: number; yaw: number; team: 0 | 1 }
 export interface Zone { x: number; y: number; z: number; r: number }
@@ -28,7 +29,7 @@ export interface MapLook {
   fog: number; fogNear: number; fogFar: number;
   water?: { y: number; color: number };
   /** Silhouetten in der Ferne */
-  horizon: 'stadt' | 'nachtstadt' | 'hochhaus' | 'berge' | 'fels' | 'mond' | 'wald';
+  horizon: 'stadt' | 'nachtstadt' | 'hochhaus' | 'berge' | 'fels' | 'mond' | 'wald' | 'inseln';
   /** Schneefall und Schneehauben */
   snow?: boolean;
   stars?: boolean;
@@ -40,6 +41,8 @@ export interface MapLook {
   planet?: { dir: [number, number, number]; r: number; color: number };
   /** Dunst in der Tiefe, für Maps mit Abgrund */
   mist?: number;
+  /** Schwebt: man sieht auch von unten dagegen, der Dunst liegt tiefer, Gras wächst auf jeder Höhe */
+  float?: boolean;
   /** Wo es geregnet hat: 0 trocken, 1 viele Pfützen */
   wet?: Partial<Record<Mat, number>>;
   /** Pfützen auf dem Pflaster spiegeln auf Ultra die Szene */
@@ -65,6 +68,10 @@ export interface MapDef {
   big?: boolean;
   /** Extras zum Einsammeln, siehe loot.ts */
   loot?: { kind: number; x: number; y: number; z: number }[];
+  /** Truhen für Skyblock und Battle Royale, siehe truhen.ts */
+  chests?: Chest[];
+  /** Namen der großen Orte, für die Übersichtskarte */
+  labels?: { name: string; x: number; z: number }[];
   /** Geheime Orte: der Name erscheint beim ersten Betreten. Reihenfolge nicht ändern, sie steckt in gespeicherten Profilen */
   places?: { name: string; x: number; y: number; z: number; r: number }[];
   /** halbe Breite und Tiefe des Spielfelds: Innenseite der Außenmauern, oder ein Stück hinter dem letzten Steg */

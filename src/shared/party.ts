@@ -9,6 +9,7 @@ import type { Nav } from './nav';
 import type { PartyState } from './protocol';
 import type { Player, Room } from './room';
 import { soloRules } from './solo';
+import { lastRules } from './truhen';
 import type { Cmd } from './constants';
 import { KNIFE, LADDER, newGun, NO_PERKS, type GunState, type Perks } from './weapons';
 
@@ -45,6 +46,16 @@ export interface Rules {
   drive?(p: Player): Cmd | null;
   /** Wer jemanden in den Abgrund geschubst hat */
   pusher?(p: Player): Player | null;
+  /** ... und womit, falls nicht mit der Luftkanone */
+  blame?(p: Player): number;
+  /** Taste zum Benutzen: Truhe oder etwas am Boden */
+  use?(p: Player, i: number): void;
+  /** Runde vorbei? Ersetzt das Punkteziel */
+  done?(): boolean;
+  /** Wonach die Reihenfolge am Ende geht, statt nach Punkten */
+  rank?(p: Player): number;
+  /** Platz von jemandem, der schon raus ist */
+  placed?(p: Player): number | undefined;
   /** jemand ist umgefallen, egal wodurch */
   died?(o: Player, by: Player | null): void;
   /** Tasten mit eigener Bedeutung, was = Tasten im Schritt davor */
@@ -354,7 +365,7 @@ function chance(r: Room, _nav: Nav, rnd: () => number): Rules {
   };
 }
 
-const MAKERS: Partial<Record<ModeId, (r: Room, nav: Nav, rnd: () => number) => Rules>> = { sturm: storm, lava, verstecken: hide, flagge: flags, letzter: lastOne, riese: giant, eis: ice, bombe: bomb, einekugel: bullet, schubsen: shove, zufall: chance };
+const MAKERS: Partial<Record<ModeId, (r: Room, nav: Nav, rnd: () => number) => Rules>> = { sturm: storm, lava, verstecken: hide, flagge: flags, letzter: lastOne, skyblock: lastRules, royale: lastRules, riese: giant, eis: ice, bombe: bomb, einekugel: bullet, schubsen: shove, zufall: chance };
 export function rulesFor(r: Room, nav: Nav, rnd: () => number): Rules | null {
   const rules = MAKERS[r.mode]?.(r, nav, rnd) ?? soloRules(r, nav, rnd, r.opt.mode === 'tag' ? r.day : null);
   if (rules?.enter) for (const p of r.players.values()) rules.enter(p);

@@ -14,7 +14,11 @@ export function skyline(map: MapDef) {
   for (let ring = 0; ring < 2; ring++) for (let i = 0; i < 46; i++) {
     const a = (i / 46) * Math.PI * 2 + r() * 0.08, d = 95 + ring * 42 + r() * 18, x = Math.cos(a) * d, z = Math.sin(a) * d;
     const c = base.clone().lerp(fog, 0.5 + ring * 0.25 + r() * 0.08).getHex(), w = 9 + r() * 12;
-    if (map.look.horizon === 'wald') {
+    if (map.look.horizon === 'inseln') {
+      // Ferne Inseln auf verschiedenen Höhen: grüne Kappe, darunter Fels, der spitz zuläuft
+      if (i % 2) continue; const y = -14 + r() * 30, q = w * (0.35 + r() * 0.5), D = d + 25 + ring * 40, X = Math.cos(a) * D, Z = Math.sin(a) * D, far = 0.28 + ring * 0.24, green = new THREE.Color(0x7fbf4d).lerp(fog, far).getHex(), rock = new THREE.Color(0x85808c).lerp(fog, far).getHex();
+      p.cyl(green, q, q * 0.96, 1.2, X, y, Z, 0, r() * 3, 0, 9).cyl(rock, q * 0.92, q * 0.5, q * 0.8, X, y - 0.6 - q * 0.4, Z, 0, r() * 3, 0, 8).cyl(rock, q * 0.48, q * 0.16, q * 0.5, X, y - 0.6 - q * 1.05, Z, 0, r() * 3, 0, 7); if (r() < 0.6) p.add(new THREE.IcosahedronGeometry(q * 0.3, 1), shade(green, 0.9), X + q * 0.2, y + q * 0.3, Z);
+    } else if (map.look.horizon === 'wald') {
       const h = 9 + r() * 7 + ring * 7; for (let k = 0; k < 3; k++) p.add(new THREE.IcosahedronGeometry(w * (0.5 + r() * 0.3), 1), shade(c, 0.9 + r() * 0.2), x + (r() - 0.5) * w, h - 4 + r() * 4, z + (r() - 0.5) * w, r() * 3, r() * 3, 0, 1, 0.75, 1); p.box(c, w * 1.6, h, w * 0.6, x, h / 2 - 5, z, 0, -a + Math.PI / 2, 0);
     } else if (map.look.horizon === 'hochhaus') {
       const h = 14 + r() * r() * 55 + ring * 10; p.add(new THREE.BoxGeometry(w * 1.1, h + 40, w * 1.1), c, x, h / 2 - 20, z, 0, -a, 0); if (r() < 0.3) p.add(new THREE.BoxGeometry(0.5, 12, 0.5), c, x, h + 5, z);

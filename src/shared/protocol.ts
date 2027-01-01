@@ -8,6 +8,7 @@ import type { MapId } from './maps';
 import type { ModeId } from './modes';
 import type { SoloState } from './solo';
 import type { StoryState } from './story';
+import type { LastState } from './truhen';
 
 /** Text-Nachrichten Client -> Server */
 export type ClientMsg =
@@ -17,7 +18,7 @@ export type ClientMsg =
   /** Upgrade-Karte nehmen */
   | { t: 'pick'; i: number }
   /** Zombie-Story: Tür, Hebel oder Automat benutzen, Nummer wie in story.ts */
-  | { t: 'use'; i: number }
+  | { t: 'use'; i: number } // auch Truhen und Beute, Nummern wie in truhen.ts
   /** Menü offen: der Server lässt die Figur stehen, es müssen keine Eingaben mehr kommen */
   | { t: 'pause'; on: boolean }
   /** Stimme für die nächste Runde */
@@ -35,7 +36,7 @@ export type ClientMsg =
 /** Stand des Raums. host 0 = kein Gastgeber; vote ist leer, solange die Runde läuft */
 export interface RoomInfo { host: number; open: boolean; mode: ModeId; map: MapId; /** mit Bots auffüllen bis */ fill: number; skill: number; vote: { mode: ModeId; map: MapId; n: number }[] }
 
-export interface PlayerInfo { id: number; name: string; /** Konto, falls angemeldet */ acc?: string; team: number; bot: boolean; kills: number; deaths: number; score: number; color: number; look?: number; /** eingesammelte Marken */ carry: number; /** Stufe der Drohne */ drone?: number; /** Menü offen */ idle?: boolean }
+export interface PlayerInfo { id: number; name: string; /** Konto, falls angemeldet */ acc?: string; team: number; bot: boolean; kills: number; deaths: number; score: number; color: number; look?: number; /** eingesammelte Marken */ carry: number; /** Stufe der Drohne */ drone?: number; /** Menü offen */ idle?: boolean; /** Platz bei Skyblock und Battle Royale */ rank?: number; /** dort schon raus */ out?: boolean }
 
 /** Ereignisse eines Server-Ticks */
 export type GameEvent =
@@ -66,13 +67,15 @@ export type PartyNews = 'bomb' | 'bang' | 'rule' | 'rise' | 'sink' | 'giant' | '
   /** Letzter übrig (id = Sieger); Sucher ausgelost, Suche beginnt, Pfiff, gefunden; Flagge genommen, verloren, zurück, abgegeben (n = Team) */
   | 'solo' | 'seeker' | 'seek' | 'whistle' | 'found' | 'ftake' | 'fdrop' | 'fback' | 'fscore'
   /** Allein: Kontrollpunkt (n = welcher), Lauf von vorn, nächster Gegner (n = schon geschlagen), Leben verloren (n = übrig), ein Gegner mehr */
-  | 'point' | 'again' | 'foe' | 'life' | 'more';
+  | 'point' | 'again' | 'foe' | 'life' | 'more'
+  /** Skyblock und Battle Royale: Truhe auf (n = welche), etwas genommen (n = Art), Kreis schrumpft (n = Stufe), jemand ist raus (n = Platz) */
+  | 'chest' | 'take' | 'circle' | 'out';
 /** Was die Party-Modi zusätzlich anzeigen: Zündschnur in Sekunden, geltende Regel und ihre Restzeit, Lava (tiefster Punkt, Höhe dieser Flut, Zeit im Ablauf) */
 export interface PartyState { fuse?: number; rule?: number; left?: number; lava?: { base: number; top: number; t: number };
   /** Kreis: Mitte, Startgröße, Zeit im Ablauf */ ring?: { x: number; y: number; z: number; r: number; t: number };
   /** Verstecken: Sekunden bis zur Suche und herumstehende Gegenstände (Art, x, y, z, Drehung) */ hide?: number; decoys?: number[][];
   flags?: FlagState[]; bases?: { x: number; y: number; z: number }[];
-  solo?: SoloState }
+  solo?: SoloState; /** Truhen, Beute und Kreis */ last?: LastState }
 /** Liegt auf der Map: Marke von Team 0 oder 1, 2 = Krone */
 export interface Item { id: number; kind: number; x: number; y: number; z: number }
 
