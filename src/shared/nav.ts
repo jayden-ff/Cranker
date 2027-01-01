@@ -1,4 +1,4 @@
-import { DT, HEIGHT } from './constants';
+import { DT, HALF_W, HEIGHT } from './constants';
 import type { Solid, World } from './collision';
 import { newMove, stepMove } from './movement';
 
@@ -24,6 +24,8 @@ export class Nav {
     const old = BUILT.get(w.solids); if (old && old.pads === pads) { this.nodes = old.nodes; this.cols = old.cols; this.main = old.main; this.ready(); return; }
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const s of w.solids) { x0 = Math.min(x0, s.x0); x1 = Math.max(x1, s.x1); z0 = Math.min(z0, s.z0); z1 = Math.max(z1, s.z1); }
+    // Hinter dem Spielfeldrand kommt niemand hin, auch nicht oben auf der Mauer
+    x0 = Math.max(x0, HALF_W - w.limX); x1 = Math.min(x1, w.limX - HALF_W); z0 = Math.max(z0, HALF_W - w.limZ); z1 = Math.min(z1, w.limZ - HALF_W);
     const ax = Math.ceil(x0 / GRID), bx = Math.floor(x1 / GRID), az = Math.ceil(z0 / GRID), bz = Math.floor(z1 / GRID);
     for (let i = ax; i <= bx; i++) for (let j = az; j <= bz; j++) {
       const x = i * GRID, z = j * GRID, list: number[] = [];
@@ -32,7 +34,9 @@ export class Nav {
         const f = w.floor(x, y, z);
         if (f === -Infinity || f < killY + 1) break;
         // oberhalb von 7 m (Mauerkronen, Felswände) sollen Bots nicht herumlaufen
-        if (f < 7 && w.free(x, f + 0.01, z, HEIGHT)) { list.push(this.nodes.length); this.nodes.push({ x, y: f, z, links: [] }); }
+        // Zierleisten an der Außenmauer sind kein Weg: da fänden nur die Zehenspitzen Halt
+        const trim = f > 2 && (Math.abs(x) > w.limX - 1.2 || Math.abs(z) > w.limZ - 1.2) && w.floor(x, f + 0.01, z, 0.37) < f - 0.6;
+        if (f < 7 && !trim && w.free(x, f + 0.01, z, HEIGHT)) { list.push(this.nodes.length); this.nodes.push({ x, y: f, z, links: [] }); }
         y = f - 0.3;
       }
       this.cols.set(this.key(i, j), list);
