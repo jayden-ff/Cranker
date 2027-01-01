@@ -3,6 +3,8 @@ export const DT = 1 / 60;
 export const SERVER_HZ = 30;
 /** Eingaben pro Paket. 4 = 15 Pakete/s, das schont das kostenlose Cloudflare-Kontingent: 100.000 Anfragen am Tag, 20 Pakete zählen als eine. */
 export const CMDS_PER_PACKET = 4;
+/** Wer still steht und nichts drückt, schickt noch seltener. Der erste Tastendruck geht dafür sofort raus. */
+export const CMDS_IDLE = 10;
 
 export const HALF_W = 0.4;
 export const HEIGHT = 1.8;

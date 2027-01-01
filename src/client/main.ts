@@ -203,7 +203,7 @@ function gfxOptions() {
     range('Auflösung', 0.25, 2, 0.05, g.scale, (v) => Math.round(v * 100) + ' %', (v) => own('scale', v), false),
     on('autoScale', 'Auflösung bei Rucklern senken'), on('sharp', 'Bei kleiner Auflösung scharf hochrechnen'),
     select('Bilder pro Sekunde', [[0, 'So viele wie möglich'], [30, 'Höchstens 30'], [60, 'Höchstens 60'], [90, 'Höchstens 90'], [120, 'Höchstens 120'], [144, 'Höchstens 144'], [240, 'Höchstens 240']], S.cap, (v) => { S.cap = Number(v); view.goal = S.cap || 60; save(); }),
-    check('FPS anzeigen', S.fps, (v) => { S.fps = v; save(); }),
+    check('FPS und Ping anzeigen', S.fps, (v) => { S.fps = v; save(); }),
     n('msaa', 'Kantenglättung', [[0, 'Aus'], [1, 'Weich (TAA)'], [4, '4x'], [8, '8x']]),
     el('h3', '', 'Licht und Schatten'),
     n('shadows', 'Schatten', [[0, 'Fest eingerechnet'], [1, 'Nur Map'], [2, 'Map und Figuren'], [3, 'Ultra (4096)']]),
@@ -371,7 +371,7 @@ function frame(now: number) {
     if (tab === 'shop') pose(dt); else if (tab === 'arms') bench(dt);
     view.render(dt);
   }
-  frames++; fpsT += dt; if (fpsT > 0.5) { $('fps').hidden = !S.fps; if (S.fps) $('fps').textContent = `${Math.round(frames / fpsT)} FPS, ${view.calls} Aufrufe, ${Math.round(view.tris / 1000)}k Dreiecke`; frames = 0; fpsT = 0; }
+  frames++; fpsT += dt; if (fpsT > 0.5) { $('fps').hidden = !S.fps; if (S.fps) $('fps').textContent = `${Math.round(frames / fpsT)} FPS, ${view.calls} Aufrufe, ${Math.round(view.tris / 1000)}k Dreiecke${game && !game.local ? `, Ping ${game.ping} ms` : ''}`; frames = 0; fpsT = 0; }
 }
 addEventListener('resize', () => view.resize());
 void document.fonts.load('20px "Bowlby One"').finally(() => {
