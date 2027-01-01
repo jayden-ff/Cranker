@@ -20,7 +20,7 @@ const base = () => ({ onMsg: () => {}, onSnap: () => {}, onClip: () => {}, onClo
 
 /** Übungsmodus: derselbe Server-Code läuft direkt im Browser. */
 export function localConn(name: string, primary: number, map: MapId, mode: ModeId, skill: number, bots: number, look = 0, kits: number[] = []): Conn {
-  const room = new Room({ id: 'LOKAL', map, mode, fill: bots + 1, botSkill: skill, rotate: true, seed: (Math.random() * 1e9) | 0 });
+  const room = new Room({ id: 'LOKAL', map, mode, fill: bots + 1, botSkill: skill, rotate: true, local: true, seed: (Math.random() * 1e9) | 0 });
   let acc = 0, id = 0; const inbox: (string | ArrayBuffer)[] = [];
   const c: Conn = {
     ...base(), local: true, ping: 0, room,

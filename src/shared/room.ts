@@ -7,12 +7,13 @@ import { SKINS } from './kits';
 import { Lobby, type Saved } from './lobby';
 import { LootBox } from './loot';
 import { clamp, dirFrom, lerp, rng } from './math';
-import { GOLD, GOLD_SPEED, isHorde, keyPoints, MAX_KEYS, MODES, INFECT_DELAY, INFECT_HP, INFECT_RESPAWN, MIX, ZONE_TIME, type ModeId } from './modes';
+import { GOLD, GOLD_SPEED, isHorde, isSolo, keyPoints, MAX_KEYS, MODES, INFECT_DELAY, INFECT_HP, INFECT_RESPAWN, MIX, ZONE_TIME, type ModeId } from './modes';
 import { eyeOf, Fx, heightOf, newMove, stepMove, type MoveState } from './movement';
 import { Nav } from './nav';
 import { BOMB_RED, rulesFor, type Rules } from './party';
 import { decodeCmds, encodeSnap, type ClientMsg, type GameEvent, type Item, type ModeNews, type PlayerInfo, type RemoteState, type ServerMsg } from './protocol';
 import { Recorder } from './replay';
+import { daily, SOLO_BOTS, today } from './solo';
 import { Horde, isMob, MOB, scaleOf, U, type Mob, type Run } from './zombies';
 import { cleanKits, held, LADDER, newGun, NO_PERKS, PRIMARIES, recoilPush, rewind, SIDEARM, stepGun, wear, WEAPONS, type GunState, type Kits, type Perks } from './weapons';
 
@@ -52,6 +53,8 @@ export interface MatchResult { token: string; name: string; kills: number; death
 export interface RoomOptions {
   id: string; map: MapId; mode: ModeId; fill: number; botSkill: number; rotate: boolean; seed: number;
   /** öffentlich: ohne Gastgeber, der Modus bleibt */ open?: boolean;
+  /** läuft im eigenen Browser, nur dort gibt es die Modi für einen allein */ local?: boolean;
+  /** Tag der Tagesaufgabe, sonst heute */ day?: string;
   onResult?: (r: MatchResult[]) => void;
 }
 
@@ -78,13 +81,14 @@ export class Room {
   map!: MapDef; world!: World; mode: ModeId;
   time = 0; teams: [number, number] = [0, 0]; over: string | null = null; next = 0;
   zone = -1; holder = -1; items: (Item & { life: number })[] = []; gold = 0;
+  /** so viele Bots will der Modus, null = auffüllen wie eingestellt */ crowd: number | null = null; readonly day: string;
   horde: Horde | null = null; readonly lobby = new Lobby(this); private was: ModeId | null = null; private party: Rules | null = null; private loot: LootBox | null = null; private turn = -1; private nav!: Nav; projectiles: Projectile[] = []; private pid = 0; private nextId = 1;
   private rnd: () => number; private zoneT = 0; private events: GameEvent[] = []; private dirty = true;
   private replay!: Recorder; private itemId = 0; private goldAt = { x: 0, y: 0, z: 0 }; private lastOne = false;
 
   constructor(readonly opt: RoomOptions, saved?: Saved, round = true) {
     this.rnd = rng(opt.seed);
-    this.mode = opt.mode; if (saved && opt.mode === 'mix') this.turn = (MIX.indexOf(saved.now) + MIX.length - 1) % MIX.length;
+    this.day = opt.day ?? today(); this.mode = opt.mode; if (saved && opt.mode === 'mix') this.turn = (MIX.indexOf(saved.now) + MIX.length - 1) % MIX.length;
     this.load(opt.map);
     if (saved) this.lobby.load(saved, round);
   }
@@ -102,6 +106,8 @@ export class Room {
       this.turn = this.turn < 0 ? Math.floor(this.rnd() * MIX.length) : (this.turn + 1) % MIX.length; this.mode = MIX[this.turn];
       let i = 0; for (const p of this.players.values()) p.team = i++ % 2;
     }
+    if (this.opt.mode === 'tag') { const d = daily(this.day); this.mode = d.mode; id = d.map; }
+    this.crowd = SOLO_BOTS[this.mode] ?? null;
     this.map = getMap(mapFor(this.mode, id));
     this.world = new World(this.map.solids, ...this.map.area);
     this.nav = new Nav(this.world, this.map.killY);
@@ -204,15 +210,16 @@ export class Room {
     return a <= b ? 0 : 1;
   }
 
-  private fillBots() {
+  fillBots() {
     if (isHorde(this.mode)) { for (const p of [...this.players.values()]) if (p.bot) this.players.delete(p.id); return; }
-    while (this.players.size < this.opt.fill) {
+    const fill = this.crowd === null ? this.opt.fill : this.humans + this.crowd;
+    while (this.players.size < fill) {
       const used = new Set([...this.players.values()].map((p) => p.name));
       const free = BOT_NAMES.filter((n) => !used.has(n));
       const bot = new Bot(clamp(this.opt.botSkill + (this.rnd() - 0.5) * Math.min(0.3, this.opt.botSkill), 0, 1), rng(Math.floor(this.rnd() * 1e9)));
       this.join(free[Math.floor(this.rnd() * free.length)] ?? 'Spieler', Math.floor(this.rnd() * PRIMARIES.length), null, null, bot, anyLook(() => this.rnd()), '', WEAPONS.map(() => (this.rnd() < 0.5 ? 0 : 1 + Math.floor(this.rnd() * (SKINS.length - 1)))));
     }
-    while (this.players.size > this.opt.fill) {
+    while (this.players.size > fill) {
       const count = [0, 0]; for (const p of this.players.values()) count[p.team]++;
       const bots = [...this.players.values()].filter((p) => p.bot).sort((a, b) => count[b.team] - count[a.team]);
       if (!bots[0]) break; this.players.delete(bots[0].id);
@@ -284,7 +291,7 @@ export class Room {
     for (const p of this.players.values()) {
       if (!p.mob) wear(p.gun, p.kits);
       if (p.mob) { if (p.alive && !this.over) { const c = this.horde!.think(p); this.run(p, c); this.run(p, c); } }
-      else if (p.bot) { for (let i = 0; i < 2; i++) if (p.alive) this.run(p, p.bot.cmd(p, this, this.nav)); }
+      else if (p.bot) { for (let i = 0; i < 2; i++) if (p.alive) this.run(p, this.party?.drive?.(p) ?? p.bot.cmd(p, this, this.nav)); }
       else {
         // Zeitbudget: im Schnitt höchstens 60 Schritte pro Sekunde, kurze Aussetzer dürfen aufholen.
         p.budget = Math.min(p.budget + 2.04, 24);
@@ -316,6 +323,7 @@ export class Room {
     if (p.mob) { this.horde!.move(p); return; }
     // In den Abgrund kostet hier Leben, wirft einen aber nicht für die ganze Welle raus
     if (this.horde && p.hp > 40) { const { hp, gun } = p; this.spawn(p); p.hp = hp - 40; p.gun = gun; p.hurtAgo = 0; return; }
+    if (this.party?.fell?.(p)) return;
     const by = this.party?.pusher?.(p) ?? null; this.kill(p, by, by ? AIR : -1, false);
   }
 
@@ -534,7 +542,7 @@ export class Room {
     by.kills++; by.streak++;
     by.move.spring = Math.min(1, by.move.spring + 0.35); // Abschuss gibt Energie
     if (by.alive && w >= 0 && !by.perks.dry) rewind(by.gun, w);
-    if (this.party) this.party.scored?.(by, o, w);
+    if (this.party) { this.party.hit?.(o, by, head); this.party.scored?.(by, o, w); }
     else if (this.mode === 'ffa') by.score = by.kills;
     else if (this.mode === 'team') { by.score = by.kills; this.teams[by.team]++; }
     else if (this.mode === 'zone') by.score += 2;
@@ -664,6 +672,8 @@ export class Room {
       }
       return;
     }
+    // Allein entscheidet der Modus selbst, wann Schluss ist
+    if (isSolo(this.mode)) { this.party!.step!(dt); return; }
     this.time -= dt;
     const z = this.activeZone();
     if (z) {

@@ -8,7 +8,7 @@
 // Während eines Updates kann die alte Seite auf eine Datei zeigen, die es nicht mehr gibt: dann einmal frisch laden
 addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; try { if (Date.now() - (sessionStorage.frisch || 0) < 20000) return; sessionStorage.frisch = Date.now(); } catch { return; } setTimeout(() => location.reload(), 3000); }, true);
 </script>
-<meta name="claude:search" content="Cranker, ein schneller 3D-Arena-Shooter im Browser. Viele verschiedene Maps, viele Modi mit Party-Modi, Gun Game über 38 Waffen, Zombie-Wellen mit Upgrades, Zombie-Story mit Endboss, Bots, Grafik von Potato bis Extrem, Maus und Tastatur oder Touch. Ego-Shooter, Multiplayer-FPS.">
+<meta name="claude:search" content="Cranker, ein schneller 3D-Arena-Shooter im Browser. Viele verschiedene Maps, viele Modi mit Party-Modi, Gun Game über 38 Waffen, Zombie-Wellen mit Upgrades, Zombie-Story mit Endboss, Modi für einen allein (Zeitlauf, Zielübung, Duell-Leiter, Tagesaufgabe), Bots, Grafik von Potato bis Extrem, Maus und Tastatur oder Touch. Ego-Shooter, Multiplayer-FPS.">
 <meta name="description" content="Schneller Arena-Shooter im Browser. Seite öffnen, Namen eingeben, losspielen.">
 <meta name="theme-color" content="#1b2224"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -50,6 +50,7 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
     <div id="modes" role="radiogroup" aria-label="Spielmodus"></div>
     <div id="setup">
       <div class="seg" id="where" role="radiogroup" aria-label="Spielart"><button role="radio" data-v="friends">Mit Freunden</button><button role="radio" data-v="public">Öffentlich</button><button role="radio" data-v="local">Mit Bots</button></div>
+      <p id="solonote" class="note" hidden></p>
       <p id="netinfo" class="note"></p>
       <div id="localopt" class="pair"><label class="field" id="botfield"><span>Bots</span><output for="bots"></output><input type="range" id="bots" min="0" max="11"></label><label class="field"><span>Stärke</span><output for="skill"></output><input type="range" id="skill" min="0" max="1" step="0.05"></label></div>
       <div id="friendopt" hidden><p id="roominfo" class="note" role="status"></p><div class="field"><label for="roomcode">Raum-Code</label><button id="newroom" hidden>Lieber eigenen Raum</button><input id="roomcode" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="leer lassen für neuen Raum"></div></div>

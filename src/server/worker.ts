@@ -1,6 +1,6 @@
 import { SERVER_HZ } from '../shared/constants';
 import { isMap, MAP_IDS } from '../shared/maps';
-import { isMode } from '../shared/modes';
+import { isMode, isSolo } from '../shared/modes';
 import type { ClientMsg } from '../shared/protocol';
 import type { Saved } from '../shared/lobby';
 import { Room, type MatchResult } from '../shared/room';
@@ -27,7 +27,7 @@ export default {
     if (url.pathname === '/api/health') return json({ ok: true });
     if (url.pathname === '/api/join') {
       const mode = url.searchParams.get('mode');
-      if (!isMode(mode)) return json({ error: 'mode' }, 400);
+      if (!isMode(mode) || isSolo(mode)) return json({ error: 'mode' }, 400);
       return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch(`https://lobby/find?mode=${mode}`);
     }
     if (url.pathname === '/api/online') return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/count');
@@ -87,7 +87,7 @@ export class RoomObject implements DurableObject {
     const id = url.searchParams.get('room')!, s = this.saved, old = s && isMode(s.mode) && isMap(s.map) ? s : null, seed = crypto.getRandomValues(new Uint32Array(1))[0], open = id.startsWith('OFFEN');
     const m = url.searchParams.get('mode'), map = url.searchParams.get('map'), num = (k: string, std: number, lo: number, hi: number) => { const v = url.searchParams.get(k), n = Number(v); return v && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : std; };
     this.room = new Room({
-      id, open, mode: old?.mode ?? (isMode(m) ? m : 'ffa'), map: old?.map ?? (isMap(map) ? map : MAP_IDS[seed % MAP_IDS.length]),
+      id, open, mode: old?.mode ?? (isMode(m) && !isSolo(m) ? m : 'ffa'), map: old?.map ?? (isMap(map) ? map : MAP_IDS[seed % MAP_IDS.length]),
       fill: open ? 6 : old?.fill ?? Math.round(num('fill', 6, 1, 12)), botSkill: open ? 0.3 : old?.skill ?? num('skill', 0.3, 0, 1),
       rotate: true, seed, onResult: (r) => this.ctx.waitUntil(this.save(r)),
     }, old ?? undefined, !!old && Date.now() - old.at < RESUME_MS);

@@ -4,6 +4,7 @@ import type { GunState, Perks } from './weapons';
 import type { MoveState } from './movement';
 import type { MapId } from './maps';
 import type { ModeId } from './modes';
+import type { SoloState } from './solo';
 import type { StoryState } from './story';
 
 /** Text-Nachrichten Client -> Server */
@@ -59,12 +60,15 @@ export type ModeNews = 'key' | 'back' | 'bank' | 'gold' | 'infected' | 'last' | 
 /** Bombe bekommen (n = von wem), Bombe geplatzt, neue Regel (n = welche); Lava kommt gleich, geht zurück; neuer Riese; eingefroren (n = von wem), aufgetaut (n = von wem), ganzes Team eingefroren (n = wer den Punkt bekommt) */
 export type PartyNews = 'bomb' | 'bang' | 'rule' | 'rise' | 'sink' | 'giant' | 'frozen' | 'thaw' | 'allice'
   /** Letzter übrig (id = Sieger); Sucher ausgelost, Suche beginnt, Pfiff, gefunden; Flagge genommen, verloren, zurück, abgegeben (n = Team) */
-  | 'solo' | 'seeker' | 'seek' | 'whistle' | 'found' | 'ftake' | 'fdrop' | 'fback' | 'fscore';
+  | 'solo' | 'seeker' | 'seek' | 'whistle' | 'found' | 'ftake' | 'fdrop' | 'fback' | 'fscore'
+  /** Allein: Kontrollpunkt (n = welcher), Lauf von vorn, nächster Gegner (n = schon geschlagen), Leben verloren (n = übrig), ein Gegner mehr */
+  | 'point' | 'again' | 'foe' | 'life' | 'more';
 /** Was die Party-Modi zusätzlich anzeigen: Zündschnur in Sekunden, geltende Regel und ihre Restzeit, Lava (tiefster Punkt, Höhe dieser Flut, Zeit im Ablauf) */
 export interface PartyState { fuse?: number; rule?: number; left?: number; lava?: { base: number; top: number; t: number };
   /** Kreis: Mitte, Startgröße, Zeit im Ablauf */ ring?: { x: number; y: number; z: number; r: number; t: number };
   /** Verstecken: Sekunden bis zur Suche und herumstehende Gegenstände (Art, x, y, z, Drehung) */ hide?: number; decoys?: number[][];
-  flags?: FlagState[]; bases?: { x: number; y: number; z: number }[] }
+  flags?: FlagState[]; bases?: { x: number; y: number; z: number }[];
+  solo?: SoloState }
 /** Liegt auf der Map: Marke von Team 0 oder 1, 2 = Krone */
 export interface Item { id: number; kind: number; x: number; y: number; z: number }
 

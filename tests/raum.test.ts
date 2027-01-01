@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MAP_IDS, STORY_MAP } from '../src/shared/maps';
 import type { Saved } from '../src/shared/lobby';
-import { isHorde, MODE_IDS, MODES, type ModeId } from '../src/shared/modes';
+import { isHorde, isSolo, MODE_IDS, MODES, type ModeId } from '../src/shared/modes';
+import { daily } from '../src/shared/solo';
 import type { ClientMsg, ServerMsg } from '../src/shared/protocol';
 import { Room, type Player, type RoomOptions } from '../src/shared/room';
 
@@ -15,13 +16,14 @@ function raum(mode: ModeId, more: Partial<RoomOptions> = {}, saved?: Saved) {
 const people = (r: Room) => [...r.players.values()].filter((p) => !p.bot && !p.mob);
 
 describe('Raum', () => {
-  it('wechselt von jedem Modus in jeden anderen, ohne dass etwas hängen bleibt', () => {
+  // Für jeden Modus ein eigener Test, damit keiner an die Zeitgrenze kommt
+  it.each(MODE_IDS)('wechselt von %s in jeden anderen Modus, ohne dass etwas hängen bleibt', (x) => {
     const g = raum('ffa'), a = g.join('A', 'a'), b = g.join('B', 'b');
-    for (const x of MODE_IDS) for (const y of MODE_IDS) {
+    for (const y of MODE_IDS) {
       g.room.start(x, MAP_IDS[0]); g.run(3); g.room.start(y, MAP_IDS[0]); g.run(3);
       const all = [...g.room.players.values()], bots = all.filter((p: Player) => p.bot).length;
-      expect(people(g.room).length).toBe(2); expect(bots, `${x} nach ${y}`).toBe(isHorde(y) ? 0 : 4); expect(all.every((p) => p.alive && p.hp > 0)).toBe(true);
-      expect(!!a.p.run).toBe(isHorde(y)); expect(!!g.room.horde?.story).toBe(y === 'story'); expect(g.room.map.id).toBe(y === 'story' ? STORY_MAP : MAP_IDS[0]); expect(a.last('round')!.mode).toBe(g.room.mode);
+      expect(people(g.room).length).toBe(2); expect(bots, `${x} nach ${y}`).toBe(isHorde(y) ? 0 : g.room.crowd ?? 4); expect(all.every((p) => p.alive && p.hp > 0)).toBe(true);
+      expect(!!a.p.run).toBe(isHorde(y)); expect(!!g.room.horde?.story).toBe(y === 'story'); expect(g.room.map.id).toBe(y === 'story' ? STORY_MAP : y === 'tag' ? daily(g.room.day).map : MAP_IDS[0]); expect(a.last('round')!.mode).toBe(g.room.mode);
       // Bei Infektion und Verstecken fängt jeder auf derselben Seite an
       if (g.room.mode === 'verstecken') expect(all.every((p) => p.team === 1 && p.form > 0)).toBe(true);
       else if (MODES[g.room.mode].teams && !isHorde(y) && y !== 'infektion') expect(all.filter((p) => p.team === 0).length).toBe(3);
@@ -53,6 +55,11 @@ describe('Raum', () => {
       const g = raum(m), a = g.join('A', 'a'); a.say({ t: 'pick', i: 0 }); g.run(200); a.p.kills = 3; const s = JSON.parse(JSON.stringify(g.room.lobby.save())) as Saved, h = raum(s.mode, { map: s.map, seed: 9 }, s), b = h.join('A', 'a');
       expect(h.room.mode).toBe(g.room.mode); expect(b.p.kills).toBe(3); expect(h.room.time).toBeCloseTo(isHorde(m) ? h.room.time : g.room.time, 3); if (isHorde(m)) expect(b.p.run!.lv.some((n) => n > 0) || b.p.side >= 0).toBe(true); h.run(60);
     }
+  });
+  it('im Netz lassen sich die Modi für einen allein nicht starten', () => {
+    const g = raum('ffa'), a = g.join('A', 'a'); a.say({ t: 'start', mode: 'lauf', map: MAP_IDS[1], fill: 2, skill: 0 }); expect(g.room.mode).toBe('ffa');
+    const l = raum('ffa', { local: true }), b = l.join('A', 'a'); b.say({ t: 'start', mode: 'lauf', map: MAP_IDS[1], fill: 2, skill: 0 }); expect(l.room.mode).toBe('lauf'); expect(l.room.players.size).toBe(1);
+    expect(MODE_IDS.filter(isSolo).length).toBe(5);
   });
   it('im Menü steht die Figur still, fällt aber zu Ende', () => {
     const g = raum('ffa', { fill: 1 }), a = g.join('A', 'a'); a.p.move.y += 1; a.p.move.grounded = false; a.say({ t: 'pause', on: true }); g.run(60); expect(a.p.move.grounded).toBe(true); expect(a.last('state').players[0].idle).toBe(true); expect(a.p.quiet).toBeGreaterThan(1.5);

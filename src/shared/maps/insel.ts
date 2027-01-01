@@ -43,7 +43,7 @@ export function insel(): MapDef {
     m.box(X, Z - 3.4, 20, 0.5, -4, Y + 4.9, 'holz', WOOD); m.box(X - 6.6, Z + 3.4, 6.8, 0.5, -4, Y + 4.9, 'holz', WOOD); m.box(X + 4.6, Z + 3.4, 10.8, 0.5, -4, Y + 4, 'holz', WOOD); m.box(X + 1.5, Z + 3.4, 4.6, 0.5, Y, 0.9, 'holz', WOOD); m.box(X + 8.1, Z + 3.4, 3.8, 0.5, Y, 0.9, 'holz', WOOD); m.box(X - 10, Z, 0.5, 7, -4, Y + 5.6, 'holz', WOOD); m.box(X + 10, Z, 0.5, 7, -4, Y + 4.9, 'holz', WOOD);
     m.box(X, Z, 20, 6.6, -4, 3.8, 'holz', PLANK); m.box(X, Z, 20, 6.8, Y - 0.3, 0.3, 'holz', PLANK);
     for (const k of [0, 1, 2]) m.box(X + 11 + k * 1.5, Z, 1.6, 5.6 - k * 1.8, -4, Y + 4.4 + k * 0.4, 'holz', WOOD);
-    m.box(X - 7.4, Z - 1.4, 0.25, 4, Y, 2.2, 'holz', NAVY); m.box(X - 8.4, Z, 3.4, 7, Y + 2.2, 0.3, 'holz', PLANK); m.ramp(X - 4.6, Z + 2.2, 4.6, 1.8, Y, 2.5, 1, 'holz', PLANK);
+    m.box(X - 7.4, Z - 2.25, 0.25, 2.3, Y, 2.2, 'holz', NAVY); m.box(X - 8.4, Z, 3.4, 7, Y + 2.2, 0.3, 'holz', PLANK); m.ramp(X - 4.6, Z + 2.2, 4.6, 1.8, Y, 2.5, 1, 'holz', PLANK);
     m.box(X + 1.5, Z, 0.7, 0.7, Y, 10, 'holz', WOOD); m.deco({ kind: 'segel', x: X + 1.5, y: Y + 4, z: Z, w: 7, h: 4.6, rot: 1, color: CREAM }); m.deco({ kind: 'flag', x: X + 1.5, y: Y + 9, z: Z, h: 2.6, color: 0x23262d }); m.box(X + 5.4, Z - 1.6, 2, 2, Y, 1.2, 'holz', PLANK); m.box(X - 3, Z - 2, 1.6, 1.6, Y, 1.2, 'holz', CORAL);
     m.ramp(X + 5, Z + 6.6, 2.4, 6, -0.3, 2.9, 3, 'holz', PLANK); m.box(X + 6.8, Z + 1.6, 2, 2, -0.2, 1.3, 'holz', PLANK); m.deco({ kind: 'truhe', x: X + 8.6, y: -0.2, z: Z - 2.4, s: 1, rot: 3, color: GOLD }); m.deco({ kind: 'fackel', x: X + 4, y: 1.3, z: Z - 3.1 });
 

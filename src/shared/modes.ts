@@ -1,9 +1,10 @@
 export type ModeId = 'ffa' | 'team' | 'zone' | 'gungame' | 'marken' | 'krone' | 'infektion' | 'zombies' | 'story'
-  | 'bombe' | 'einekugel' | 'zufall' | 'schubsen' | 'lava' | 'riese' | 'eis' | 'verstecken' | 'letzter' | 'flagge' | 'mix';
-/** Wonach die Moduswahl sortiert: Party, das Übliche und zusammen gegen Gegner */
-export type ModeGroup = 'party' | 'klassisch' | 'koop';
+  | 'bombe' | 'einekugel' | 'zufall' | 'schubsen' | 'lava' | 'riese' | 'eis' | 'verstecken' | 'letzter' | 'flagge' | 'mix'
+  | 'lauf' | 'ziele' | 'duell' | 'einleben' | 'tag';
+/** Wonach die Moduswahl sortiert: Party, das Übliche, zusammen gegen Gegner und allein */
+export type ModeGroup = 'party' | 'klassisch' | 'koop' | 'solo';
 /** Namen der Gruppen in der Moduswahl */
-export const GROUPS: Record<ModeGroup, string> = { party: 'Party', klassisch: 'Klassisch', koop: 'Zusammen' };
+export const GROUPS: Record<ModeGroup, string> = { party: 'Party', klassisch: 'Klassisch', koop: 'Zusammen', solo: 'Allein' };
 export interface Side { name: string; color: number; wins: string }
 export interface Mode { id: ModeId; group: ModeGroup; name: string; blurb: string; teams: boolean; goal: number; time: number; unit: string; sides: [Side, Side] }
 
@@ -33,7 +34,14 @@ export const MODES: Record<ModeId, Mode> = {
   verstecken: { id: 'verstecken', group: 'party', name: 'Verstecken', blurb: 'Du bist eine Kiste, ein Fass oder eine Topfpflanze. Stell dich unauffällig hin, bevor die Sucher kommen.', teams: true, goal: 0, time: 190, unit: 'Punkte', sides: SEEK },
   letzter: { id: 'letzter', group: 'party', name: 'Letzter übrig', blurb: 'Ein Leben pro Runde, und der Kreis wird immer enger. Wer als Letzter steht, holt drei Punkte.', teams: false, goal: 12, time: 480, unit: 'Punkte', sides: RB },
   eis: { id: 'eis', group: 'party', name: 'Einfrieren', blurb: 'Zwei Teams. Wer getroffen wird, friert ein, Mitspieler tauen ihn auf. Ist ein ganzes Team eingefroren, gibt es einen Punkt.', teams: true, goal: 5, time: 420, unit: 'Punkte', sides: RB },
+  lauf: { id: 'lauf', group: 'solo', name: 'Zeitlauf', blurb: 'Zehn Kontrollpunkte, so schnell du kannst. Dein bester Lauf läuft als Gegner mit.', teams: false, goal: 10, time: 0, unit: 'Punkte', sides: RB },
+  ziele: { id: 'ziele', group: 'solo', name: 'Zielübung', blurb: 'Eine Minute, fünf Ziele, jeder Treffer zählt. Kopftreffer und Serien bringen mehr Punkte.', teams: false, goal: 950, time: 60, unit: 'Punkte', sides: RB },
+  duell: { id: 'duell', group: 'solo', name: 'Duell-Leiter', blurb: 'Acht Gegner, einer nach dem anderen, jeder stärker als der davor. Du hast drei Leben.', teams: false, goal: 8, time: 0, unit: 'Siege', sides: RB },
+  einleben: { id: 'einleben', group: 'solo', name: 'Ein Leben', blurb: 'Alle gegen dich, und nichts heilt von selbst. Nur Abschüsse geben Leben zurück. Wie weit kommst du?', teams: false, goal: 35, time: 0, unit: 'Abschüsse', sides: RB },
+  tag: { id: 'tag', group: 'solo', name: 'Tagesaufgabe', blurb: 'Jeden Tag ein anderer Modus mit eigener Map und einer besonderen Regel.', teams: false, goal: 0, time: 0, unit: 'Punkte', sides: RB },
 };
+/** Läuft nur im eigenen Browser, nie in einem Raum im Netz */
+export const isSolo = (m: ModeId) => MODES[m].group === 'solo';
 /** Alle zusammen gegen Zombies, mit Wellen und Upgrades */
 export const isHorde = (m: ModeId) => m === 'zombies' || m === 'story';
 export const MODE_IDS = Object.keys(MODES) as ModeId[];
