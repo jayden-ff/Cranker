@@ -25,6 +25,9 @@ import { storyNews } from './story';
 import { bestKey } from '../shared/solo';
 import { Ghost, soloClock, soloLine, soloNews, soloTime } from './solo';
 import { partyLine, partyNews, Ticker } from './party';
+import { isLast, VEST, zoneAt } from '../shared/truhen';
+import { gliding } from './render/truhen';
+import { Karte, lastClock, lastLine, lastNews, placeOf, within, type Reach } from './truhen';
 import type { Sound } from './audio';
 import { Steps } from './steps';
 import type { Feats } from './feats';
@@ -92,6 +95,8 @@ export class Game {
     conn.onStatus = (t) => { this.away = !!t; this.hud.link(t); }; conn.onUpdate = () => this.onUpdate();
     hud.vote([], -1, false, this.vote); hud.link(null); conn.onMsg = (m) => this.msg(m); conn.onSnap = (q) => this.snap(q); conn.onClip = (c) => this.clip(c); conn.onClose = (w) => { if (!this.closed) this.onEnd(w); }; addEventListener('keydown', this.onKey, true); hud.cards(null, [], 0, false, this.pick); input.onLook = () => this.view.gun.inspect(); input.onUse = () => this.use(); input.onPoint = this.press; input.onScroll = (y) => this.panel.scroll(y); input.onCheats = this.toggleCheats; document.getElementById('use')!.onpointerdown = (e) => { e.preventDefault(); this.use(); };
   }
+  /** Skyblock und Battle Royale: was man gerade nehmen kann, die Übersichtskarte und wem man zusieht */
+  private reach: Reach | null = null; private karte = new Karte(); private watch = 0;
   /** Zeitlauf: eigener bester Lauf */
   private ghost: Ghost | null = null;
   /** Sekunden seit der letzten Nachricht zum Stand */
@@ -100,6 +105,7 @@ export class Game {
   private spotAt = -1; private doors = -1;
   /** Benutzen. Der Server prüft alles noch einmal */
   private use(): boolean {
+    const r = this.reach; if (r && this.alive) { if (!r.hint) this.say({ t: 'use', i: r.i }); return true; }
     const st = this.state?.story, m = this.map?.story; if (!st || !m || !this.alive || this.spotAt < 0) return false; const o = offer(m, st, this.spotAt); if (!o) return false;
     if (o.hint) return true; if (st.pot < o.cost) { this.hud.note(`Dafür fehlen noch ${o.cost - st.pot} Punkte`, 1.8); this.sound.empty(); return true; }
     this.sound.clink(); this.say({ t: 'use', i: this.spotAt }); return true;
@@ -133,7 +139,7 @@ export class Game {
   private load(map: MapId, mode: ModeId) {
     this.stopReel(); this.top = null; this.overT = 99; this.ghost = null;
     this.map = getMap(map); this.world = new World(this.map.solids, ...this.map.area); this.doors = -1; this.spotAt = -1; if (this.map.story) this.world.close(closedDoors(this.map.story, 0)); this.mode = mode; this.snaps = []; this.pending = []; this.out = []; this.views = []; this.pace.reset(); this.idle = false; this.folk = null; this.dealt.clear();
-    this.view.load(this.map, this.world, gfxOf(this.s)); this.steps.clear(); this.sound.air(map, this.s.time === 'nacht'); this.sound.rain(this.view.air.rain); this.cues(); this.onLoad();
+    this.reach = null; this.watch = 0; this.karte.load(this.map); this.view.load(this.map, this.world, gfxOf(this.s)); this.steps.clear(); this.sound.air(map, this.s.time === 'nacht'); this.sound.rain(this.view.air.rain); this.cues(); this.onLoad();
   }
 
   private msg(m: ServerMsg) {
@@ -208,7 +214,7 @@ export class Game {
       }
     } else if (e.e === 'move') { if (e.id !== this.id || this.playing) this.trick(e.k, e.x, e.y, e.z, e.n, 0.5); }
     else if (e.e === 'mode') this.news(e, name);
-    else if (e.e === 'spawn' && e.id === this.id) { this.input.yaw = e.yaw; this.input.pitch = 0; this.input.slot = 0; this.pending = []; this.err = { x: 0, y: 0, z: 0 }; this.recoil = 0; this.bornAt = performance.now(); this.hud.spawned(); }
+    else if (e.e === 'spawn' && e.id === this.id) { this.watch = 0; this.input.yaw = e.yaw; this.input.pitch = 0; this.input.slot = 0; this.pending = []; this.err = { x: 0, y: 0, z: 0 }; this.recoil = 0; this.bornAt = performance.now(); this.hud.spawned(); }
   }
 
   /** Treffer an einem Lebenden: Blut in Schussrichtung, ohne Gore wie früher Splitter in seiner Farbe */
@@ -278,6 +284,7 @@ export class Game {
     if (e.k === 'whistle') { const p = me ? this.move : this.views.find((q) => q.id === e.id); if (p) this.sound.whistle(me ? null : p); if (me) this.hud.note('Gepfiffen', 1); return; }
     if (soloNews(e, this.state?.party?.solo, this.input.touch ? 'Laden' : keyName(this.s.keys.laden), this.hud, this.sound)) return;
     if (partyNews(e, this.id, name, this.hud, this.sound, this.info.get(this.id)?.team ?? -1)) return;
+    if (lastNews(e, this.id, this.map, this.state, this.hud, this.sound, (c) => this.view.fx.energy.found(c.x, c.y + 0.5, c.z))) return;
     if (e.k === 'gold') { this.hud.note(me ? 'Du hast die Krone: renn!' : `${name(e.id)} hat die Krone`); if (me) this.sound.stage(); else this.sound.clink(); }
     else if (e.k === 'infected') { this.hud.note(me ? 'Du bist infiziert! Steck alle an' : `${name(e.id)} ist infiziert: Abstand halten`, 2.6); this.sound.bell(); }
     else if (e.k === 'wave') { this.hud.note(`Welle ${e.n}`, 2.4); this.sound.horn(false); }
@@ -332,6 +339,7 @@ export class Game {
     if (s.zone >= 0) return { ...this.map.zones[s.zone], text: this.mode === 'marken' ? 'Abgabe' : '' };
     // Die letzten Zombies soll man nicht suchen müssen
     if (s.wave) { if (s.wave.pause || s.wave.left > 3) return null; let b: RemoteState | null = null, bd = Infinity; for (const p of list) if (p.alive && isMob(this.info.get(p.id)?.look)) { const d = Math.hypot(p.x - this.move.x, p.z - this.move.z); if (d < bd) { bd = d; b = p; } } return b && { x: b.x, y: b.y, z: b.z, text: this.info.get(b.id)!.name }; }
+    const last = s.party?.last; if (last) { const z = zoneAt(last.zone, this.since), y = this.map.zones.reduce((a, c) => (Math.hypot(c.x - z.x, c.z - z.z) < 12 ? c.y : a), 0); return Math.hypot(this.move.x - z.x, this.move.z - z.z) > z.r - 1 ? { x: z.x, y, z: z.z, text: 'Zurück in den Kreis' } : null; }
     const fl = s.party?.flags, ring = s.party?.ring;
     if (fl && team >= 0) { const [mine, foe] = [fl[team], fl[1 - team]], thief = list.find((p) => p.id === mine.by && p.alive); if (foe.by === this.id) return { ...s.party!.bases![team], text: 'Eure Basis' }; if (!mine.home) return { ...(thief ?? mine), text: thief ? 'Dieb' : 'Eure Flagge' }; const pal = list.find((p) => p.id === foe.by && p.alive); return { ...(pal ?? foe), text: pal ? 'Träger' : 'Flagge' }; }
     if (ring && Math.hypot(this.move.x - ring.x, this.move.z - ring.z) > ringR(ring, (performance.now() - this.stateAt) / 1000) - 1) return { ...ring, text: 'Zurück in den Kreis' };
@@ -373,7 +381,7 @@ export class Game {
     this.stuck = on; if (!this.away) this.hud.link(on ? 'Deine Verbindung hakt gerade' : null);
   }
 
-  private trig = 0;
+  private trig = 0; private keyed = 0;
   /** Cheat: Blick auf den Kopf, der am nächsten am Fadenkreuz und zu sehen ist */
   private lockOn() {
     const [x, y, z] = eyeOf(this.move, this.input.yaw), [fx, fy, fz] = dirFrom(this.input.yaw, this.input.pitch), team = this.info.get(this.id)?.team ?? -1; let best = 0.75;
@@ -390,6 +398,7 @@ export class Game {
     const m = this.move, keys = this.input.take(), buttons = this.perks.still ? 0 : keys; if (keys & ~this.held & Btn.JUMP) this.skip(); this.held = keys; this.trig = buttons;
     if (this.cheats?.aim && buttons & (Btn.FIRE | Btn.AIM) && this.alive && !this.reel) this.lockOn();
     const c: Cmd = { seq: ++this.seq, buttons, yaw: this.input.yaw, pitch: clamp(this.input.pitch + this.recoil, -1.55, 1.55), slot: this.input.slot, viewTick: this.viewTick };
+    if (isLast(this.mode) && !this.alive && keys & ~this.keyed & Btn.FIRE) this.watch = -this.watch; this.keyed = keys;
     if (this.idle === this.input.locked) { this.idle = !this.input.locked; this.out = []; this.say({ t: 'pause', on: this.idle }); }
     // Wer raus ist, Pause macht oder die Tafel ansieht, schickt nichts. Das schont das Kontingent
     if (this.idle || this.away || !this.alive || this.state?.over) { this.out = []; this.pending = []; this.prev.x = m.x; this.prev.y = m.y; this.prev.z = m.z; return; }
@@ -460,7 +469,8 @@ export class Game {
     for (const p of list) if (p.hot && p.alive && this.state?.wave) { if (Math.random() < dt * 30) v.fx.sparks.spray(p.x, p.y + 0.4 + Math.random() * 1.2, p.z, 3, Math.random() < 0.5 ? 0xff8a2a : 0xffdc6a, 1.2, 0.6, 0.07, 0, 0.9, 0, -4); } else if (p.hot && p.alive && Math.random() < dt * 14) v.fx.burst(p.x, p.y + 1.1, p.z, 1, 0xffcf33, 1.6, 0.05, 0.4);
     for (const p of list) if (p.cold && p.alive && Math.random() < dt * 30) v.fx.sparks.spray(p.x, p.y + 0.3 + Math.random() * 1.3, p.z, 2, 0x9fefff, 0.9, 0.7, 0.04, 0, 0, 0, 3);
     const lv = reel ? reel.clip.party?.lava : this.state?.party?.lava; v.setLava(lv ? lavaY(lv, reel ? reel.late : this.state!.over ? 0 : (performance.now() - this.stateAt) / 1000) : null);
-    const pt = reel ? reel.clip.party : this.state?.party, late = reel ? reel.late : this.state?.over ? 0 : (performance.now() - this.stateAt) / 1000; v.setRing(pt?.ring ?? null, pt?.ring ? ringR(pt.ring, late) : 1); v.decoys.set(pt?.decoys);
+    const pt = reel ? reel.clip.party : this.state?.party, late = reel ? reel.late : this.state?.over ? 0 : (performance.now() - this.stateAt) / 1000; const zn = pt?.last && zoneAt(pt.last.zone, late); v.setRing(zn ? { x: zn.x, y: -6, z: zn.z } : pt?.ring ?? null, zn ? Math.max(0.01, zn.r) : pt?.ring ? ringR(pt.ring, late) : 1, !!zn);
+    if (v.chests) { const kite = this.mode === 'royale' && !reel && (this.state?.party?.last?.zone.n ?? 9) === 0 && this.state!.party!.last!.zone.t < 45; v.chests.update(dt, pt?.last, v.cam.position, kite ? gliding(list, this.world) : [], (id) => info.get(id)?.color ?? 0xffffff); } v.decoys.set(pt?.decoys);
     const so = this.state?.party?.solo, runT = so ? soloTime(so, this.since) : 0, shade = this.ghost && so?.run && !this.state!.over ? this.ghost.at(runT, m.x, m.z) : null;
     if (this.ghost && so && !this.state!.over && !held) this.ghost.note(runT, so.run, m.x, m.y, m.z, this.input.yaw); if (shade) info.set(shade.id, this.ghost!.card);
     // Als Gegenstand sieht man sich selbst von außen
@@ -485,7 +495,7 @@ export class Game {
     } else {
       // Blick auf den Gegner, der einen erwischt hat
       // Bei den Zombie-Wellen schaut man bis zum Ende der Welle einem Mitspieler über die Schulter
-      const pal = isHorde(this.mode) || this.mode === 'letzter' ? list.find((p) => p.alive && !isMob(this.info.get(p.id)?.look)) : this.mode === 'sturm' && this.respawn > 100 ? list.find((p) => p.alive && this.info.get(p.id)?.team === team) : undefined; if (pal) { const sx = Math.sin(pal.yaw), sz = Math.cos(pal.yaw), far = Math.max(0.3, this.world.ray(pal.x, pal.y + 1.9, pal.z, sx, 0.12, sz, 3.4).t - 0.2); cam.position.set(pal.x + sx * far, pal.y + 1.95 + far * 0.12, pal.z + sz * far); cam.rotation.set(pal.pitch * 0.5 - 0.12, pal.yaw, 0); this.input.yaw = pal.yaw; } else {
+      const pal = isLast(this.mode) ? this.follow(list) : isHorde(this.mode) || this.mode === 'letzter' ? list.find((p) => p.alive && !isMob(this.info.get(p.id)?.look)) : this.mode === 'sturm' && this.respawn > 100 ? list.find((p) => p.alive && this.info.get(p.id)?.team === team) : undefined; if (pal) { const sx = Math.sin(pal.yaw), sz = Math.cos(pal.yaw), far = Math.max(0.3, this.world.ray(pal.x, pal.y + 1.9, pal.z, sx, 0.12, sz, 3.4).t - 0.2); cam.position.set(pal.x + sx * far, pal.y + 1.95 + far * 0.12, pal.z + sz * far); cam.rotation.set(pal.pitch * 0.5 - 0.12, pal.yaw, 0); this.input.yaw = pal.yaw; } else {
       const q = list.find((p) => p.id === this.killer && p.alive), d = this.deathCam, h = this.world.ray(d.x, d.y + 1, d.z, 0, 1, 0, 2.6).t; cam.position.set(d.x, Math.max(d.y, this.map.killY + 4) + 0.6 + h * 0.8, d.z);
       if (q) { const dx = q.x - d.x, dz = q.z - d.z, y = Math.atan2(-dx, -dz), p = Math.atan2(q.y + 1 - cam.position.y, Math.hypot(dx, dz)); this.input.yaw += wrapAngle(y - this.input.yaw) * Math.min(1, dt * 6); this.input.pitch += (p - this.input.pitch) * Math.min(1, dt * 6); } cam.rotation.set(this.input.pitch, this.input.yaw, 0); }
     }
@@ -500,21 +510,28 @@ export class Game {
     const st = this.state, boss = st?.wave ? list.find((p) => p.alive && isBoss(this.info.get(p.id)?.look)) : undefined;
     const big = this.mode === 'riese' && st?.gold !== this.id ? list.find((p) => p.alive && p.id === st?.gold) : undefined;
     const pause = !!reel || this.overT < 99, kp = st?.koop, bar = kp && !st!.over ? koopBar(this.mode, kp) : null; this.goalProps(dt, list);
-    const tale = st?.story, plan = this.map.story; v.story?.update(dt, tale, boss ?? null); this.spotAt = tale && plan && this.alive && !st!.over ? reachable(plan, tale, m.x, m.y, m.z) : -1; const can = this.spotAt >= 0 ? offer(plan!, tale!, this.spotAt) : null;
+    const tale = st?.story, plan = this.map.story; v.story?.update(dt, tale, boss ?? null); const last = st?.party?.last, glide = !!this.perks.glide && !m.grounded; this.reach = last && this.alive && !st!.over && !reel && !glide ? within(this.map, last, m, this.gun, Math.round((this.maxHp - 100) / VEST)) : null;
+    this.karte.update(dt, last, { x: this.alive ? m.x : cam.position.x, y: m.y, z: this.alive ? m.z : cam.position.z, yaw: this.input.yaw }, st?.over ? 0 : this.since, me?.color ?? 0xefe3c8, glide && m.y > 12, !reel && !this.input.board && !st?.over);
+    this.spotAt = tale && plan && this.alive && !st!.over ? reachable(plan, tale, m.x, m.y, m.z) : -1; const can = this.spotAt >= 0 ? offer(plan!, tale!, this.spotAt) : null;
     if (this.panel.open && !this.input.locked) this.panel.show(false);
     this.pointer(this.panel.open && !this.input.touch || !pause && !!st?.over && !!this.lobby?.vote.length && this.input.locked && !this.input.touch);
     this.hud.update(dt, { film: !!film, skip: reel ? this.skipLine(reel) : '',
-      quest: tale && plan ? task(plan, tale).text : '', use: can && { text: can.text, key: can.hint ? '' : this.input.touch ? 'Tippen' : keyName(this.s.keys.ansehen), cost: can.cost ? `${can.cost} Punkte` : '', poor: !!tale && tale.pot < can.cost }, fuse: Math.max(0, (tale?.t ?? 0) - (performance.now() - this.stateAt) / 1000),
+      quest: tale && plan ? task(plan, tale).text : '', use: this.reach ? { text: this.reach.text, key: this.reach.hint ? '' : this.input.touch ? 'Tippen' : keyName(this.s.keys.ansehen), cost: this.reach.cost, poor: false, hint: this.reach.hint } : can && { text: can.text, key: can.hint ? '' : this.input.touch ? 'Tippen' : keyName(this.s.keys.ansehen), cost: can.cost ? `${can.cost} Punkte` : '', poor: !!tale && tale.pot < can.cost }, fuse: Math.max(0, (tale?.t ?? 0) - (performance.now() - this.stateAt) / 1000),
       maxHp: this.maxHp, boss: boss ? boss.hp : big ? Math.min(100, big.hp / GIANT_HP * 100) : bar ? bar.hp : -1, bossName: !boss && bar ? bar.name : big ? `Riese: ${this.info.get(big.id)?.name ?? ''}` : boss ? this.info.get(boss.id)!.name : '', lv: this.lv,
       hp: this.hp, alive: this.alive, respawn: this.respawn, killer: this.killer && this.killer !== this.id ? this.info.get(this.killer)?.name ?? '' : '', ammo: this.gun.ammo[this.gun.slot], mag: magOf(w, this.perks), weapon: w, other: this.nextName(), reload: this.gun.reload > 0 ? 1 - this.gun.reload / w.reload * this.perks.reload : 0,
       spring: m.spring, speed, scoped, aim: aim && zoomed > 0.45, optic: partOf(this.gun.kits[this.gun.slot], Slot.OPTIC) > 0, spread: (w.spread + w.moveSpread * Math.min(1.6, speed / 8.6)) / (cam.fov * Math.PI / 180) * innerHeight, mode: MODES[this.mode], state: st, time: st ? Math.max(0, st.time - (st.over ? 0 : (performance.now() - this.stateAt) / 1000)) : 0, next: st?.over ? Math.max(0, st.next - (performance.now() - this.stateAt) / 1000) : 0,
-      id: this.id, team, color: me?.color ?? 0xefe3c8, board: !pause && (this.input.board || !!st?.over), cam, zone: reel ? null : this.marker(list, team), running: speed > GOLD_SPEED, chain: m.chain, hot: m.hot, ping: this.conn.ping, room: this.room, target: reel ? '' : this.lookedAt(list), out: this.mode === 'sturm' && this.respawn > 100, line: kp && !st!.over ? koopLine(this.mode, kp, st!, this.id, this.since) : so ? soloLine(this.mode, so, this.since) : st ? partyLine(st, this.id, this.mode, this.since) : null, clock: kp && !st!.wave?.pause ? koopClock(this.mode, kp, this.since) : so ? soloClock(this.mode, so, this.since) : null, calm: !!this.perks.calm, blind: this.mode === 'verstecken' && !!this.perks.still && (st?.party?.hide ?? 0) > 0 && !st?.over,
+      id: this.id, team, color: me?.color ?? 0xefe3c8, board: !pause && (this.input.board || !!st?.over), cam, zone: reel ? null : this.marker(list, team), running: speed > GOLD_SPEED, chain: m.chain, hot: m.hot, ping: this.conn.ping, room: this.room, target: reel ? '' : this.lookedAt(list), out: this.mode === 'sturm' && this.respawn > 100, gone: last && !this.alive && me ? [`Platz ${placeOf(st!, this.id)} von ${st!.players.length}`, this.watch > 0 ? `Du siehst ${this.info.get(this.watch)?.name ?? ''} zu. ${this.input.touch ? 'Feuer' : 'Klick'}: nächster Spieler` : 'In der nächsten Runde bist du wieder dabei'] : null, line: last ? lastLine(st!, this.id, this.since, glide, this.input.touch) : kp && !st!.over ? koopLine(this.mode, kp, st!, this.id, this.since) : so ? soloLine(this.mode, so, this.since) : st ? partyLine(st, this.id, this.mode, this.since) : null, clock: last ? lastClock(st!) : kp && !st!.wave?.pause ? koopClock(this.mode, kp, this.since) : so ? soloClock(this.mode, so, this.since) : null, calm: !!this.perks.calm, blind: this.mode === 'verstecken' && !!this.perks.still && (st?.party?.hide ?? 0) > 0 && !st?.over,
     });
     // Namen über Mitspielern, auch durch Wände: so findet man sich wieder
     const crew = !reel && MODES[this.mode].teams ? list.filter((p) => { const i = this.info.get(p.id); return p.alive && !!i && !i.bot && i.team === team && !isMob(i.look); }) : [];
     const foes = !reel && this.cheats?.see ? list.filter((p) => p.alive && !crew.includes(p) && (team < 0 || this.info.get(p.id)?.team !== team)) : [];
     this.hud.tags([...crew.map((p) => ({ id: p.id, x: p.x, y: p.y, z: p.z, name: this.info.get(p.id)!.name, hp: p.hp })), ...foes.map((p) => ({ id: p.id, x: p.x, y: p.y, z: p.z, name: `${this.info.get(p.id)?.name ?? '?'}, ${Math.round(Math.hypot(p.x - m.x, p.y - m.y, p.z - m.z))} m`, hp: p.hp, foe: true }))], cam);
     v.render(dt, reel?.rate);
+  }
+  /** Wem man nach dem Ausscheiden zusieht: erst dem, der einen erwischt hat, danach kann man durchschalten */
+  private follow(list: RemoteState[]): RemoteState | undefined {
+    const up = list.filter((p) => p.alive), i = up.findIndex((p) => p.id === Math.abs(this.watch)); if (i >= 0 && this.watch > 0) return up[i];
+    const p = i >= 0 ? up[(i + 1) % up.length] : up.find((q) => q.id === this.killer) ?? up[0]; this.watch = p?.id ?? 0; return p;
   }
   /** Das Ohr sitzt in der Kamera: so stimmt die Richtung auch in der Killcam und beim Zuschauen */
   private hearing(dt: number, list: RemoteState[]) {

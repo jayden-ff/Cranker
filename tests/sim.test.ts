@@ -2,11 +2,11 @@ import { stormBots } from '../src/shared/koop';
 import { describe, expect, it } from 'vitest';
 import { World, type Solid } from '../src/shared/collision';
 import { Btn, type Cmd } from '../src/shared/constants';
-import { MAP_IDS } from '../src/shared/maps';
+import { MAP_IDS, OWN_MAP } from '../src/shared/maps';
 import { isHorde, isSolo, GOLD, keyPoints, MAX_KEYS, MODE_IDS, MODES, INFECT_DELAY, type ModeId } from '../src/shared/modes';
 import { heightOf, newMove, stepMove, type MoveState } from '../src/shared/movement';
 import { decodeCmds, decodeSnap, encodeCmds, type ServerMsg } from '../src/shared/protocol';
-import { Room } from '../src/shared/room';
+import { ROYALE, Room } from '../src/shared/room';
 import { LADDER, newGun, WEAPONS } from '../src/shared/weapons';
 
 const S = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, ramp?: 0 | 1 | 2 | 3): Solid => ({ x0, y0, z0, x1, y1, z1, mat: 'beton', color: 0, ramp });
@@ -52,7 +52,7 @@ describe('Movement', () => {
 });
 
 describe('Raum', () => {
-  it.each(MAP_IDS.flatMap((m) => MODE_IDS.filter((o) => !isHorde(o) && !isSolo(o) && MODES[o].group !== 'party').map((o) => [m, o] as const)))('Bots spielen %s / %s ohne Fehler', (map, mode) => {
+  it.each(MAP_IDS.flatMap((m) => MODE_IDS.filter((o) => !isHorde(o) && !isSolo(o) && MODES[o].group !== 'party' && (!OWN_MAP[o] || m === MAP_IDS[0])).map((o) => [m, o] as const)))('Bots spielen %s / %s ohne Fehler', (map, mode) => {
     const room = new Room({ id: 'T', map, mode, fill: 8, botSkill: 0.6, rotate: false, seed: 5 });
     let snap: ArrayBuffer | null = null; const falls = { n: 0 }; let kills = 0;
     room.join('Test', 0, null, (d) => {
@@ -67,7 +67,7 @@ describe('Raum', () => {
     console.log(map, mode, 'Abschüsse', kills, 'Stürze', falls.n, 'in Wand', inside, 'Teams', room.teams.map(Math.floor).join(':'));
     // Team gegen Bots: wenige Bots gegen den einen, der hier nur herumsteht
     const few = mode === 'sturm'; expect(kills).toBeGreaterThan(few ? 0 : 5); expect(falls.n).toBeLessThan(few ? 3 : kills * 0.5); expect(inside).toBeLessThan(20);
-    expect(decodeSnap(snap!).players.length).toBe(few ? stormBots(1, 0) : 7);
+    expect(decodeSnap(snap!).players.length).toBe(few ? stormBots(1, 0) : mode === 'royale' ? ROYALE - 1 : 7);
   });
   it('lehnt kaputte und zu viele Eingaben ab', () => {
     expect(decodeCmds(new ArrayBuffer(5))).toBeNull();

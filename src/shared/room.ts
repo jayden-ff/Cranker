@@ -21,6 +21,8 @@ import { Horde, isMob, MOB, scaleOf, U, type Mob, type Run } from './zombies';
 import { cleanKits, held, LADDER, magOf, newGun, NO_PERKS, PRIMARIES, recoilPush, rewind, SIDEARM, stepGun, wear, WEAPONS, type GunState, type Kits, type Perks } from './weapons';
 
 const HISTORY = 16;
+/** So viele sind bei Battle Royale dabei, den Rest füllen Bots */
+export const ROYALE = 24;
 /** Tricks, die auch die anderen sehen und hören */
 const SEEN = Fx.DASH | Fx.BOUNCE | Fx.STAMP | Fx.RELEASE | Fx.HOT;
 const CROSSBOW = 30;
@@ -121,7 +123,7 @@ export class Room {
     this.crowd = SOLO_BOTS[this.mode] ?? null;
     this.map = getMap(mapFor(this.mode, id));
     this.world = new World(this.map.solids, ...this.map.area);
-    this.nav = new Nav(this.world, this.map.killY);
+    this.nav = new Nav(this.world, this.map.killY, !!this.map.chests);
     this.time = MODES[this.mode].time; this.teams = [0, 0]; this.over = null; this.projectiles = [];
     this.zone = this.mode === 'zone' || this.mode === 'marken' || this.mode === 'schubsen' ? 0 : -1; this.zoneT = 0; this.zoneN = 0; this.mirror = this.zone >= 0 && this.rnd() < 0.5; this.holder = -1;
     this.items = []; this.gold = 0; this.lastOne = false; this.replay = new Recorder(this); this.tally = new Tally(this.mode, this.map.id);
@@ -226,7 +228,7 @@ export class Room {
 
   fillBots() {
     if (isHorde(this.mode)) { for (const p of [...this.players.values()]) if (p.bot) this.players.delete(p.id); return; }
-    const fill = this.crowd === null ? this.opt.fill : this.humans + this.crowd;
+    const fill = this.crowd !== null ? this.humans + this.crowd : this.mode === 'royale' && this.opt.fill > 1 ? Math.max(ROYALE, this.humans) : this.opt.fill;
     while (this.players.size < fill) {
       const used = new Set([...this.players.values()].map((p) => p.name));
       const free = BOT_NAMES.filter((n) => !used.has(n));
@@ -237,7 +239,7 @@ export class Room {
     }
     while (this.players.size > fill) {
       const count = [0, 0]; for (const p of this.players.values()) count[p.team]++;
-      const bots = [...this.players.values()].filter((p) => p.bot).sort((a, b) => count[b.team] - count[a.team]);
+      const bots = [...this.players.values()].filter((p) => p.bot).sort((a, b) => Number(a.alive) - Number(b.alive) || count[b.team] - count[a.team]);
       if (!bots[0]) break; this.players.delete(bots[0].id);
     }
   }
@@ -272,7 +274,7 @@ export class Room {
     }
     best = this.party?.place?.(p) ?? this.horde?.mission?.place(p) ?? best;
     p.move = newMove(best.x, best.y, best.z);
-    p.move.grounded = true;
+    p.move.grounded = this.world.floor(best.x, best.y + 0.1, best.z) > best.y - 1;
     p.yaw = best.yaw; p.pitch = 0; p.bot?.reset(best.yaw);
     p.gun = this.armed(p);
     p.hp = this.infected(p) ? INFECT_HP : p.maxHp; p.alive = true; p.hurtAgo = 99; p.shield = 1.5; p.hist = [];
@@ -297,7 +299,7 @@ export class Room {
     try { m = JSON.parse(data); } catch { return; }
     if (m?.t === 'ping' && typeof m.at === 'number') this.msg(p, { t: 'pong', at: m.at });
     else if (m?.t === 'pick') this.horde?.pick(p, m.i);
-    else if (m?.t === 'use') this.horde?.story?.use(p, m.i);
+    else if (m?.t === 'use') { this.horde?.story?.use(p, m.i); this.party?.use?.(p, m.i); }
     else if (m?.t === 'cam') p.cam = m.on !== false;
     else if (m?.t === 'cheat') this.cheat(p, m.set, m.act);
     else if (m?.t === 'skip') this.replay.skip(p);
@@ -388,7 +390,7 @@ export class Room {
     // In den Abgrund kostet hier Leben, wirft einen aber nicht für die ganze Welle raus
     if (this.horde && p.hp > 40) { const { hp, gun } = p; this.spawn(p); p.hp = hp - 40; p.gun = gun; p.hurtAgo = 0; return; }
     if (this.party?.fell?.(p)) return;
-    const by = this.party?.pusher?.(p) ?? null; this.kill(p, by, by ? AIR : -1, false);
+    const by = this.party?.pusher?.(p) ?? null; this.kill(p, by, by ? this.party?.blame?.(p) ?? AIR : -1, false);
   }
 
   private run(p: Player, c: Cmd) {
@@ -763,14 +765,14 @@ export class Room {
       if (h === 0 || h === 1) { this.teams[h] = Math.min(mode.goal, this.teams[h] + dt * 1.25); for (const p of inside) p.score += dt; }
     }
     this.stepMode(dt);
-    const plague = this.mode === 'infektion' || this.mode === 'verstecken', list = [...this.players.values()].sort((a, b) => b.score - a.score || a.deaths - b.deaths);
+    const plague = this.mode === 'infektion' || this.mode === 'verstecken', rank = this.party?.rank, list = [...this.players.values()].sort((a, b) => (rank ? rank(b) - rank(a) : b.score - a.score || a.deaths - b.deaths));
     const best = mode.teams ? Math.max(...this.teams) : list[0]?.score ?? 0;
-    if (this.time <= 0 || (plague ? this.teams[0] > 0 && this.teams[1] === 0 : best >= mode.goal)) {
+    if (this.time <= 0 || (this.party?.done ? this.party.done() : plague ? this.teams[0] > 0 && this.teams[1] === 0 : best >= mode.goal)) {
       const tie = mode.teams && !plague && Math.floor(this.teams[0]) === Math.floor(this.teams[1]);
       const team = plague ? (this.teams[1] > 0 ? 1 : 0) : this.teams[0] > this.teams[1] ? 0 : 1;
       this.over = mode.teams ? (tie ? 'Unentschieden' : mode.sides[team].wins) : `${list[0]?.name ?? 'Niemand'} gewinnt`;
       // Ohne Teams zählt, ob ein Mensch vorn liegt
-      this.report(mode.teams ? { win: tie ? 2 : team, gap: plague ? 0 : Math.abs(this.teams[0] - this.teams[1]) / mode.goal } : { win: list[0] && !list[0].bot ? 1 : 0, gap: ((list[0]?.score ?? 0) - (list[1]?.score ?? 0)) / mode.goal });
+      this.report(mode.teams ? { win: tie ? 2 : team, gap: plague ? 0 : Math.abs(this.teams[0] - this.teams[1]) / mode.goal } : { win: list[0] && !list[0].bot ? 1 : 0, gap: rank ? 0 : ((list[0]?.score ?? 0) - (list[1]?.score ?? 0)) / mode.goal });
       // Erst der beste Abschuss, danach bleibt Zeit für Tafel und Abstimmung
       this.next = 9 + this.replay.end(); this.dirty = true;
       const res = list.filter((p) => p.token).map((p) => ({ token: p.token!, name: p.name, kills: p.kills, deaths: p.deaths,
@@ -782,7 +784,7 @@ export class Room {
 
   /** Was alle über einen Spieler wissen */
   card(p: Player): PlayerInfo {
-    return { id: p.id, name: p.name, acc: p.acc, team: MODES[this.mode].teams ? p.team : -1, bot: !!p.bot, idle: p.idle || undefined, kills: p.kills, deaths: p.deaths, score: Math.floor(p.score), drone: p.run?.lv[U.DRONE] || undefined, color: MODES[this.mode].teams && !this.horde ? MODES[this.mode].sides[p.team].color : p.id === this.gold ? (this.mode === 'bombe' ? BOMB_RED : GOLD) : p.color, carry: p.carry, look: this.shape(p) };
+    return { id: p.id, name: p.name, acc: p.acc, team: MODES[this.mode].teams ? p.team : -1, bot: !!p.bot, idle: p.idle || undefined, kills: p.kills, deaths: p.deaths, score: Math.floor(p.score), drone: p.run?.lv[U.DRONE] || undefined, color: MODES[this.mode].teams && !this.horde ? MODES[this.mode].sides[p.team].color : p.id === this.gold ? (this.mode === 'bombe' ? BOMB_RED : GOLD) : p.color, carry: p.carry, look: this.shape(p), rank: this.party?.placed?.(p), out: this.party?.done && !p.alive || undefined };
   }
 
   private broadcast() {

@@ -17,6 +17,7 @@ import { Items } from './items';
 import { KoopProps } from './koop';
 import { StoryProps } from './story';
 import { Decoys } from './props';
+import { ChestProps } from './truhen';
 import { setFine } from './geo';
 import { buildMap, type MapMesh } from './mapmesh';
 import { painted } from './textures';
@@ -61,7 +62,7 @@ export class View {
   load(map: MapDef, world: World, g: Gfx) {
     const kind = weatherOf(map, g.weather ?? 'map', Date.now()), { def, air } = atWeather(atTime(map, g.time), kind);
     // Vom Menü ins Spiel und zurück bleibt alles stehen, wenn sich nichts geändert hat
-    const key = def.id + kind + JSON.stringify(g); if (key === this.key) { this.corpses.clear(); this.corpses.move(world); this.dead.clear(); for (const f of this.figs.values()) f.dispose(); this.figs.clear(); this.lastPos.clear(); this.setZone(null, 0); this.setLava(null); this.setRing(null); this.decoys.set(undefined); this.story?.reset(); this.koop.update(0, '', undefined, 0, () => null); this.items.update(0, []); this.show(null); return; }
+    const key = def.id + kind + JSON.stringify(g); if (key === this.key) { this.corpses.clear(); this.corpses.move(world); this.dead.clear(); for (const f of this.figs.values()) f.dispose(); this.figs.clear(); this.lastPos.clear(); this.setZone(null, 0); this.setLava(null); this.setRing(null); this.decoys.set(undefined); this.chests?.reset(); this.story?.reset(); this.koop.update(0, '', undefined, 0, () => null); this.items.update(0, []); this.show(null); return; }
     this.key = key; this.ready = false; this.calls = 0; const run = ++this.run;
     this.clear(); this.gfx = g; this.air = air; this.dyn = 1; this.ceil = 1; this.n = 0; this.ema = 16; this.hold = 2; this.low = g.material === 0;
     const r = this.renderer, l = def.look, sc = (this.scene = new THREE.Scene());
@@ -127,14 +128,17 @@ export class View {
       } else this.water = waterMesh(def, g, this.waves);
       sc.add(this.water);
     }
-    if (l.mist !== undefined) for (const [y, o] of [[-15.5, 1], [-11, 0.4], [-7.5, 0.22]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshBasicMaterial({ color: l.mist, transparent: o < 1, opacity: o, depthWrite: o === 1, fog: false })); m.rotation.x = -Math.PI / 2; m.position.y = y; sc.add(m); }
+    if (l.mist !== undefined) for (const [y, o] of l.float ? [[-30, 1], [-25, 0.45], [-20, 0.28], [-16, 0.16]] : [[-15.5, 1], [-11, 0.4], [-7.5, 0.22]]) { const big = l.float ? 900 : 300, m = new THREE.Mesh(new THREE.PlaneGeometry(big, big), new THREE.MeshBasicMaterial({ color: l.mist, transparent: o < 1, opacity: o, depthWrite: o === 1, fog: false })); m.rotation.x = -Math.PI / 2; m.position.y = y; sc.add(m); }
     this.fx = new Effects(g.particles, g.bloom, (x, y, z) => world.floor(x, y, z, 0.01), real ? { sun: new THREE.Color(l.sunColor), fog: sc.fog as THREE.Fog, vents: def.decor.filter((d) => d.kind === 'chimney').map((d) => [d.x, d.y + (d.h ?? 1) + 0.5, d.z, d.s ?? 1]) } : undefined); sc.add(this.fx.group); this.fx.shape = (w) => gunModel(w).round; this.fx.shapeMat = this.figMat; this.items = new Items(); sc.add(this.items.group);
     this.corpses = new Corpses(world, g.particles, sc.fog as THREE.Fog, Math.min(1.1, 0.2 + l.ambientPower * 0.3 + l.sunPower * 0.25)); sc.add(this.corpses.gore.group);
     this.gun = new ViewModel(this.figMat, this.bodyMat); this.cam.add(this.gun.root); sc.add(this.cam);
     this.zone = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })); this.zone.visible = false; sc.add(this.zone);
-    this.ring = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 72, 1, true), new THREE.MeshBasicMaterial({ color: 0xff4a2a, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false })); this.ring.visible = false; sc.add(this.ring);
+    // Unten kräftig, nach oben hin durchsichtig: so bleibt der Himmel frei
+    const wall = new THREE.CylinderGeometry(1, 1, 1, 72, 10, true), fade = new Float32Array(wall.attributes.position.count * 4).fill(1); for (let i = 0; i < fade.length / 4; i++) fade[i * 4 + 3] = (0.5 - wall.attributes.position.getY(i)) ** 1.6; wall.setAttribute('color', new THREE.BufferAttribute(fade, 4));
+    this.ring = new THREE.Mesh(wall, new THREE.MeshBasicMaterial({ color: 0xff4a2a, vertexColors: true, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false })); this.ring.visible = false; sc.add(this.ring);
     this.decoys = new Decoys(this.figMat, g.shadows > 0); sc.add(this.decoys.group);
     this.story = def.story ? new StoryProps(def.story, this.figMat, g.shadows > 0, g.bloom ? 2.2 : 1.15) : null; if (this.story) { sc.add(this.story.group); this.story.onMove = (x, y, z, r) => { this.movers.push({ x, y, z, r }); if (g.shadows === 1) sun.shadow.needsUpdate = true; }; }
+    this.chests = def.chests ? new ChestProps(def.chests, this.figMat, g.shadows > 1, g.bloom ? 2.2 : 1.15) : null; if (this.chests) sc.add(this.chests.group);
     this.koop = new KoopProps(this.figMat, g.shadows > 0, g.bloom ? 2.2 : 1.15); sc.add(this.koop.group);
     this.lava = lavaMesh(sc.fog as THREE.Fog); sc.add(this.lava);
     this.post = View.wantsPost(g) ? new Post(r, g, l.sun, l.sunColor, l.skyHorizon, sun, l.water?.y ?? (l.mist !== undefined ? -6 : 0), air, this.noise, moodOf(def.id, air)) : null; r.autoClear = true;
@@ -190,9 +194,13 @@ export class View {
   private lava!: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   /** eigene Figur von außen (als Gegenstand): ohne Namensschild */ self = -1;
   /** Generator, Roboter, Kanister und Hubschrauber der Koop-Modi */ koop!: KoopProps;
-  private ring!: THREE.Mesh; decoys!: Decoys; /** Tore und Aufgaben der Zombie-Story */ story: StoryProps | null = null;
+  private ring!: THREE.Mesh; decoys!: Decoys; /** Truhen und Beute */ chests: ChestProps | null = null; /** Tore und Aufgaben der Zombie-Story */ story: StoryProps | null = null;
   /** Wand um den Kreis, der enger wird */
-  setRing(o: { x: number; y: number; z: number } | null, r = 1) { this.ring.visible = !!o; if (o) { this.ring.position.set(o.x, o.y + 14, o.z); this.ring.scale.set(r, 40, r); } }
+  setRing(o: { x: number; y: number; z: number } | null, r = 1, big = false) {
+    this.ring.visible = !!o; if (!o) return; const h = big ? 30 : 40; this.ring.position.set(o.x, o.y + (big ? 11 : 14), o.z); this.ring.scale.set(r, h, r);
+    // Der große Kreis ist von weitem nur ein Hauch und wird deutlich, wenn man nah dran oder draußen ist
+    const gap = r - Math.hypot(this.cam.position.x - o.x, this.cam.position.z - o.z); (this.ring.material as THREE.MeshBasicMaterial).opacity = big ? 0.24 + 0.42 * Math.max(0, 1 - Math.max(0, gap) / 30) : 0.4;
+  }
   setLava(y: number | null) { this.lava.visible = y !== null; if (y !== null) { this.lava.position.y = y; this.lava.material.uniforms.time.value = this.time; } }
   setZone(z: { x: number; y: number; z: number; r: number } | null, color: number) { this.zone.visible = !!z; if (z) { this.zone.position.set(z.x, z.y + 0.6, z.z); this.zone.scale.set(z.r, 1.2, z.r); (this.zone.material as THREE.MeshBasicMaterial).color.set(color); } }
 

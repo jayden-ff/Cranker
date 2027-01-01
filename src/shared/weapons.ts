@@ -97,7 +97,7 @@ export const WEAPONS: Weapon[] = [
   { id: 38, key: 'pulsgewehr', name: 'Pulsgewehr', hint: 'Fünf Lichtpulse pro Abzug, fast ohne Streuung', auto: true, rate: 0.34, damage: 17.5, head: 1.5, pellets: 1, spread: 0.014, aimSpread: 0.002, moveSpread: 0.006, near: 30, far: 70, min: 0.65, mag: 35, reload: 1.4, speed: 1, zoom: 0.68, kick: 0.007, range: 120, burst: { n: 5, gap: 0.045 }, sci: true },
 ];
 /** Was Upgrades an der Waffe und am Tempo ändern. Gehört zur Vorhersage, deshalb kennen es Server und Client. */
-export interface Perks { speed: number; rate: number; reload: number; mag: number; /** Schwerkraft, 1 = normal */ grav?: number; /** leer bleibt leer: kein Nachladen */ dry?: boolean; /** eingefroren: keine Taste wirkt */ still?: boolean; /** ohne Waffe: Schießen und Laden bedeuten etwas anderes */ calm?: boolean; /** Cheats: fliegen, Magazin nie leer, Energie immer voll */ fly?: boolean; endless?: boolean; full?: boolean }
+export interface Perks { speed: number; rate: number; reload: number; mag: number; /** Schwerkraft, 1 = normal */ grav?: number; /** leer bleibt leer: kein Nachladen */ dry?: boolean; /** eingefroren: keine Taste wirkt */ still?: boolean; /** ohne Waffe: Schießen und Laden bedeuten etwas anderes */ calm?: boolean; /** Absprung: gleitet, bis man den Boden berührt */ glide?: boolean; /** Cheats: fliegen, Magazin nie leer, Energie immer voll */ fly?: boolean; endless?: boolean; full?: boolean }
 export const NO_PERKS: Perks = { speed: 1, rate: 1, reload: 1, mag: 1 };
 export const magOf = (w: Weapon, k: Perks) => (k.mag === 1 || w.melee ? w.mag : Math.min(250, Math.ceil(w.mag * k.mag)));
 export const PRIMARIES = [0, 1, 2, 3, 4, 20, 21, 22, 23, 24, 25, 16, 18, 33, 28, 29, 30, 31, 36, 37, 38];

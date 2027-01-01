@@ -28,7 +28,7 @@ for (const [k, l] of Object.entries({ gewehr: [0, 6, 7, 17, 31, 33], pistole: [1
 const AIR_URL: Record<Air, string> = { wind: luftWind, wald: luftWald, nacht: luftNacht, meer: luftMeer, halle: luftHalle, hoehle: luftHoehle };
 /** Was man auf jeder Map im Hintergrund hört und wie laut */
 const AIR: Record<MapId, Partial<Record<Air, number>>> = {
-  marktplatz: { wald: 0.5, wind: 0.35 }, freizeitpark: { wald: 0.6, wind: 0.25 }, hafen: { meer: 1 }, dschungel: { wald: 1, nacht: 0.35 }, raumstation: { halle: 1 }, canyon: { wind: 1 }, freibad: { wald: 0.6, meer: 0.3 },
+  himmelsinseln: { wind: 0.9, wald: 0.3 }, weitesland: { wald: 0.8, wind: 0.4 }, marktplatz: { wald: 0.5, wind: 0.35 }, freizeitpark: { wald: 0.6, wind: 0.25 }, hafen: { meer: 1 }, dschungel: { wald: 1, nacht: 0.35 }, raumstation: { halle: 1 }, canyon: { wind: 1 }, freibad: { wald: 0.6, meer: 0.3 },
   daecher: { wind: 0.9 }, winterdorf: { wind: 0.9 }, bahnhof: { halle: 0.7, wind: 0.3 }, burg: { wind: 0.6, wald: 0.4 }, insel: { meer: 0.9, wald: 0.35 }, bergwerk: { hoehle: 1 },
 };
 

@@ -1,21 +1,27 @@
-import { HEIGHT } from './constants';
+import { DT, HEIGHT } from './constants';
 import type { Solid, World } from './collision';
+import { newMove, stepMove } from './movement';
 
 /** Wegenetz für Bots. Wird beim Laden aus der Map-Geometrie berechnet, nichts von Hand gesetzt. */
-export interface NavNode { x: number; y: number; z: number; links: { to: number; cost: number; jump: boolean; /** durchgehender Boden, auch für Räder */ walk?: boolean }[] }
+export interface NavNode { x: number; y: number; z: number; links: { to: number; cost: number; jump: boolean; /** durchgehender Boden, auch für Räder */ walk?: boolean; /** Flug von einem Sprungfeld */ fly?: boolean }[] }
 
 const GRID = 1.5;
+/** Fertige Netze, hängen an der Liste der Körper ihrer Map */
+const BUILT = new WeakMap<Solid[], { pads: boolean; nodes: NavNode[]; cols: Map<number, number[]>; main: number[] }>();
 
 export class Nav {
   nodes: NavNode[] = [];
   /** Knoten, die untereinander alle erreichbar sind */
   main: number[] = [];
   /** Knoten, auf denen gerade eine geschlossene Tür steht */
-  shut: Uint8Array;
+  shut!: Uint8Array;
   private cols = new Map<number, number[]>();
-  private g: Float32Array; private from: Int32Array; private seen: Int32Array; private run = 0;
+  private g!: Float32Array; private from!: Int32Array; private seen!: Int32Array; private run = 0;
 
-  constructor(private w: World, killY: number) {
+  /** pads: Sprungfelder als Wege benutzen. Dafür muss jeder Flug auf festem Boden enden */
+  constructor(private w: World, killY: number, pads = false) {
+    // Dieselbe Map noch einmal (nächste Runde, anderer Raum): das fertige Netz übernehmen. Es ändert sich nach dem Bauen nie, Türen stehen extra in `shut`
+    const old = BUILT.get(w.solids); if (old && old.pads === pads) { this.nodes = old.nodes; this.cols = old.cols; this.main = old.main; this.ready(); return; }
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const s of w.solids) { x0 = Math.min(x0, s.x0); x1 = Math.max(x1, s.x1); z0 = Math.min(z0, s.z0); z1 = Math.max(z1, s.z1); }
     const ax = Math.ceil(x0 / GRID), bx = Math.floor(x1 / GRID), az = Math.ceil(z0 / GRID), bz = Math.floor(z1 / GRID);
@@ -39,9 +45,17 @@ export class Nav {
         }
       }
     }
-    const n = this.nodes.length;
-    this.g = new Float32Array(n); this.from = new Int32Array(n); this.seen = new Int32Array(n); this.shut = new Uint8Array(n);
-    this.main = this.biggestComponent();
+    if (pads) for (const s of w.solids) if (s.pad) this.flight(s, killY);
+    this.ready(); this.main = this.biggestComponent(); BUILT.set(w.solids, { pads, nodes: this.nodes, cols: this.cols, main: this.main });
+  }
+  private ready() { const n = this.nodes.length; this.g = new Float32Array(n); this.from = new Int32Array(n); this.seen = new Int32Array(n); this.shut = new Uint8Array(n); }
+
+  /** Rechnet den Flug von einem Sprungfeld aus. Von dort führt dann nur noch ein Weg weg: in die Luft */
+  private flight(s: Solid, killY: number) {
+    const x = (s.x0 + s.x1) / 2, z = (s.z0 + s.z1) / 2, m = newMove(x, s.y1, z); m.grounded = true; let n = 0;
+    do { stepMove(m, { seq: 0, buttons: 0, yaw: 0, pitch: 0, slot: 0, viewTick: 0 }, this.w, 1); n++; } while (!m.grounded && m.y > killY && n < 360);
+    const to = m.grounded ? this.nearest(m.x, m.y, m.z) : -1; if (to < 0) return;
+    for (let i = Math.ceil((s.x0 - 0.3) / GRID); i * GRID < s.x1 + 0.3; i++) for (let j = Math.ceil((s.z0 - 0.3) / GRID); j * GRID < s.z1 + 0.3; j++) for (const a of this.cols.get(this.key(i, j)) ?? []) if (Math.abs(this.nodes[a].y - s.y1) < 0.2) this.nodes[a].links = [{ to, cost: n * DT * 8, jump: false, fly: true }];
   }
 
   /** Geschlossene Türen sperren die Knoten, auf denen sie stehen. Türen liegen auf dem Raster, vorbei kommt man also nicht */
@@ -97,7 +111,7 @@ export class Nav {
     // Steht der nächste Knoten eine Etage höher, lieber noch einen Ring weiter suchen, sonst läuft man gegen die Wand darunter
     for (let r = 0; r <= 3 && (best < 0 || bd > 2.5); r++) for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) {
       for (const n of this.cols.get(this.key(i + di, j + dj)) ?? []) {
-        if (this.shut[n]) continue; const q = this.nodes[n], dy = q.y - y;
+        if (this.shut?.[n]) continue; const q = this.nodes[n], dy = q.y - y;
         const d = Math.hypot(q.x - x, q.z - z) + (dy > 0.6 ? dy * 4 : -dy * 1.5);
         if (d < bd) { bd = d; best = n; }
       }

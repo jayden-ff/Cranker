@@ -3,7 +3,8 @@ import '@fontsource/barlow/latin-500.css';
 import '@fontsource/barlow/latin-700.css';
 import './style.css';
 import { World } from '../shared/collision';
-import { getMap, isMap, mapFor, MAP_IDS, type MapId } from '../shared/maps';
+import { ROYALE } from '../shared/room';
+import { getMap, isMap, mapFor, MAP_IDS, OWN_MAP, type MapId } from '../shared/maps';
 import { GROUPS, isHorde, isMode, isSolo, MODES, type ModeGroup, type ModeId } from '../shared/modes';
 import { isMob } from '../shared/zombies';
 import { DUCKS } from '../shared/secrets';
@@ -43,7 +44,7 @@ let view = newView(), game: Game | null = null, shown: MapId | null = null, orbi
 sound.volume(S.volume); sound.tune(S.space, S.air); sound.musicVolume(S.music, false);
 
 function newView() { const c = document.createElement('canvas'); $('stage').replaceChildren(c); const v = new View(c, gfxOf(S)); v.look(S.pic, S.flash); v.goal = S.cap || 60; v.onThunder = (far) => { if (game) sound.thunder(far); }; v.onReady = () => ($('loading').hidden = true); return v; }
-/** Die Zombie-Story hat ihre eigene Map, die Tagesaufgabe jeden Tag eine andere */
+/** Zombie-Story, Skyblock und Battle Royale haben ihre eigene Map, die Tagesaufgabe jeden Tag eine andere */
 const stage = () => (pick.mode === 'tag' ? daily(today()).map : mapFor(pick.mode, pick.map));
 /** Wo gespielt wird. Die Modi für einen allein gibt es nicht im Netz */
 const place = (): Where => (isSolo(pick.mode) ? 'local' : pick.where);
@@ -145,11 +146,11 @@ codeBox.oninput = () => lookUp(); codeBox.onkeydown = (e) => { if (e.key === 'En
 $('newroom').onclick = () => { codeBox.value = ''; history.replaceState(null, '', location.pathname); lookUp(); if (shown !== stage()) backdrop(); };
 function where() {
   const z = isHorde(pick.mode), solo = isSolo(pick.mode), w = place(), c = w === 'friends' ? code() : '', known = !!c && !!peek?.mode;
-  $('where').hidden = solo; $('netinfo').hidden = solo || net; $('solonote').hidden = !solo; if (solo) $('solonote').textContent = soloNote(); $('botfield').hidden = z; $('where').querySelector('[data-v=local]')!.textContent = z ? 'Allein' : 'Mit Bots';
+  $('where').hidden = solo; $('netinfo').hidden = solo || net; $('solonote').hidden = !solo; if (solo) $('solonote').textContent = soloNote(); $('botfield').hidden = z || pick.mode === 'royale'; $('where').querySelector('[data-v=local]')!.textContent = z ? 'Allein' : 'Mit Bots';
   $('localopt').hidden = solo || w === 'public' || !!c; $('friendopt').hidden = w !== 'friends'; $('newroom').hidden = !c; document.body.classList.toggle('join', known && !game);
   $('roominfo').classList.toggle('neu', !c); $('roominfo').textContent = !c ? 'Du machst einen Raum auf und bekommst einen Link für deine Freunde.' : c.length < 4 ? 'Der Code hat mindestens 4 Zeichen.' : !peek ? 'Raum wird gesucht'
     : peek.full ? `Raum ${c} ist gerade voll.` : !peek.mode ? `Raum ${c} gibt es noch nicht. Du machst ihn neu auf.` : `${MODES[peek.mode]?.name ?? ''} auf ${isMap(peek.map) ? getMap(peek.map).name : 'einer Map'}. ${peek.names.length ? `Dabei: ${peek.names.join(', ')}` : 'Gerade ist niemand drin.'}`;
-  const fixed = w === 'public' || pick.mode === 'story' || pick.mode === 'tag'; $<HTMLButtonElement>('mapbtn').disabled = fixed; $('mapname').textContent = w === 'public' ? 'legt der Raum fest' : getMap(stage()).name; if (fixed && tab === 'maps') openTab('play');
+  const fixed = w === 'public' || !!OWN_MAP[pick.mode] || pick.mode === 'tag'; $<HTMLButtonElement>('mapbtn').disabled = fixed; $('mapname').textContent = w === 'public' ? 'legt der Raum fest' : getMap(stage()).name; if (fixed && tab === 'maps') openTab('play');
   goLabel(); paintWhere();
 }
 /** Was heute dran ist und was man hier schon geschafft hat */
@@ -331,7 +332,7 @@ async function start() {
     b.disabled = true;
     try {
       if (place() !== 'local' && (await outdated())) { reload(friends ? code() : ''); return; }
-      const conn = place() !== 'local' ? await onlineConn({ name: myName(), token: S.token, primary: S.primary, look: me.d.look, kits: me.kits, room: friends ? code() : null, mode: pick.mode, map: friends ? stage() : null, fill: Math.min(10, pick.bots + 1), skill: pick.skill }) : localConn(tagged(pals.tag, myName()) || 'Du', S.primary, stage(), pick.mode, pick.skill, pick.bots, me.d.look, me.kits, !!acc.me?.admin);
+      const conn = place() !== 'local' ? await onlineConn({ name: myName(), token: S.token, primary: S.primary, look: me.d.look, kits: me.kits, room: friends ? code() : null, mode: pick.mode, map: friends ? stage() : null, fill: Math.min(10, pick.bots + 1), skill: pick.skill }) : localConn(tagged(pals.tag, myName()) || 'Du', S.primary, stage(), pick.mode, pick.skill, pick.mode === 'royale' ? ROYALE - 1 : pick.bots, me.d.look, me.kits, !!acc.me?.admin);
       game = new Game(conn, view, input, hud, sound, S, new Feats(me, sound, S, input.touch)); game.onEnd = (w) => leave(w); let noted: ModeId | null = null; game.onRoom = () => { const m = game?.lobby?.mode; if (m && m !== noted) { noted = m; me.playing(m); } if (!$('menu').hidden) roomPanel(); };
       const g = game; g.onUpdate = () => reload(g.room);
       if (friends) { history.replaceState(null, '', `?raum=${code()}`); if (fresh) hud.note(copied ? 'Raum offen. Der Link für deine Freunde ist kopiert' : `Raum ${code()} ist offen. ${input.touch ? 'Im Menü' : 'Mit Esc'} kannst du den Link kopieren`, 7); }
@@ -374,8 +375,8 @@ function roomPanel() {
   // Nur neu bauen, wenn sich wirklich etwas geändert hat, sonst klappt einem die Auswahl unter der Maus zu
   const key = [boss, r.mode, r.map, r.fill, r.skill, g.room].join(); if (!boss || key === built) return; built = key;
   Object.assign(next, { mode: r.mode, map: MAP_IDS.includes(r.map) ? r.map : pick.map, fill: r.fill, skill: r.skill });
-  const maps = select('Map', MAP_IDS.map((m) => [m, getMap(m).name]), next.map, (v) => (next.map = v as MapId)), bots: HTMLElement[] = [], fits = () => { maps.hidden = next.mode === 'story' || next.mode === 'tag'; for (const b of bots) b.hidden = isSolo(next.mode); };
-  bots.push(range('Mit Bots auffüllen', 1, g.local ? 12 : 10, 1, next.fill, (v) => (v === 1 ? 'aus' : `bis ${v}`), (v) => (next.fill = v)), range('Stärke der Bots', 0, 1, 0.05, next.skill, pc, (v) => (next.skill = v))); fits(); $('hostopts').replaceChildren(modeSelect(fits, g.local), maps, ...bots);
+  const maps = select('Map', MAP_IDS.map((m) => [m, getMap(m).name]), next.map, (v) => (next.map = v as MapId)), bots: HTMLElement[] = [], fits = () => { maps.hidden = !!OWN_MAP[next.mode] || next.mode === 'tag'; for (const b of bots) b.hidden = isSolo(next.mode); bots[0]?.querySelector('input')?.dispatchEvent(new Event('input')); };
+  bots.push(range('Mit Bots auffüllen', 1, g.local ? 12 : 10, 1, next.fill, (v) => (v === 1 ? 'aus' : `bis ${next.mode === 'royale' ? ROYALE : v}`), (v) => (next.fill = v)), range('Stärke der Bots', 0, 1, 0.05, next.skill, pc, (v) => (next.skill = v))); fits(); $('hostopts').replaceChildren(modeSelect(fits, g.local), maps, ...bots);
 }
 /** Modi nach Gruppen sortiert, so findet man in der langen Liste etwas */
 function modeSelect(then: () => void, alone: boolean) { const l = select('Modus', [], '', (v) => { next.mode = v as ModeId; then(); }), s = l.querySelector('select')!; const put = (label: string, l: ModeId[]) => { if (!l.length) return; const o = document.createElement('optgroup'); o.label = label; o.append(...l.map((m) => new Option(MODES[m].name, m))); s.append(o); }; put('Favoriten', me.d.favs.filter((m) => alone || !isSolo(m))); for (const g of Object.keys(GROUPS) as ModeGroup[]) if (g !== 'solo' || alone) put(GROUPS[g], inGroup(g)); s.value = next.mode; return l; }

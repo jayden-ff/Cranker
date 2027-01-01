@@ -4,7 +4,8 @@ import type { Nav } from './nav';
 import type { Player, Room } from './room';
 import { WEAPONS } from './weapons';
 
-export const BOT_NAMES = ['Mika', 'Nova', 'Rocco', 'Juno', 'Kenan', 'Lilly', 'Falke', 'Tarik', 'Zoe', 'Bruno', 'Yuki', 'Emil'];
+export const BOT_NAMES = ['Mika', 'Nova', 'Rocco', 'Juno', 'Kenan', 'Lilly', 'Falke', 'Tarik', 'Zoe', 'Bruno', 'Yuki', 'Emil',
+  'Lotte', 'Samir', 'Pia', 'Anton', 'Mila', 'Jonte', 'Ayla', 'Oskar', 'Frieda', 'Levi', 'Nele', 'Hakan', 'Ida', 'Theo', 'Romy', 'Piet'];
 
 /** Ein Bot erzeugt dieselben Eingaben wie ein Mensch. Er hat keine Sonderrechte in der Simulation. */
 export class Bot {
@@ -32,7 +33,7 @@ export class Bot {
   reset(yaw: number) { this.path = []; this.i = 0; this.target = null; this.yaw = yaw; this.pitch = 0; this.seenFor = 0; }
 
   cmd(me: Player, room: Room, nav: Nav): Cmd {
-    const m = me.move; let b = 0;
+    const m = me.move; let b = 0; if (me.perks.glide && !m.grounded) return this.glide(me, room);
     this.think -= DT; this.hold -= DT;
     if (this.think <= 0) { this.think = 0.18 + this.rnd() * 0.12; this.pick(me, room); }
     const t = this.target && this.target.alive ? this.target : null;
@@ -51,7 +52,7 @@ export class Bot {
     this.fresh -= DT;
     if (this.fresh <= 0 && (!t || room.shy(me, t))) { this.fresh = 1.5 + this.rnd(); if (room.botGoal(me)?.live) this.i = this.path.length; }
     if (this.i >= this.path.length) this.route(me, room, nav);
-    let tx = m.x, tz = m.z, ty = m.y, jump = false;
+    let tx = m.x, tz = m.z, ty = m.y, jump = false, fly = false;
     if (this.i < this.path.length) {
       let n = nav.nodes[this.path[this.i]];
       while (Math.hypot(n.x - m.x, n.z - m.z) < 0.75 && Math.abs(n.y - m.y) < 1.2) {
@@ -60,7 +61,7 @@ export class Bot {
         n = nav.nodes[this.path[this.i]];
       }
       tx = n.x; ty = n.y; tz = n.z;
-      if (this.i > 0) { const p = nav.nodes[this.path[this.i - 1]]; jump = p.links.some((l) => l.jump && l.to === this.path[this.i]); }
+      if (this.i > 0) { const p = nav.nodes[this.path[this.i - 1]]; const l = p.links.find((o) => o.to === this.path[this.i]); jump = !!l?.jump; fly = !!l?.fly; }
     }
 
     // Blick
@@ -153,7 +154,16 @@ export class Bot {
       const sp = Math.hypot(m.vx, m.vz), fl = room.world.floor(m.x + m.vx / sp, m.y + 0.3, m.z + m.vz / sp);
       if (fl < room.map.killY) b |= Btn.JUMP;
     }
+    // Auf einem Flug vom Sprungfeld nicht lenken, sonst landet man daneben
+    if (fly && !m.grounded) b &= ~(Btn.F | Btn.B | Btn.L | Btn.R | Btn.JUMP | Btn.CROUCH | Btn.DASH);
     return { seq: ++this.seq, buttons: b, yaw: this.yaw, pitch: clamp(this.pitch, -1.5, 1.5), slot: me.gun.ammo[0] === 0 && t && dist < 20 ? 1 : 0, viewTick: room.tick };
+  }
+
+  /** Absprung: direkt zur ausgesuchten Truhe steuern */
+  private glide(me: Player, room: Room): Cmd {
+    const m = me.move, g = room.botGoal(me), dx = (g?.x ?? 0) - m.x, dz = (g?.z ?? 0) - m.z, d = Math.hypot(dx, dz), turn = 3 * DT, want = Math.atan2(-dx, -dz);
+    this.yaw = wrapAngle(this.yaw + clamp(wrapAngle(want - this.yaw), -turn, turn)); this.path = []; this.i = 0;
+    return { seq: ++this.seq, buttons: d > 2.5 && Math.abs(wrapAngle(want - this.yaw)) < 1 && Math.hypot(m.vx, m.vz) < d * 1.6 ? Btn.F : 0, yaw: this.yaw, pitch: 0, slot: 0, viewTick: room.tick };
   }
 
   /** Einzelschüsse: schwache Bots drücken langsamer ab, als die Waffe könnte */
