@@ -413,6 +413,7 @@ export class Room {
   private shoot(p: Player, c: Cmd) {
     p.shield = 0; p.late = clamp(this.tick - c.viewTick, 0, 12);
     const w = held(p.gun), m = p.move; this.tally!.shot(p, w.id);
+    for (const o of this.players.values()) if (o.bot && o.alive) o.bot.hear(o, p, !!w.quiet, this);
     // erst nach dem Schuss wirken lassen, damit die Schusslinie stimmt
     const back = () => recoilPush(m, c.yaw, c.pitch, w);
     const [ox, oy, oz] = eyeOf(m, c.yaw);
@@ -589,6 +590,7 @@ export class Room {
     if (o !== by) this.tally!.hit(by, w, Math.min(d, o.hp));
     o.hp -= d; o.hurtAgo = 0;
     if (WEAPONS[w]?.slow) o.move.slow = Math.max(o.move.slow, WEAPONS[w].slow!);
+    if (!by.mob) o.bot?.hurt(o, by, this);
     if (o !== by) by.events.push({ e: 'hit', id: o.id, dmg: Math.round(d), head, x: r2(x), y: r2(y), z: r2(z) });
     o.events.push({ e: 'hurt', from: by.id, dmg: Math.round(d), x: r2(by.move.x), z: r2(by.move.z) });
     if (o.hp <= 0 && !this.horde?.saved(o) && !this.party?.saved?.(o, by)) this.kill(o, by, w, head);

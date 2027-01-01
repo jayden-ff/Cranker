@@ -3,7 +3,7 @@ import type { Player } from './room';
 import { WEAPONS } from './weapons';
 
 /** Stand der Waffenwerte. Nach jeder Änderung an der Balance um eins erhöhen, dann zählt die Datenbank getrennt weiter. */
-export const BALANCE = 2;
+export const BALANCE = 3;
 /** Kürzere Runden sagen nichts aus */
 const MIN_SECS = 30;
 

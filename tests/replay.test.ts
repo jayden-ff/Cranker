@@ -41,7 +41,7 @@ it('am Ende sehen alle denselben besten Abschuss, Menschen gehen vor Bots', () =
 });
 
 it('Aufnahme läuft durch und zielt dabei auf den Getroffenen', () => {
-  const g = raum('ffa', 6), a = g.join('A'); for (let i = 0; i < 6000 && a.clips.length < 6; i++) g.run(1);
+  const g = raum('ffa', 6), a = g.join('A'); for (let i = 0; i < 24000 && a.clips.length < 6; i++) { g.room.time = 99; for (const p of g.room.players.values()) p.kills = p.score = 0; g.run(1); } // die Runde darf nicht enden, sonst käme der beste Abschuss dazwischen
   expect(a.clips.length).toBe(6); let near = 0;
   for (const c of a.clips) {
     const r = new Reel(c); let n = 0, seen = 0;
