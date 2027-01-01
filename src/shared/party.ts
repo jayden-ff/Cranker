@@ -22,7 +22,10 @@ export interface Goal { x: number; y: number; z: number; r: number; p: number; l
  * Die Modi laufen nur auf dem Server. Was die Vorhersage im Browser wissen muss, geht über Room.rules.
  */
 export interface Rules {
-  enter?(p: Player): void;
+  /** back = war in dieser Runde schon da und kommt nur zurück */
+  enter?(p: Player, back?: boolean): void;
+  /** Steigt jemand mitten in der Runde ein: muss er erst zusehen? before = hatte hier schon einen Platz und lebte da noch oder nicht */
+  waits?(before: { alive: boolean } | undefined): boolean;
   /** Waffen beim Einstieg */
   arm?(p: Player): GunState | null;
   /** anderer Platz zum Einsteigen als die Startpunkte */
@@ -281,7 +284,7 @@ function ice(r: Room): Rules {
 
 // ---- Letzter übrig ----
 
-export const RING = { WAIT: 6, SHRINK: 55, END: 3, PAUSE: 3.5, HURT: 6 };
+export const RING = { WAIT: 6, SHRINK: 55, END: 3, PAUSE: 3.5, HURT: 6, /** danach steigt erst zur nächsten Runde ein, wer neu ist */ LATE: 20 };
 export const ringR = (l: { r: number; t: number }, ahead = 0) => lerp(l.r, RING.END, clamp((l.t + ahead - RING.WAIT) / RING.SHRINK, 0, 1));
 function lastOne(r: Room, _nav: Nav, rnd: () => number): Rules {
   let t = 0, pause = 0, tick = 0, c = r.map.zones[0], size = 0;
@@ -289,6 +292,8 @@ function lastOne(r: Room, _nav: Nav, rnd: () => number): Rules {
   const start = () => { t = 0; c = r.map.zones[Math.floor(rnd() * r.map.zones.length)]; size = Math.max(...r.map.spawns.map((s) => Math.hypot(s.x - c.x, s.z - c.z))) + 6; }; start();
   const ring = () => ({ x: c.x, y: c.y, z: c.z, r: size, t }), away = (p: Player) => Math.hypot(p.move.x - c.x, p.move.z - c.z);
   return {
+    // Neu verbinden gibt kein zweites Leben, und wer spät dazukommt, erbt nicht den Sieg
+    waits: (before) => pause <= 0 && (before ? !before.alive : t > RING.LATE),
     died(o) { o.respawn = 9999; },
     scored(by) { by.score++; },
     hurt: (_o, _by, d) => (pause > 0 ? -1 : d),
@@ -296,7 +301,9 @@ function lastOne(r: Room, _nav: Nav, rnd: () => number): Rules {
       if (pause > 0) { if ((pause -= dt) <= 0) { start(); for (const p of r.players.values()) r.spawn(p); r.touch(); } return; }
       t += dt; tick -= dt;
       if (tick <= 0) { tick = 0.5; const now = ringR(ring()); for (const p of r.players.values()) if (p.alive && away(p) > now) { p.hp -= RING.HURT; p.hurtAgo = 0; p.events.push({ e: 'hurt', from: p.id, dmg: RING.HURT, x: p.move.x, z: p.move.z }); if (p.hp <= 0) r.kill(p, null, BY_RING, false); } }
-      const l = [...r.players.values()], up = l.filter((p) => p.alive); if (l.length < 2 || up.length > 1) return;
+      const l = [...r.players.values()], up = l.filter((p) => p.alive); if (up.length > 1) return;
+      // Allein gibt es nichts zu gewinnen: der Kreis wartet, bis jemand dazukommt
+      if (l.length < 2 && up.length) { if (t > RING.WAIT) { t = 0; r.touch(); } return; }
       if (up[0]) up[0].score += 3; pause = RING.PAUSE; r.news('solo', up[0]?.id ?? 0);
     },
     goal(me) { const now = ringR(ring()); return away(me) > now * 0.8 || now < 15 ? { ...c, r: now * 0.6, p: 1, live: away(me) > now * 0.9 } : null; },
