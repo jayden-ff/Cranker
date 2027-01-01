@@ -4,7 +4,7 @@ import type { MapDef } from '../../shared/maps';
 import { rng } from '../../shared/math';
 import type { Gfx } from '../settings';
 import { drawDecor, glows, PARTY } from './deko';
-import { Parts } from './geo';
+import { Parts, tight } from './geo';
 import { wearMap, wearParts, type Mirror } from './realism';
 import { makeSurface } from './textures';
 
@@ -217,7 +217,7 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
           bulbs2.add(new THREE.CylinderGeometry(s * 0.62, s * 0.62, w * 0.94, 24, 1, true), c, x, y, z, 0, 0, at);
           for (let k = 0; k < 7; k++) deco.add(new THREE.TorusGeometry(s * 0.97, 0.13, 8, 32), k % 3 ? 0x5a636a : 0xe9edf0, x + (k / 6 - 0.5) * w * 0.96, y, z, 0, at, 0);
         }
-        for (const [q, m] of [[p, plain], [l, shine]] as const) if (!q.empty) { const geo = q.build(); trash.push(geo); o.add(new THREE.Mesh(geo, m)); }
+        for (const [q, m] of [[p, plain], [l, shine]] as const) if (!q.empty) { const geo = tight(q.build()); trash.push(geo); o.add(new THREE.Mesh(geo, m)); }
         const holder = new THREE.Group(); holder.position.set(x, y, z); holder.rotation.y = at || rot; holder.add(o); group.add(holder); spin.push({ o, speed: at ? 0.5 : d.kind === 'windrad' ? 0.35 : 0.07, axis: 'z' });
         break;
       }
@@ -260,7 +260,7 @@ export function buildMap(map: MapDef, g: Gfx, aniso: number, noise: THREE.Textur
       }
     }
   }
-  for (const [p, m] of [[deco, plain], [bulbs, glow], [bulbs2, shine]] as const) if (!p.empty) { const geo = p.build(), mesh = new THREE.Mesh(geo, m); mesh.renderOrder = -2; mesh.castShadow = m === plain; mesh.receiveShadow = m === plain; group.add(mesh); trash.push(geo); }
+  for (const [p, m] of [[deco, plain], [bulbs, glow], [bulbs2, shine]] as const) if (!p.empty) { const geo = tight(p.build()), mesh = new THREE.Mesh(geo, m); mesh.renderOrder = -2; mesh.castShadow = m === plain; mesh.receiveShadow = m === plain; group.add(mesh); trash.push(geo); }
   return { group, spin, dispose() { for (const t of trash) t.dispose(); } };
 }
 

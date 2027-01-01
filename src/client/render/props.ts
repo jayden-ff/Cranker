@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PROPS } from '../../shared/looks';
-import { isFine, Parts } from './geo';
+import { isFine, Parts, tight } from './geo';
 
 const cache = new Map<string, THREE.BufferGeometry>();
 /** Form eines Gegenstands zum Verstecken. Reihenfolge wie PROPS in looks.ts, der Boden liegt bei y = 0. */
@@ -23,7 +23,7 @@ export function propGeometry(i: number): THREE.BufferGeometry {
   } else {
     const c = 0xb98d5a, t = 0xd9c39a; p.box(c, 0.92, 0.5, 0.8, 0, 0.25, 0).box(t, 0.1, 0.505, 0.805, 0, 0.25, 0).box(0xa87c4c, 0.6, 0.4, 0.56, -0.08, 0.7, 0.03, 0, 0.35, 0).box(t, 0.08, 0.405, 0.565, -0.08, 0.7, 0.03, 0, 0.35, 0);
   }
-  cache.set(key, (g = p.build())); return g;
+  cache.set(key, (g = tight(p.build()))); return g;
 }
 
 /** Die herumstehenden Gegenstände, unter denen man sich versteckt. Ein Draw-Call pro Art. */

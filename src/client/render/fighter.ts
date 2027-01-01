@@ -6,7 +6,7 @@ import type { RemoteState } from '../../shared/protocol';
 import { WEAPONS } from '../../shared/weapons';
 import { kitShapes } from './attachments';
 import { gunGeometry, MUZZLE } from './guns';
-import { isFine, Parts, setFine } from './geo';
+import { isFine, Parts, setFine, tight } from './geo';
 import { MOVING } from './temporal';
 
 /**
@@ -454,14 +454,14 @@ function geometry(color: number, look: number, near: boolean) {
   const was = isFine(); if (!near) setFine(false);
   const s = new Skin(), t = tint(color);
   if (isMob(look)) zombie(s, look & 15, color, (look & BROKEN) !== 0); else { OUTFITS[outfitOf(look)](s, t); s.on(B.CHEST).tube(BLACK, KNIT, [[1.36, 0.085, 0.085], [1.45, 0.07, 0.078, 0, -0.004], [1.5, 0.07, 0.078]]); s.on(B.HEAD); HEADS[headOf(look)](s, t); BACKS[backOf(look)](s, t); }
-  g = s.build(); setFine(was); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.5);
+  g = tight(s.build()); setFine(was); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.5);
   // Online kommen immer neue Leute vorbei: die ältesten Formen wieder freigeben. Wird eine noch benutzt, lädt sie einfach neu.
   if (cache.size >= 90) { const old = cache.keys().next().value!; cache.get(old)!.dispose(); cache.delete(old); }
   cache.set(key, g); return g;
 }
 /** Einzelner Helm, weiß: die Farbe kommt pro Instanz dazu */
 export function looseHelmet() {
-  const w = 0xffffff, t: Tint = { main: w, deep: w, pale: w, glow: w, skin: w }, s = new Skin().on(0); HEADS[0](s, t); const g = s.build(); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); return g.translate(0, -1.6, 0);
+  const w = 0xffffff, t: Tint = { main: w, deep: w, pale: w, glow: w, skin: w }, s = new Skin().on(0); HEADS[0](s, t); const g = s.build(); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); return tight(g).translate(0, -1.6, 0);
 }
 /** Kurze Waffen und das Messer: beide Hände am Griff */
 export const short = (weapon: number) => MUZZLE[weapon] < 0.45 || !!WEAPONS[weapon].melee;
