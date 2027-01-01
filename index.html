@@ -46,24 +46,18 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
 <main id="menu">
   <div id="lobby">
     <h1>Cranker</h1>
-    <div class="seg" id="groups" role="radiogroup" aria-label="Art der Modi"></div>
     <div id="modes" role="radiogroup" aria-label="Spielmodus"></div>
-    <div id="setup">
-      <div class="seg" id="where" role="radiogroup" aria-label="Spielart"><button role="radio" data-v="friends">Mit Freunden</button><button role="radio" data-v="public">Öffentlich</button><button role="radio" data-v="local">Mit Bots</button></div>
-      <p id="solonote" class="note" hidden></p>
-      <p id="netinfo" class="note"></p>
-      <div id="localopt" class="pair"><label class="field" id="botfield"><span>Bots</span><output for="bots"></output><input type="range" id="bots" min="0" max="11"></label><label class="field"><span>Stärke</span><output for="skill"></output><input type="range" id="skill" min="0" max="1" step="0.05"></label></div>
-      <div id="friendopt" hidden><p id="roominfo" class="note" role="status"></p><div class="field"><label for="roomcode">Raum-Code</label><button id="newroom" hidden>Lieber eigenen Raum</button><input id="roomcode" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="leer lassen für neuen Raum"></div></div>
-    </div>
+    <button id="more" data-tab="modes" aria-expanded="false"></button>
     <div id="room" hidden><div id="roomhead"><h2 id="roomname"></h2><button id="invite">Link kopieren</button></div>
       <ul id="crew" aria-label="Spieler im Raum"></ul><button id="swap" hidden>Seite wechseln</button>
       <div id="roomvote" hidden></div><div id="hostopts" class="opts"></div><button id="restart" hidden>Neue Runde starten</button><p id="roomnote" class="note"></p></div>
   </div>
   <p id="loading" role="status" hidden>Map wird aufgebaut</p>
   <nav aria-label="Menü"><button data-tab="shop" aria-expanded="false">Profil<b id="levelname"></b></button><button data-tab="arms" aria-expanded="false">Arsenal<b id="armname"></b></button><button id="friendbtn" data-tab="pals" data-n="" aria-expanded="false">Freunde<b id="friendcount" hidden></b></button><button data-tab="top" aria-expanded="false">Rangliste</button><button data-tab="gfx" aria-expanded="false">Grafik</button><button data-tab="ctl" aria-expanded="false">Steuerung</button></nav>
-  <div id="maps" role="radiogroup" aria-label="Map"></div>
   <div id="sheet" hidden>
     <header><h2 id="sheettitle"></h2><button data-tab="play">Zurück</button></header>
+    <section data-panel="modes" hidden><div class="seg" id="groups" role="radiogroup" aria-label="Art der Modi"></div><div id="allmodes" class="tiles" role="radiogroup" aria-label="Spielmodus"></div></section>
+    <section data-panel="maps" hidden><div id="maps" class="tiles" role="radiogroup" aria-label="Map"></div></section>
     <section data-panel="arms" id="bench" hidden>
       <div id="gunbar"><button id="gunprev" aria-label="Vorige Waffe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2L6 12l11 10z"/></svg></button><button id="gunswap" aria-controls="gunlist" aria-expanded="false">Andere Waffe</button><button id="gunnext" aria-label="Nächste Waffe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2l11 10L7 22z"/></svg></button></div>
       <div id="gunlist" hidden><h3>Hauptwaffe</h3><div id="guns" class="rack" role="radiogroup" aria-label="Hauptwaffe"></div>
@@ -105,7 +99,15 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
   <div id="launch">
     <p id="error" role="alert"></p>
     <div id="nameplate"><label for="name">Dein Name</label><input id="name" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Spieler"><button id="accbtn" data-tab="acc" aria-expanded="false" hidden>Anmelden</button></div>
-    <button id="go"><span id="golabel">Spielen</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 1l19 11L4 23z"/></svg></button>
+    <div id="setup">
+      <div class="seg" id="where" role="radiogroup" aria-label="Spielart"><button role="radio" data-v="friends">Mit Freunden</button><button role="radio" data-v="public">Öffentlich</button><button role="radio" data-v="local">Mit Bots</button></div>
+      <p id="solonote" class="note" hidden></p>
+      <p id="netinfo" class="note"></p>
+      <div id="localopt" class="pair"><label class="field" id="botfield"><span>Bots</span><output for="bots"></output><input type="range" id="bots" min="0" max="11"></label><label class="field"><span>Stärke</span><output for="skill"></output><input type="range" id="skill" min="0" max="1" step="0.05"></label></div>
+      <div id="friendopt" hidden><p id="roominfo" class="note" role="status"></p><div class="field"><label for="roomcode">Raum-Code</label><button id="newroom" hidden>Lieber eigenen Raum</button><input id="roomcode" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Raum-Code" placeholder="Code, oder leer für neuen Raum"></div></div>
+    </div>
+    <button id="mapbtn" data-tab="maps" aria-expanded="false">Map: <b id="mapname"></b></button>
+    <button id="go"><span id="golabel"><span id="gotext">Spielen</span><small id="gowhat"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 1l19 11L4 23z"/></svg></button>
     <button id="quit" hidden>Runde verlassen</button>
   </div>
 </main>
