@@ -1,6 +1,7 @@
 import { backOf, BACKS, cleanLook, HEADS, headOf, OUTFITS, outfitOf, type Look } from '../shared/looks';
 import { CHARMS, cleanKit, decoOf, DECOS, FINISHES, GOLD_SKIN, PARTS, partOf, SKINS, skinOf, SLOTS, TRACERS, withDeco, withPart, withSkin, type Need } from '../shared/kits';
 import { getMap, isMap, MAP_IDS, type MapId } from '../shared/maps';
+import { isMode, type ModeId } from '../shared/modes';
 import { keyMode, lowWins } from '../shared/solo';
 import { DUCKS, DUCKS_PER_MAP } from '../shared/secrets';
 import { WEAPONS } from '../shared/weapons';
@@ -16,13 +17,13 @@ const JOBS: Job[] = [
 ];
 export const JOB_XP = 150, DUCK_XP = 60, NEST_XP = 200, PLACE_XP = 80;
 const bits = (n: number) => { let k = 0; for (; n; n &= n - 1) k++; return k; };
-export interface Data { xp: number; look: number; rounds: number; wins: number; kills: number; deaths: number; heads: number; streak: number; shots: number; hits: number; jobs: [number, number][]; next: number; /** weiteste Zombie-Welle */ wave: number; /** so oft die Zombie-Story geschafft */ story: number; taught: boolean; tricks: boolean; /** Abzeichen und wie oft */ badges: Record<string, number>; /** gefundene Enten pro Map, ein Bit je Ente */ ducks: Record<string, number>; /** entdeckte geheime Orte pro Map, ein Bit je Ort */ places: Record<string, number>; /** Abschüsse und Kopftreffer pro Waffe */ guns: Record<string, [number, number]>; /** Bestwert und beste Medaille (0 bis 3) der Modi für einen allein, Namen siehe bestKey */ best: Record<string, [number, number]>; /** gewählte Aufsätze und Skins pro Waffe, siehe kits.ts */ kits: Record<string, number> }
+export interface Data { xp: number; look: number; rounds: number; wins: number; kills: number; deaths: number; heads: number; streak: number; shots: number; hits: number; jobs: [number, number][]; next: number; /** weiteste Zombie-Welle */ wave: number; /** so oft die Zombie-Story geschafft */ story: number; taught: boolean; tricks: boolean; /** Abzeichen und wie oft */ badges: Record<string, number>; /** gefundene Enten pro Map, ein Bit je Ente */ ducks: Record<string, number>; /** entdeckte geheime Orte pro Map, ein Bit je Ort */ places: Record<string, number>; /** Abschüsse und Kopftreffer pro Waffe */ guns: Record<string, [number, number]>; /** Bestwert und beste Medaille (0 bis 3) der Modi für einen allein, Namen siehe bestKey */ best: Record<string, [number, number]>; /** gewählte Aufsätze und Skins pro Waffe, siehe kits.ts */ kits: Record<string, number>; /** Lieblingsmodi */ favs: ModeId[]; /** wann man einen Modus zuletzt gespielt hat, Sekunden seit 1970 */ played: Record<string, number> }
 
 /** Wo der Fortschritt liegt: ohne Konto hier, mit Konto siehe account.ts */
 export interface Disk { read(): string | null; write(json: string): void }
 export const GUEST = 'cranker.profil';
 export const guestDisk: Disk = { read: () => localStorage.getItem(GUEST), write: (s) => localStorage.setItem(GUEST, s) };
-export const blank = (): Data => ({ xp: 0, look: 0, rounds: 0, wins: 0, kills: 0, deaths: 0, heads: 0, streak: 0, shots: 0, hits: 0, jobs: [[0, 0], [1, 0], [2, 0]], next: 3, wave: 0, story: 0, taught: false, tricks: false, badges: {}, ducks: {}, places: {}, guns: {}, best: {}, kits: {} });
+export const blank = (): Data => ({ xp: 0, look: 0, rounds: 0, wins: 0, kills: 0, deaths: 0, heads: 0, streak: 0, shots: 0, hits: 0, jobs: [[0, 0], [1, 0], [2, 0]], next: 3, wave: 0, story: 0, taught: false, tricks: false, badges: {}, ducks: {}, places: {}, guns: {}, best: {}, kits: {}, favs: [], played: {} });
 export const MEDAL_XP = [0, 60, 120, 250];
 const beats = (key: string, a: number, b: number) => (lowWins(keyMode(key)) ? a < b : a > b);
 /** Name eines Bestwerts, wie ihn bestKey baut */
@@ -44,6 +45,8 @@ export function merge(base: Partial<Data>, mine: Data, theirs: Partial<Data>, ke
   for (const k of keys(mine.guns, t.guns)) out.guns[k] = [0, 1].map((i) => add(b.guns[k]?.[i], mine.guns[k]?.[i], t.guns[k]?.[i])) as [number, number];
   for (const k of keys(mine.best, t.best)) { const x = mine.best[k], y = t.best[k]; out.best[k] = x && y ? [beats(k, x[0], y[0]) ? x[0] : y[0], Math.max(x[1], y[1])] : [...(x ?? y)!]; }
   for (const k of keys(mine.kits, t.kits)) { const v = mineWins(b.kits[k], mine.kits[k], t.kits[k]) ? mine.kits[k] : t.kits[k]; if (v) out.kits[k] = v; }
+  const changed = (m: ModeId) => mine.favs.includes(m) !== b.favs.includes(m); out.favs = [...new Set([...t.favs, ...mine.favs])].filter((m) => (changed(m) ? mine : t).favs.includes(m));
+  for (const k of keys(mine.played, t.played)) out.played[k] = Math.max(mine.played[k] ?? 0, t.played[k] ?? 0);
   out.look = mineWins(b.look, mine.look, t.look) ? mine.look : t.look;
   const jobs = mineWins([b.jobs, b.next], [mine.jobs, mine.next], [t.jobs, t.next]) ? mine : t; out.jobs = structuredClone(jobs.jobs); out.next = jobs.next;
   return out;
@@ -78,6 +81,8 @@ export class Profile {
       for (const [k, v] of Object.entries(this.d.guns)) if (!WEAPONS[Number(k)] || !Array.isArray(v) || v.length !== 2 || !v.every((n) => Number.isFinite(n) && n >= 0)) delete this.d.guns[k];
       for (const [k, v] of Object.entries(this.d.best)) if (!KEY.test(k) || !Array.isArray(v) || v.length !== 2 || !(v[0] >= 0) || ![0, 1, 2, 3].includes(v[1])) delete this.d.best[k];
       for (const [k, v] of Object.entries(this.d.kits)) { const w = WEAPONS[Number(k)], c = w ? this.owned(w.id, cleanKit(w, v)) : 0; if (c) this.d.kits[k] = c; else delete this.d.kits[k]; }
+      this.d.favs = Array.isArray(this.d.favs) ? [...new Set(this.d.favs.filter(isMode))] : [];
+      for (const [k, n] of Object.entries(this.d.played)) if (!isMode(k) || !(n > 0)) delete this.d.played[k];
       this.d.look = cleanLook(this.d.look); if (!(this.d.xp >= 0)) this.d.xp = 0;
       if (![HEADS[headOf(this.d.look)], BACKS[backOf(this.d.look)], OUTFITS[outfitOf(this.d.look)]].every((l) => this.has(l))) this.d.look = 0;
     } catch { /* neu anfangen */ }
@@ -109,6 +114,11 @@ export class Profile {
     const was = this.level; this.d.xp += xp; const now = this.level;
     if (now > was) this.onLevel(now, [...[...HEADS, ...OUTFITS, ...BACKS].filter((l) => l.level > was && l.level <= now).map((l) => l.name), ...([['Skin', SKINS], ['Oberfläche', FINISHES], ['Anhänger', CHARMS], ['Leuchtspur', TRACERS]] as const).flatMap(([k, l]) => l.filter((s) => s.level && s.level > was && s.level <= now).map((s) => `${k} ${s.name}`))]);
   }
+
+  // ---- Modi ----
+  isFav(m: ModeId) { return this.d.favs.includes(m); }
+  toggleFav(m: ModeId) { this.d.favs = this.isFav(m) ? this.d.favs.filter((f) => f !== m) : [...this.d.favs, m]; this.save(); }
+  playing(m: ModeId) { this.d.played[m] = Math.floor(Date.now() / 1000); this.save(); }
 
   // ---- Allein ----
   /** Ergebnis eintragen. xp gibt es nur für Medaillen, die man hier noch nicht hatte */
