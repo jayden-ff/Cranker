@@ -153,10 +153,9 @@ export class Room {
     };
     this.players.set(id, p); const old = bot ? undefined : this.lobby.find(seat, token);
     if (this.horde) this.horde.enter(p); else if (!bot) this.plain(p);
-    if (!bot) this.lobby.joined(p); this.party?.enter?.(p); this.spawn(p);
-    if (this.lobby.fallen(p, old)) { p.alive = false; p.hp = 0; p.respawn = 1; }
-    // Letzter übrig: neu verbinden gibt kein zweites Leben
-    else if (this.mode === 'letzter' && old && !old.alive) { p.alive = false; p.hp = 0; p.respawn = 9999; }
+    if (!bot) this.lobby.joined(p); this.party?.enter?.(p, !!old); this.spawn(p);
+    if (this.lobby.fallen(p, old)) { p.alive = false; p.hp = 0; p.respawn = 1; this.horde?.mission?.out(p); }
+    else if (this.party?.waits?.(old)) { p.alive = false; p.hp = 0; p.respawn = 9999; }
     if (!bot) {
       this.fillBots();
       this.msg(p, { t: 'welcome', id, map: this.map.id as MapId, mode: this.mode, tick: this.tick, room: this.opt.id });

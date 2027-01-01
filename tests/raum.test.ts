@@ -50,6 +50,20 @@ describe('Raum', () => {
     const z = raum('zombies'), c = z.join('C', 'c'); const d = z.join('D', 'd'); c.say({ t: 'pick', i: 0 }); d.say({ t: 'pick', i: 0 }); z.run(150); expect(z.room.horde!.wave).toBe(1); const lv = [...c.p.run!.lv];
     c.p.alive = false; c.p.hp = 0; z.room.leave(c.p.id); z.run(2); const c2 = z.join('C', 'c'); expect(c2.p.run!.lv).toEqual(lv); expect(c2.p.alive).toBe(false);
   });
+  it('Team gegen Bots: neu verbinden bringt keine Leben und holt keinen zurück, der raus ist', () => {
+    const g = raum('sturm'), a = g.join('A', 'a'); g.join('B', 'b'); const n = () => g.room.koop!.lives, was = n(); g.room.leave(a.p.id); const a2 = g.join('A', 'a'); expect(n()).toBe(was); g.join('C', 'c'); expect(n()).toBeGreaterThan(was);
+    const s = JSON.parse(JSON.stringify(g.room.lobby.save())) as Saved; s.koop!.lives = 2; const h = raum('sturm', {}, s); h.join('A', 'a'); expect(h.room.koop!.lives).toBe(2);
+    g.room.koop!.lives = 0; g.room.kill(a2.p, null, 0, false); expect(a2.p.respawn).toBeGreaterThan(100); g.room.leave(a2.p.id); expect(g.join('A', 'a').p.alive).toBe(false);
+  });
+  it('Letzter übrig: spät dazukommen heißt zusehen, und wer allein übrig und raus ist, hängt nicht fest', () => {
+    const g = raum('letzter', { fill: 1 }), a = g.join('A', 'a'), b = g.join('B', 'b'); g.run(30); expect(g.join('C', 'c').p.alive).toBe(true); g.run(30 * 25); [a, b].forEach((x) => { x.p.hp = 100; }); const d = g.join('D', 'd'); expect(d.p.alive).toBe(false);
+    for (const p of people(g.room)) if (p !== a.p) g.room.leave(p.id); g.room.kill(a.p, null, 0, false); g.run(150); expect(a.p.alive).toBe(true); expect(a.p.score).toBe(0);
+    // allein zieht sich der Kreis nicht zu
+    g.run(30 * 90); expect(a.p.deaths).toBe(1);
+  });
+  it('Flucht: neu verbinden verkürzt die Wartezeit nicht', () => {
+    const g = raum('flucht'), a = g.join('A', 'a'); g.join('B', 'b'); while (g.room.horde!.pause > 0) g.run(1); a.p.alive = false; a.p.hp = 0; g.room.leave(a.p.id); const a2 = g.join('A', 'a'); expect(a2.p.alive).toBe(false); expect(a2.p.respawn).toBeGreaterThan(5);
+  });
   it('übersteht einen Neustart des Servers in jedem Modus', () => {
     for (const m of MODE_IDS) {
       const g = raum(m), a = g.join('A', 'a'); a.say({ t: 'pick', i: 0 }); g.run(200); a.p.kills = 3; const s = JSON.parse(JSON.stringify(g.room.lobby.save())) as Saved, h = raum(s.mode, { map: s.map, seed: 9 }, s), b = h.join('A', 'a');

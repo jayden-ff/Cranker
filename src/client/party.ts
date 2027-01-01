@@ -53,7 +53,7 @@ export function partyNews(e: Extract<GameEvent, { e: 'mode' }>, me: number, name
   else if (e.k === 'thaw') { if (e.id === me) { hud.note(e.n ? `${name(e.n)} hat dich aufgetaut` : 'Du bist aufgetaut', 1.8); sound.release(); } else if (e.n === me) { hud.note(`${name(e.id)} aufgetaut`, 1.6); sound.stage(); } }
   else if (e.k === 'allice') { hud.note(`Alle eingefroren: Punkt für ${e.n ? 'Blau' : 'Rot'}`, 3); sound.bell(); }
   else if (e.k === 'solo') { hud.note(!e.id ? 'Keiner ist übrig' : e.id === me ? 'Du bist als Letzter übrig!' : `${name(e.id)} ist als Letzter übrig`, 3); sound.finish(e.id === me); }
-  else if (e.k === 'seeker') { if (e.id === me) hud.note('Du bist Sucher', 3); else hud.note(`${name(e.id)} sucht. Laden wechselt den Gegenstand, Schießen pfeift`, 4.5); sound.bell(); }
+  else if (e.k === 'seeker') { if (e.id === me) hud.note('Du suchst. Gleich geht es los', 3); else if (team !== 0) hud.note(`${name(e.id)} sucht. Laden wechselt den Gegenstand, Schießen pfeift`, 4.5); sound.bell(); }
   else if (e.k === 'seek') { hud.note(team === 0 ? 'Los, such sie' : 'Die Sucher kommen: stillhalten', 2.6); sound.horn(false); }
   else if (e.k === 'found') { if (e.id === me) hud.note('Gefunden! Jetzt suchst du mit', 2.6); }
   else if (e.k === 'ftake') { hud.note(e.id === me ? 'Du hast die Flagge: ab nach Hause' : e.n === team ? `${name(e.id)} klaut eure Flagge!` : `${name(e.id)} hat die Flagge`, 2.4); if (e.n === team) sound.horn(false); else sound.stage(); }

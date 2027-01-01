@@ -72,7 +72,11 @@ export interface Settings {
 }
 
 const KEY_VER = 2;
-export const keyName = (c: string) => (c ? c.replace(/^Key|^Digit/, '').replace('ShiftLeft', 'Shift links').replace('Space', 'Leertaste').replace('ControlLeft', 'Strg links').replace(/^Arrow/, 'Pfeil ') : 'nicht belegt');
+/** Was auf den Tasten wirklich steht: KeyZ ist auf einer deutschen Tastatur das Y. Kennt bisher nur Chrome und Verwandte */
+let caps: { get(code: string): string | undefined } | null = null;
+export const readCaps = async () => { try { caps = (await (navigator as unknown as { keyboard?: { getLayoutMap?(): Promise<Map<string, string>> } }).keyboard?.getLayoutMap?.()) ?? null; } catch { /* dann eben die Namen von unten */ } };
+const NAMES: Record<string, string> = { ShiftLeft: 'Shift links', ShiftRight: 'Shift rechts', ControlLeft: 'Strg links', ControlRight: 'Strg rechts', AltLeft: 'Alt', AltRight: 'Alt Gr', Space: 'Leertaste', Enter: 'Eingabe', Backspace: 'Löschen', CapsLock: 'Feststelltaste', ArrowUp: 'Pfeil hoch', ArrowDown: 'Pfeil runter', ArrowLeft: 'Pfeil links', ArrowRight: 'Pfeil rechts' };
+export const keyName = (c: string) => NAMES[c] ?? (c ? caps?.get(c)?.toUpperCase() ?? c.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Ziffernblock ') : 'nicht belegt');
 
 /** Alte Standardtasten auf die neuen umziehen. Was jemand selbst belegt hat, bleibt und hat Vorrang. */
 export function moveKeys(old: Partial<Record<Action, string>>, ver: number): Record<Action, string> {

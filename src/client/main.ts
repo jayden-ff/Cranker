@@ -24,7 +24,7 @@ import { Profile } from './profile';
 import { Social } from './social';
 import { tagged, type Pal } from '../shared/social';
 import { View } from './render/view';
-import { ACTIONS, DAYTIMES, gfxOf, keyName, loadSettings, PIC, PRESETS, PRESET_NAMES, saveSettings, STYLES, type Action, type Daytime, type Gfx, type Pic, type Preset, type Style } from './settings';
+import { ACTIONS, DAYTIMES, gfxOf, keyName, loadSettings, PIC, PRESETS, PRESET_NAMES, readCaps, saveSettings, STYLES, type Action, type Daytime, type Gfx, type Pic, type Preset, type Style } from './settings';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const q = new URLSearchParams(location.search);
@@ -63,7 +63,7 @@ function radios(box: HTMLElement, items: [string, string, string?][], get: () =>
 const TITLES: Record<string, string> = { shop: 'Profil', arms: 'Arsenal', top: 'Rangliste', acc: 'Konto', pals: 'Freunde', gfx: 'Grafik', ctl: 'Steuerung' };
 let tab = 'play';
 function openTab(t: string) {
-  tab = t === tab ? 'play' : t; const open = tab !== 'play'; $('sheet').hidden = !open; document.body.classList.toggle('open', open); document.body.classList.toggle('shop', (tab === 'shop' || tab === 'arms') && !game); if (tab === 'shop') shop(); else view.show(null); if (tab === 'arms') arsenal.open(); else view.showGun(null); $('sheettitle').textContent = TITLES[tab] ?? '';
+  stopKey();  tab = t === tab ? 'play' : t; const open = tab !== 'play'; $('sheet').hidden = !open; document.body.classList.toggle('open', open); document.body.classList.toggle('shop', (tab === 'shop' || tab === 'arms') && !game); if (tab === 'shop') shop(); else view.show(null); if (tab === 'arms') arsenal.open(); else view.showGun(null); $('sheettitle').textContent = TITLES[tab] ?? '';
   document.querySelectorAll('[data-tab][aria-expanded]').forEach((o) => o.setAttribute('aria-expanded', String((o as HTMLElement).dataset.tab === tab)));
   document.querySelectorAll<HTMLElement>('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== tab));
   if (tab === 'top') void ranking(); if (tab === 'acc') accUi.open(); if (tab === 'pals') pals.open();
@@ -254,11 +254,26 @@ $('tricks').replaceChildren(...([
   ['Drehung', 'Dreh dich im Flug um dich selbst. Ab einer halben Drehung lädt das deine Energie.'],
   ['Turbo', 'Fünf verschiedene Tricks am Stück: vier Sekunden mehr Tempo, und die Energie lädt sich schneller.'],
 ] as const).map(([a, t]) => { const p = el('p'); p.append(el('b', '', a), el('span', '', t)); return p; }));
-$('keys').replaceChildren(...(Object.keys(ACTIONS) as Action[]).map((a) => {
-  const r = el('div', 'row', ACTIONS[a][1]), b = el('button', '', keyName(S.keys[a])) as HTMLButtonElement; r.append(b);
-  b.onclick = () => { b.textContent = 'Taste drücken'; b.classList.add('wait'); addEventListener('keydown', (e) => { e.preventDefault(); e.stopImmediatePropagation(); if (e.code !== 'Escape') S.keys[a] = e.code; b.textContent = keyName(S.keys[a]); b.classList.remove('wait'); save(); }, { once: true, capture: true }); };
-  return r;
-}), el('p', 'note', `Linke Maustaste schießt, rechte zielt, Mausrad wechselt die Waffe, Seitentasten lösen den Dash aus. ${canGuard ? 'Strg + W würde sonst den Tab schließen. Im Vollbild fängt Cranker das ab, lass es also an.' : 'Dein Browser schließt bei Strg + W den Tab und Cranker kann das nicht abfangen, er fragt nur vorher nach. Rutsch hier besser mit C, das geht immer.'}`));
+/** Wartet gerade eine Zeile auf ihre neue Taste? Dann bricht das hier ab */
+let stopKey = () => {};
+function keyRows() {
+  $('keys').replaceChildren(...(Object.keys(ACTIONS) as Action[]).map((a) => {
+    const r = el('div', 'row', ACTIONS[a][1]), b = el('button', S.keys[a] ? '' : 'leer', keyName(S.keys[a])) as HTMLButtonElement; r.append(b);
+    b.onclick = () => {
+      stopKey(); b.textContent = 'Taste drücken'; b.classList.add('wait');
+      const done = () => { removeEventListener('keydown', take, true); stopKey = () => {}; keyRows(); }, take = (e: KeyboardEvent) => {
+        e.preventDefault(); e.stopImmediatePropagation();
+        // Liegt die Taste schon woanders, tauschen die beiden. Sonst täte eine Taste zwei Dinge auf einmal
+        if (e.code && e.code !== 'Escape') { const o = (Object.keys(ACTIONS) as Action[]).find((k) => k !== a && S.keys[k] === e.code); if (o) S.keys[o] = S.keys[a]; S.keys[a] = e.code; save(); }
+        done(); $('keys').querySelectorAll('button')[Object.keys(ACTIONS).indexOf(a)].focus();
+      };
+      stopKey = done; addEventListener('keydown', take, true);
+    };
+    return r;
+  }), keyReset(), el('p', 'note', `Linke Maustaste schießt, rechte zielt, Mausrad wechselt die Waffe, Seitentasten lösen den Dash aus. ${canGuard ? 'Strg + W würde sonst den Tab schließen. Im Vollbild fängt Cranker das ab, lass es also an.' : 'Dein Browser schließt bei Strg + W den Tab und Cranker kann das nicht abfangen, er fragt nur vorher nach. Rutsch hier besser mit C, das geht immer.'}`));
+}
+function keyReset() { const b = el('button', '', 'Tasten zurücksetzen') as HTMLButtonElement; b.onclick = () => { stopKey(); for (const a of Object.keys(ACTIONS) as Action[]) S.keys[a] = ACTIONS[a][0]; save(); keyRows(); }; return b; }
+keyRows(); void readCaps().then(keyRows);
 
 // ---- Spiel starten ----
 // Sicherheitsnetz für Strg + W: mitten in der Runde fragt der Browser nach, statt den Tab zu schließen
@@ -268,7 +283,7 @@ function showMenu(on: boolean) { $('menu').hidden = !on; $('hud').hidden = on; $
 function leave(why = '') {
   // Nach einem Abbruch steht der Raum schon bereit, ein Klick reicht
   if (game && !game.local && game.room && (why || !game.lobby?.open)) { pick.where = 'friends'; codeBox.value = game.room; shared(); }
-  game?.close(); game = null; if (!input.touch && document.fullscreenElement) void document.exitFullscreen().catch(() => {}); hud.spawned(); input.unlock(); backdrop(); showMenu(true); error(why); if (place() === 'friends') lookUp(true); }
+  game?.close(); game = null; if (!input.touch && document.fullscreenElement) void document.exitFullscreen().catch(() => {}); hud.spawned(); hud.quiet(); input.unlock(); backdrop(); showMenu(true); error(why); if (place() === 'friends') lookUp(true); }
 input.onLock = (l) => showMenu(!l);
 $('quit').onclick = () => leave();
 
@@ -343,7 +358,16 @@ addEventListener('pagehide', () => { me.save(); acc.flush(); });
 const saidWhere = (localStorage.getItem('cranker.pick') ?? '').includes('"where"');
 try { if (sessionStorage.getItem('cranker.neu')) { sessionStorage.removeItem('cranker.neu'); error('Cranker wurde gerade erneuert. Ein Klick und du bist wieder dabei.'); } } catch { /* egal */ }
 if (isMode(q.get('modus'))) { pick.mode = q.get('modus') as ModeId; group = MODES[pick.mode].group; modeList(); paintGroup(); }
-void onlineAvailable().then((ok) => { $('accbtn').hidden = $('friendbtn').hidden = !ok; net = ok; if (ok) void acc.start(); const b = $('where').querySelectorAll<HTMLButtonElement>('[data-v=friends], [data-v=public]'); b.forEach((x) => (x.disabled = !ok)); $('netinfo').textContent = ok ? '' : 'Online geht, sobald das Spiel auf Cloudflare läuft.'; if (!ok) pick.where = 'local'; else { if (invite) { pick.where = 'friends'; shared(); } else if (!saidWhere) pick.where = 'public'; void crowd(); } if (ok && invite) lookUp(true); else where(); });
+/** Nach dem Server sehen. War er beim Öffnen gerade nicht zu erreichen, später noch ein paarmal probieren */
+const wish = pick.where; let tries = 0, asking = false;
+async function connect() {
+  if (net || asking) return; asking = true; const ok = await onlineAvailable(); asking = false; net = ok; $('accbtn').hidden = $('friendbtn').hidden = !ok; if (ok) void acc.start();
+  $('where').querySelectorAll<HTMLButtonElement>('[data-v=friends], [data-v=public]').forEach((x) => (x.disabled = !ok)); $('netinfo').textContent = ok ? '' : 'Der Server ist gerade nicht zu erreichen. Mit Bots geht es trotzdem.';
+  if (!ok) { pick.where = 'local'; if (tries < 4) setTimeout(() => void connect(), 5000 * 3 ** tries++); where(); return; }
+  if (!game) { if (invite) { pick.where = 'friends'; shared(); } else pick.where = saidWhere ? wish : 'public'; }
+  void crowd(); if (invite && !game) lookUp(true); else where();
+}
+void connect(); addEventListener('online', () => void connect());
 /** Zeigt an den Modi, wo gerade jemand spielt. Höchstens eine Anfrage pro Minute und nur im Menü. */
 let asked = 0, online: Record<string, number> = {};
 async function crowd() {

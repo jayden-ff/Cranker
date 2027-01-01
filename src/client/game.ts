@@ -123,7 +123,7 @@ export class Game {
   private msg(m: ServerMsg) {
     if (m.t === 'welcome') { this.id = m.id; this.room = m.room; this.load(m.map, m.mode); if (!this.s.killcam) this.camera(); }
     else if (m.t === 'room') { if (!m.vote.length) this.ballot = -1; this.lobby = m; this.showVote(); }
-    else if (m.t === 'round') { this.load(m.map, m.mode); this.feats.reset(); this.sound.bell(); }
+    else if (m.t === 'round') { this.load(m.map, m.mode); this.hud.quiet(); this.feats.reset(); this.sound.bell(); }
     else if (m.t === 'state') {
       const was = this.state?.over; this.state = m; this.gates(m); this.crowd(m); this.onRoom(); this.stateAt = performance.now(); this.info = new Map(m.players.map((p) => [p.id, p])); if (m.over && !was) { if (was === null && m.top) { this.overT = 0; this.stopReel(); this.hud.note(m.over, TOP_AT + 0.2); } else this.stopReel(); this.sound.bell(); if (this.feats.over(m, this.id, this.mode, this.map.id)) this.ghost?.save(); }
       const so = m.party?.solo; if (so && this.mode === 'lauf') this.ghost ??= new Ghost(bestKey('lauf', this.map.id, 0, so.day));

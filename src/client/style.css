@@ -66,13 +66,13 @@ input[type=checkbox] { appearance: none; width: 52px; height: 24px; justify-self
 .seg button:disabled { cursor: not-allowed; color: #3a4447; }
 .opts { display: grid; } .opts label, .opts .row { display: grid; grid-template-columns: 1fr 210px; align-items: center; gap: 12px; min-height: 42px; border-bottom: 1px solid var(--matt); font-weight: 700; }
 .opts select { font: inherit; background: var(--hell); color: inherit; border: 0; border-radius: 0; padding: 6px 8px; width: 100%; } .opts .rng { display: grid; grid-template-columns: 1fr 52px; gap: 8px; align-items: center; } output { text-align: right; font-variant-numeric: tabular-nums; }
-.opts .row button { background: var(--hell); padding: 5px 8px 6px; font-weight: 700; } .opts .row button.wait { background: var(--akzent); color: var(--tinte); } .opts .note { padding-top: 12px; }
+.opts .row button { background: var(--hell); padding: 5px 8px 6px; font-weight: 700; } .opts .row button.wait { background: var(--akzent); color: var(--tinte); } .opts .row button.leer { background: #d8281e; color: #fff; } #keys > button { justify-self: start; margin-top: 12px; padding: 7px 14px 8px; font-weight: 700; box-shadow: inset 0 0 0 2px var(--tinte0); } #keys > button:hover { background: var(--hell); } .opts .note { padding-top: 12px; }
 
 /* Ein Strich pro Schuss: eine Sekunde Dauerfeuer */
 #bench { gap: 10px; }
 #gunbar { display: grid; grid-template-columns: 52px 1fr 52px; gap: 4px; } #gunbar button { background: var(--hell); font-weight: 700; padding: 10px 12px 11px; } #gunbar button:hover:not([aria-expanded=true]) { background: #fff; } #gunbar svg { width: 16px; height: 16px; fill: currentColor; display: block; margin: 0 auto; } #gunlist { display: grid; gap: 10px; } #gunlist[hidden] { display: none; }
 .rack { display: flex; flex-wrap: wrap; gap: 4px; } .rack button { flex: 1 0 auto; padding: 7px 11px 8px; font-weight: 700; background: var(--hell); } #sideguns button { font-size: 14px; padding: 5px 9px 6px; } .rack button:hover:not([aria-checked=true]), .parts button:hover:not([aria-checked=true]), #skins button:hover:not([aria-checked=true]) { background: #fff; }
-#gunhead { display: grid; grid-template-columns: 1fr 200px; column-gap: 16px; align-items: center; margin-top: 10px; } #sheet #gunname { font-size: 30px; }
+#gunhead { display: grid; grid-template-columns: auto minmax(0, 200px); justify-content: space-between; column-gap: 16px; align-items: center; margin-top: 10px; } #sheet #gunname { font-size: 30px; }
 .slotrow { display: grid; grid-template-columns: 84px 1fr; gap: 10px; padding: 5px 0; } #slots h4 { padding-top: 8px; font-size: 16px; } .parts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
 .parts button { display: grid; align-content: start; text-align: left; padding: 7px 10px 9px; background: var(--hell); font-size: 14px; line-height: 1.25; } .parts b { font-size: 16px; } .parts .plus::before { content: "+ "; font-weight: 700; } .parts .minus::before { content: "\2212  "; font-weight: 700; }
 #bench em { font-style: normal; font-weight: 700; font-size: 13px; } #bench .zu { background: none; box-shadow: inset 0 0 0 2px var(--matt); color: #333d40; } #bench .probe { box-shadow: inset 0 0 0 3px var(--tinte0); }
@@ -158,7 +158,7 @@ table { width: 100%; border-collapse: collapse; } th { font-size: 14px; font-wei
   #menu nav { left: 0; right: 0; gap: 2px; } #menu nav button { flex: auto; padding: 10px 4px 11px; font-size: 14px; }
   #launch { top: auto; bottom: 148px; transform: none; gap: 2px; } #go svg { width: 60px; padding: 16px; } #go { margin-right: 10px; } #golabel { font-size: 27px; padding: 13px 18px 15px; } #nameplate, #quit, #error { margin-right: 10px; } #nameplate input { width: 150px; }
   #maps { left: 0; right: 0; gap: 2px; grid-template-columns: repeat(3, 1fr); } #maps::before { display: none; } #maps button { padding: 9px 8px 10px; font-size: 14px; }
-  #sheet { top: 48px; bottom: 170px; width: 100%; } #sheet header, #sheet section { padding-left: 20px; padding-right: 20px; } #sheet h2 { font-size: 28px; } #gunhead { grid-template-columns: 1fr 120px; } .slotrow { grid-template-columns: 1fr; gap: 2px; } #trial { margin: 0 -20px -24px; padding: 9px 20px 11px; } .opts label, .opts .row { grid-template-columns: 1fr 160px; }
+  #sheet { top: 48px; bottom: 170px; width: 100%; } #sheet header, #sheet section { padding-left: 20px; padding-right: 20px; } #sheet h2 { font-size: 28px; } .slotrow { grid-template-columns: 1fr; gap: 2px; } #trial { margin: 0 -20px -24px; padding: 9px 20px 11px; } .opts label, .opts .row { grid-template-columns: 1fr 160px; }
   #rows { grid-auto-flow: row; }
 }
 @media (max-width: 560px) and (pointer: coarse) { #belt { right: calc(50% - 141px); bottom: 310px; } }
@@ -284,3 +284,13 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 @media (max-width: 1290px) and (min-width: 821px) { #menu nav button { padding-left: 12px; padding-right: 12px; } }
 @media (max-width: 820px) and (min-height: 561px) { #menu nav button { font-size: 13px; padding-left: 2px; padding-right: 2px; } }
 .open #menu nav b { display: none; }
+/* Auf kleinen Bildschirmen muss man die Modi schieben. Mit wem man spielt, steht deshalb davor, sonst findet man es nicht */
+@media (max-height: 560px), (max-width: 820px) { #setup { order: -1; margin: 0 0 5px; } #groups { order: -2; } #lobby h1 { order: -3; } #room { order: 1; }}
+@media (max-width: 820px) and (min-height: 561px) { .open #launch { display: none; } #sheet { bottom: 0; } }
+/* Handy hochkant: oben ist nur Platz für eine Sache nebeneinander, und Ansagen dürfen umbrechen */
+@media (max-width: 560px) and (pointer: coarse) {
+  #top { top: 46px; max-width: 100vw; } #quest { top: 100px; max-width: 46vw; } #feed { top: 100px; } #cards { top: 186px; }
+  #banner { left: 50%; top: 256px !important; width: max-content; max-width: 94vw; white-space: normal; text-align: center; }
+}
+@media (pointer: coarse) { #banner { max-width: calc(100vw - 290px); width: max-content; white-space: normal; text-align: center; } #hud.blind::before { padding-right: 250px; } }
+@media (max-width: 560px) and (pointer: coarse) { #banner { max-width: 94vw; } #hud.blind::before { padding: 0 20px 200px; } }
