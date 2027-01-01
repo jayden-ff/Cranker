@@ -1,7 +1,9 @@
 import { SERVER_HZ } from '../shared/constants';
 import { isMap, MAP_IDS } from '../shared/maps';
 import { isMode, isSolo } from '../shared/modes';
+import { Packer } from '../shared/delta';
 import type { ClientMsg } from '../shared/protocol';
+import { isClip } from '../shared/replay';
 import type { Saved } from '../shared/lobby';
 import { Room, type MatchResult } from '../shared/room';
 import { tagged, untagged } from '../shared/social';
@@ -28,7 +30,7 @@ export default {
     if (url.pathname === '/api/join') {
       const mode = url.searchParams.get('mode');
       if (!isMode(mode) || isSolo(mode)) return json({ error: 'mode' }, 400);
-      return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch(`https://lobby/find?mode=${mode}`);
+      return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch(`https://lobby/find?mode=${mode}&from=${req.cf?.continent ?? ''}`);
     }
     if (url.pathname === '/api/online') return env.LOBBY.get(env.LOBBY.idFromName('main')).fetch('https://lobby/count');
     if (url.pathname === '/api/leaderboard') {
@@ -68,13 +70,15 @@ const RESUME_MS = 180000;
 /** Wer so viele Sekunden nichts tut, macht Platz. Das spart auch Kontingent, wenn jemand den Tab vergisst. */
 const IDLE_S = 600;
 const KEEP_MS = 7 * 86400000;
+/** Normalerweise hält Cloudflare alles zurück, was ein Objekt verschickt, bis ein Speichervorgang bestätigt ist. Der Raum speichert alle 5 Sekunden, das wäre jedes Mal ein Ruckler für alle. */
+const UNGATED = { allowUnconfirmed: true };
 
 interface Link { ws: WebSocket; pid: number; seat: string; heard: number; bye: () => void }
 
 /** Ein Objekt pro Spielraum. Rechnet nur, solange jemand drin ist. */
 export class RoomObject implements DurableObject {
   private room: Room | null = null; private saved: (Saved & { at: number }) | null = null; private links = new Set<Link>();
-  private timer: ReturnType<typeof setInterval> | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
   private last = 0; private debt = 0; private told = 0; private kept = 0;
 
   /** Nach einem Update oder einer Pause ist der Arbeitsspeicher leer, der Raum soll trotzdem weitergehen */
@@ -94,7 +98,7 @@ export class RoomObject implements DurableObject {
     this.ctx.waitUntil(this.ctx.storage.setAlarm(Date.now() + KEEP_MS));
     return this.room;
   }
-  private keep() { if (!this.room) return; this.kept = Date.now(); this.saved = { ...this.room.lobby.save(), at: this.kept }; this.ctx.waitUntil(this.ctx.storage.put('raum', this.saved)); }
+  private keep() { if (!this.room) return; this.kept = Date.now(); this.saved = { ...this.room.lobby.save(), at: this.kept }; this.ctx.waitUntil(this.ctx.storage.put('raum', this.saved, UNGATED)); }
   /** Räume, die eine Woche keiner mehr braucht, verschwinden ganz */
   async alarm() { if (this.room) await this.ctx.storage.setAlarm(Date.now() + KEEP_MS); else { this.saved = null; await this.ctx.storage.deleteAll(); } }
 
@@ -134,7 +138,8 @@ export class RoomObject implements DurableObject {
       const room = this.open(url);
       if (room.humans >= MAX_PLAYERS) { ws.close(GONE.full, 'full'); link.bye(); return; }
       clearTimeout(hello); this.links.add(link);
-      const p = room.join(this.unique(who ? tagged(who.tag, who.name) : cleanName(m.name) || 'Spieler'), Number(m.primary), token, (d) => { try { ws.send(d); } catch { link.bye(); } }, null, m.look, link.seat, m.kits); p.acc = who?.id; link.pid = p.id;
+      const pack = new Packer();
+      const p = room.join(this.unique(who ? tagged(who.tag, who.name) : cleanName(m.name) || 'Spieler'), Number(m.primary), token, (d) => { try { ws.send(typeof d === 'string' || isClip(d) ? d : pack.pack(d)); } catch { link.bye(); } }, null, m.look, link.seat, m.kits); p.acc = who?.id; link.pid = p.id;
       this.afterChange(id);
     });
     ws.addEventListener('close', link.bye); ws.addEventListener('error', link.bye);
@@ -148,15 +153,18 @@ export class RoomObject implements DurableObject {
     const n = this.room?.humans ?? 0;
     if (n > 0 && !this.timer) {
       this.last = Date.now(); this.debt = 0;
-      this.timer = setInterval(() => {
+      // Jeder Schritt bestellt den nächsten genau auf seinen Zeitpunkt. Ein fester Takt läge mal früh, mal spät, und jeder müsste mehr puffern
+      const beat = () => {
         const now = Date.now(); this.debt = Math.min(this.debt + (now - this.last) / 1000, 0.25); this.last = now;
         while (this.debt >= 1 / SERVER_HZ) { this.debt -= 1 / SERVER_HZ; this.room?.step(); }
         if (now - this.kept > 5000) { this.keep(); this.sweep(now); }
         // Lebenszeichen, damit die Raumsuche weiß, dass hier noch gespielt wird
         if (now - this.told > 60000) this.report(id);
-      }, 1000 / SERVER_HZ / 2);
+        if (this.timer) this.timer = setTimeout(beat, Math.max(1, Math.ceil((1 / SERVER_HZ - this.debt) * 1000)));
+      };
+      this.timer = setTimeout(beat, 1000 / SERVER_HZ);
     } else if (n === 0) {
-      if (this.timer) clearInterval(this.timer);
+      if (this.timer) clearTimeout(this.timer);
       this.timer = null;
       if (this.room) { this.keep(); this.room = null; }
     }
@@ -190,7 +198,7 @@ export class RoomObject implements DurableObject {
 
 /** Merkt sich, welche offenen Räume noch Platz haben. */
 export class LobbyObject implements DurableObject {
-  private rooms = new Map<string, { mode: string; n: number; at: number }>();
+  private rooms = new Map<string, { mode: string; n: number; at: number; /** Kontinent dessen, der ihn geöffnet hat: dort steht der Server */ from?: string }>();
   /** Cloudflare räumt das Objekt weg, wenn es kurz nichts zu tun hat. Ohne Speicher fänden sich Spieler danach nicht mehr. */
   constructor(private ctx: DurableObjectState, _env: Env) {
     void ctx.blockConcurrencyWhile(async () => { this.rooms = (await ctx.storage.get<typeof this.rooms>('rooms')) ?? this.rooms; });
@@ -201,17 +209,19 @@ export class LobbyObject implements DurableObject {
     if (u.pathname === '/report') {
       const room = u.searchParams.get('room')!, n = Number(u.searchParams.get('n'));
       // Private Räume (kurzer Code) tauchen in der Suche nicht auf
-      if (room.startsWith('OFFEN')) { if (n > 0) this.rooms.set(room, { mode, n, at: now }); else this.rooms.delete(room); await this.ctx.storage.put('rooms', this.rooms); }
+      if (room.startsWith('OFFEN')) { if (n > 0) this.rooms.set(room, { mode, n, at: now, from: this.rooms.get(room)?.from }); else this.rooms.delete(room); await this.ctx.storage.put('rooms', this.rooms); }
       return json({ ok: true });
     }
     // Räume melden sich jede Minute; wer länger schweigt, ist weg (zum Beispiel nach einem Update)
     for (const [id, r] of this.rooms) if (now - r.at > (r.n ? 150000 : 60000)) this.rooms.delete(id);
     if (u.pathname === '/count') { const c: Record<string, number> = {}; for (const r of this.rooms.values()) if (r.n) c[r.mode] = (c[r.mode] ?? 0) + r.n; return json(c); }
+    // Erst Räume in der Nähe, dort ist der Ping gut. Weiter weg nur, wenn da wenigstens jemand spielt
+    const from = u.searchParams.get('from') ?? '', rank = (r: { n: number; from?: string }) => r.n + (!from || !r.from || r.from === from ? 100 : r.n ? 0 : -100);
     let best: string | null = null, bn = -1;
-    for (const [id, r] of this.rooms) if (r.mode === mode && r.n < 8 && r.n > bn) { best = id; bn = r.n; }
+    for (const [id, r] of this.rooms) if (r.mode === mode && r.n < 8 && rank(r) > bn) { best = id; bn = rank(r); }
     if (!best) {
       best = 'OFFEN' + [...crypto.getRandomValues(new Uint8Array(6))].map((b) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join('');
-      this.rooms.set(best, { mode, n: 0, at: now });
+      this.rooms.set(best, { mode, n: 0, at: now, from });
       await this.ctx.storage.put('rooms', this.rooms);
     }
     return json({ room: best });

@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { World } from '../shared/collision';
-import { Btn, CMDS_PER_PACKET, DT, EYE, EYE_CROUCH, LEAN_OUT, SERVER_HZ, type Cmd } from '../shared/constants';
+import { Btn, CMDS_IDLE, CMDS_PER_PACKET, DT, EYE, EYE_CROUCH, LEAN_OUT, SERVER_HZ, type Cmd } from '../shared/constants';
 import { getMap, type MapDef, type MapId } from '../shared/maps';
 import { clamp, dirFrom, lerp, wrapAngle } from '../shared/math';
 import { GOLD_SPEED, isHorde, MAX_KEYS, MODES, type ModeId } from '../shared/modes';
@@ -10,7 +10,7 @@ import { encodeCmds, type ClientMsg, type GameEvent, type PlayerInfo, type Remot
 import { Loot, LOOT_NAMES, POWER_TIME } from '../shared/loot';
 import { DUCKS } from '../shared/secrets';
 import { Deco, decoOf, fit, hasScope, partOf, Slot } from '../shared/kits';
-import { hitFigure, shotDirs } from '../shared/room';
+import { hitFigure, shotDirs, still as stands } from '../shared/room';
 import { held as inHand, LADDER, magOf, newGun, NO_PERKS, recoilPush, stepGun, WEAPONS, type GunState, type Perks } from '../shared/weapons';
 import { isBoss, isMob, KINDS, scaleOf } from '../shared/zombies';
 import { skullOf } from '../shared/looks';
@@ -28,6 +28,7 @@ import type { Feats } from './feats';
 import type { Hud } from './hud';
 import type { Input } from './input';
 import type { Conn } from './net';
+import { Pace } from './pace';
 import { Reel } from './replay';
 import type { Shown } from './render/items';
 import { kitShapes } from './render/attachments';
@@ -50,11 +51,11 @@ export class Game {
   map!: MapDef; world!: World; mode: ModeId = 'ffa'; id = 0; room = '';
   move: MoveState = newMove(); gun: GunState = newGun(0); hp = 100; alive = false; state: State | null = null;
   private prev = { x: 0, y: 0, z: 0 }; private pending: Cmd[] = []; private out: Cmd[] = []; private seq = 0; private acc = 0;
-  private snaps: Snapshot[] = []; private clock = 0; private hasClock = false; private err = { x: 0, y: 0, z: 0 };
+  private snaps: Snapshot[] = []; private pace = new Pace(); private heard = 0; private stuck = false; /** zuletzt gedrückt, Blick und Waffe im letzten Schritt; so viele Pakete dürfen außer der Reihe raus */ private sent = { b: 0, yaw: 0, pitch: 0, slot: 0 }; private extra = 3; private err = { x: 0, y: 0, z: 0 };
   private info = new Map<number, PlayerInfo>(); private views: RemoteState[] = [];
   private eye = EYE; private stepY = 0; private roll = 0; private lean = 0; private fov = 100; private recoil = 0; private shake = 0; private walk = 0; private respawn = 0; private killer = 0; private deathCam = { x: 0, y: 0, z: 0 };
   /** Zucken des Sichtfelds und Kippen um die Blickachse: das Fadenkreuz bleibt dabei genau auf dem Ziel */
-  private punch = 0; private twist = 0; /** Federn und Nachlauf der Kamera: nichts springt von einem Bild zum nächsten */ private dip = 0; private dipV = 0; private wide = 0; private wideTo = 0; private tip = 0; private tipTo = 0; private time = 0; private stride = 0; private seenClock = 0; private spot = new Vector3(); private bornAt = 0; private dealt = new Map<number, { sum: number; at: number }>();
+  private punch = 0; private twist = 0; /** Federn und Nachlauf der Kamera: nichts springt von einem Bild zum nächsten */ private dip = 0; private dipV = 0; private wide = 0; private wideTo = 0; private tip = 0; private tipTo = 0; private time = 0; private stride = 0; private spot = new Vector3(); private bornAt = 0; private dealt = new Map<number, { sum: number; at: number }>();
   private perks: Perks = NO_PERKS; private maxHp = 100; private lv: number[] = []; private offer: number[] | null = null; private growlT = 1; private ticker = new Ticker();
   /** 1 bis 3 nehmen eine Karte, statt die Waffe zu wechseln */
   private onKey = (e: KeyboardEvent) => {
@@ -72,6 +73,7 @@ export class Game {
   private stateAt = 0; closed = false; onLoad: () => void = () => {}; onEnd: (why: string) => void = () => {};
 
   get local() { return this.conn.local; }
+  get ping() { return this.conn.ping; }
   constructor(private conn: Conn, private view: View, private input: Input, private hud: Hud, private sound: Sound, private s: Settings, private feats: Feats) {
     conn.onStatus = (t) => { this.away = !!t; this.hud.link(t); }; conn.onUpdate = () => this.onUpdate();
     hud.vote([], -1, false, this.vote); hud.link(null); conn.onMsg = (m) => this.msg(m); conn.onSnap = (q) => this.snap(q); conn.onClip = (c) => this.clip(c); conn.onClose = (w) => { if (!this.closed) this.onEnd(w); }; addEventListener('keydown', this.onKey, true); hud.cards(null, [], 0, false, this.pick); input.onLook = () => this.view.gun.inspect(); input.onUse = () => this.use(); document.getElementById('use')!.onpointerdown = (e) => { e.preventDefault(); this.use(); };
@@ -116,7 +118,7 @@ export class Game {
 
   private load(map: MapId, mode: ModeId) {
     this.stopReel(); this.top = null; this.overT = 99; this.ghost = null;
-    this.map = getMap(map); this.world = new World(this.map.solids, ...this.map.area); this.doors = -1; this.spotAt = -1; if (this.map.story) this.world.close(closedDoors(this.map.story, 0)); this.mode = mode; this.snaps = []; this.pending = []; this.out = []; this.views = []; this.hasClock = false; this.idle = false; this.folk = null; this.dealt.clear();
+    this.map = getMap(map); this.world = new World(this.map.solids, ...this.map.area); this.doors = -1; this.spotAt = -1; if (this.map.story) this.world.close(closedDoors(this.map.story, 0)); this.mode = mode; this.snaps = []; this.pending = []; this.out = []; this.views = []; this.pace.reset(); this.idle = false; this.folk = null; this.dealt.clear();
     this.view.load(this.map, this.world, gfxOf(this.s)); this.cues(); this.onLoad();
   }
 
@@ -316,8 +318,7 @@ export class Game {
 
   private snap(q: Snapshot) {
     this.snaps.push(q); if (this.snaps.length > 30) this.snaps.shift();
-    // Serveruhr schätzen: der schnellste Weg zählt, Verzögerungen werden langsam ausgeglichen
-    const t = q.tick - performance.now() / 1000 * SERVER_HZ; if (!this.hasClock) { this.clock = this.seenClock = t; this.hasClock = true; } else this.clock += (t - this.clock) * (t > this.clock ? 0.15 : 0.02);
+    this.heard = performance.now(); this.pace.arrive(q.tick, this.heard / 1000);
     const was = this.alive; this.alive = q.hp > 0; this.hp = q.hp; this.respawn = q.respawn;
     const gunBefore = this.gun.weapons[0], px = this.move.x, py = this.move.y, pz = this.move.z;
     this.pending = this.pending.filter((c) => c.seq > q.ack);
@@ -331,7 +332,22 @@ export class Game {
     else if (d > 0.002) { this.err.x += dx; this.err.y += dy; this.err.z += dz; this.prev.x -= dx; this.prev.y -= dy; this.prev.z -= dz; }
   }
 
-  private get viewTick() { return performance.now() / 1000 * SERVER_HZ + this.seenClock - (this.conn.local ? 1.6 : 3.2); }
+  private get viewTick() { return this.pace.view(performance.now() / 1000); }
+
+  /** Paket jetzt losschicken? Gebündelt schont es das Tageskontingent, aber Schuss, Sprung, Dash und Losrennen sollen nicht warten */
+  private ready(c: Cmd) {
+    const s = this.sent, calm = !c.buttons && !s.b && c.yaw === s.yaw && c.pitch === s.pitch && c.slot === s.slot && stands(this.move), n = this.out.length;
+    const now = (c.buttons & ~s.b & (Btn.FIRE | Btn.JUMP | Btn.DASH | Btn.CROUCH)) !== 0 || c.slot !== s.slot || (c.buttons !== 0 && !s.b && n > 1);
+    s.b = c.buttons; s.yaw = c.yaw; s.pitch = c.pitch; s.slot = c.slot; this.extra = Math.min(3, this.extra + DT * 4); if (this.local) return n >= 2;
+    if (now && this.extra >= 1) { this.extra--; return true; }
+    // Volle Räume schicken etwas seltener, damit das Kontingent auch für einen langen Abend reicht
+    return n >= (calm ? CMDS_IDLE : (this.folk?.size ?? 0) > 6 ? CMDS_PER_PACKET + 1 : CMDS_PER_PACKET);
+  }
+  /** Kommt eine Weile nichts mehr an, soll man wissen, dass es an der Leitung liegt */
+  private stall() {
+    const on = !this.local && !this.away && this.heard > 0 && performance.now() - this.heard > 1200; if (on === this.stuck) return;
+    this.stuck = on; if (!this.away) this.hud.link(on ? 'Deine Verbindung hakt gerade' : null);
+  }
 
   private trig = 0;
   private tick() {
@@ -340,8 +356,7 @@ export class Game {
     if (this.idle === this.input.locked) { this.idle = !this.input.locked; this.out = []; this.say({ t: 'pause', on: this.idle }); }
     // Wer raus ist, Pause macht oder die Tafel ansieht, schickt nichts. Das schont das Kontingent
     if (this.idle || this.away || !this.alive || this.state?.over) { this.out = []; this.pending = []; this.prev.x = m.x; this.prev.y = m.y; this.prev.z = m.z; return; }
-    // Volle Räume schicken etwas seltener, damit das Tageskontingent auch für einen langen Abend reicht
-    this.out.push(c); if (this.out.length >= (this.local ? 2 : (this.folk?.size ?? 0) > 6 ? CMDS_PER_PACKET + 1 : CMDS_PER_PACKET)) { this.conn.send(encodeCmds(this.out)); this.out = []; }
+    this.out.push(c); if (this.ready(c)) { this.conn.send(encodeCmds(this.out, this.local ? 0 : this.pace.newest)); this.out = []; }
     this.pending.push(c); if (this.pending.length > 90) this.pending.shift();
     this.prev.x = m.x; this.prev.y = m.y; this.prev.z = m.z;
     const y = m.y, press = m.press, vy = m.vy, g = this.gun, w0 = inHand(g);
@@ -382,8 +397,10 @@ export class Game {
   private interpolate(): { list: RemoteState[]; proj: Snapshot['projectiles'] } {
     const s = this.snaps; if (!s.length) return { list: [], proj: [] };
     const t = this.viewTick; let i = s.length - 1; while (i > 0 && s[i].tick > t) i--;
-    const a = s[i], b = s[Math.min(i + 1, s.length - 1)], k = a === b ? 0 : clamp((t - a.tick) / (b.tick - a.tick), 0, 1), old = new Map(a.players.map((p) => [p.id, p]));
-    const list = b.players.map((p) => { const o = old.get(p.id); if (!o || !o.alive || Math.hypot(p.x - o.x, p.z - o.z) > 4) return p; return { ...p, x: lerp(o.x, p.x, k), y: lerp(o.y, p.y, k), z: lerp(o.z, p.z, k), yaw: o.yaw + wrapAngle(p.yaw - o.yaw) * k, pitch: lerp(o.pitch, p.pitch, k), lean: lerp(o.lean, p.lean, k) }; });
+    // Fehlt der nächste Stand noch, laufen alle bis zu zwei Ticks in ihrer Richtung weiter, statt stehen zu bleiben
+    if (i > 0 && i === s.length - 1) i--;
+    const a = s[i], b = s[Math.min(i + 1, s.length - 1)], gap = b.tick - a.tick, k = a === b ? 0 : clamp((t - a.tick) / gap, 0, 1 + 2 / gap), turn = Math.min(1, k), old = new Map(a.players.map((p) => [p.id, p]));
+    const list = b.players.map((p) => { const o = old.get(p.id); if (!o || !o.alive || Math.hypot(p.x - o.x, p.z - o.z) > 4) return p; return { ...p, x: lerp(o.x, p.x, k), y: lerp(o.y, p.y, k), z: lerp(o.z, p.z, k), yaw: o.yaw + wrapAngle(p.yaw - o.yaw) * turn, pitch: lerp(o.pitch, p.pitch, turn), lean: lerp(o.lean, p.lean, turn) }; });
     const op = new Map(a.projectiles.map((p) => [p.id, p])); return { list, proj: b.projectiles.map((p) => { const o = op.get(p.id); return o ? { id: p.id, w: p.w, x: lerp(o.x, p.x, k), y: lerp(o.y, p.y, k), z: lerp(o.z, p.z, k) } : p; }) };
   }
 
@@ -393,7 +410,7 @@ export class Game {
     // Allein hält das Menü das Spiel an
     const held = this.local && !this.input.locked && !!this.id; this.conn.update(held ? 0 : dt); if (!this.map || !this.id) return;
     if (!held) this.acc = Math.min(this.acc + dt, 0.15); while (this.acc >= DT) { this.acc -= DT; this.tick(); }
-    this.time += dt; const slip = this.clock - this.seenClock; this.seenClock += Math.abs(slip) > 5 ? slip : slip * (1 - Math.exp(-dt * 3));
+    this.time += dt; this.pace.step(dt); this.stall();
     // Aufnahme: Bild kommt aus dem Mitschnitt, bis man wieder einsteigt oder sie zu Ende ist
     const still = held ? 0 : dt; if (this.overT < 99) { this.overT += still; if (this.top && this.overT > TOP_AT && !this.reel) { this.play(this.top); this.top = null; this.overT = 99; } else if (this.overT > TOP_WAIT) this.overT = 99; }
     if (this.reel && (this.reel.done || (this.reel.clip.k === 'kill' && this.alive))) this.stopReel();
