@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { World } from '../../shared/collision';
 import type { RemoteState } from '../../shared/protocol';
 import { FRONT, isOpen, Loot, toDrop, type Chest, type LastState } from '../../shared/truhen';
+import { glowOf } from '../truhen';
 import { kitShapes } from './attachments';
 import { Parts, tight } from './geo';
 import { gunGeometry } from './guns';
@@ -34,7 +35,7 @@ function chute() {
 
 /** Alles von Skyblock und Battle Royale, was man anfassen kann: Truhen, Beute am Boden, Gleitschirme */
 export class ChestProps {
-  group = new THREE.Group(); private t = 0; private k: number[]; private seen: LastState | undefined; private moving = true;
+  group = new THREE.Group(); /** Worauf man guckt: das Ding wird größer */ look = 0; private t = 0; private k: number[]; private seen: LastState | undefined; private moving = true;
   private bodies: THREE.InstancedMesh[] = []; private lids: THREE.InstancedMesh[] = []; private beams: THREE.InstancedMesh; private at: { tier: number; i: number }[] = [];
   private guns = new Map<number, THREE.Mesh>(); private things: THREE.InstancedMesh[]; private rings: THREE.InstancedMesh; private chutes: THREE.InstancedMesh;
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private p = new THREE.Vector3(); private s = new THREE.Vector3(1, 1, 1); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private c = new THREE.Color();
@@ -68,9 +69,9 @@ export class ChestProps {
       const y = d.y + 0.12 + Math.sin(this.t * 2 + d.id) * 0.04, far = Math.hypot(d.x - cam.x, d.z - cam.z) > 60;
       if (d.kind === Loot.GUN) {
         let o = this.guns.get(d.id); if (!o && !far) { o = new THREE.Mesh(gunGeometry(d.a, kitShapes(d.a, d.b)), this.mat); o.castShadow = this.shadow; this.guns.set(d.id, o); this.group.add(o); }
-        if (o) { o.visible = !far; o.position.set(d.x, y + 0.38, d.z); o.rotation.set(0, this.t * 0.9 + d.id, 0.12); o.scale.setScalar(1.35); }
-      } else if (!far) { const k = d.kind === Loot.HEAL ? 0 : d.kind === Loot.SPRING ? 1 : d.kind === Loot.VEST ? (d.a > 1 ? 3 : 2) : 4; this.put(this.things[k], n[k]++, d.x, y, d.z, this.t * 0.9 + d.id, 0, 1.1); }
-      if (!far && r < 80) { this.put(this.rings, r, d.x, d.y + 0.03, d.z, 0, 0, d.kind === Loot.GUN ? 1.5 : 1); this.rings.setColorAt(r++, this.c.set(glowOf(d.kind, d.a, d.b)).multiplyScalar(this.bright * 0.6)); }
+        if (o) { o.visible = !far; o.position.set(d.x, y + 0.38, d.z); o.rotation.set(0, this.t * 0.9 + d.id, 0.12); o.scale.setScalar(d.id === this.look ? 1.65 : 1.35); }
+      } else if (!far) { const k = d.kind === Loot.HEAL ? 0 : d.kind === Loot.SPRING ? 1 : d.kind === Loot.VEST ? (d.a > 1 ? 3 : 2) : 4; this.put(this.things[k], n[k]++, d.x, y, d.z, this.t * 0.9 + d.id, 0, d.id === this.look ? 1.35 : 1.1); }
+      if (!far && r < 80) { this.put(this.rings, r, d.x, d.y + 0.03, d.z, 0, 0, (d.kind === Loot.GUN ? 1.5 : 1) * (d.id === this.look ? 1.35 : 1)); this.rings.setColorAt(r++, this.c.set(glowOf(d.kind, d.a, d.b)).multiplyScalar(this.bright * 0.6)); }
     }
     this.things.forEach((o, i) => { o.count = n[i]; o.instanceMatrix.needsUpdate = true; }); this.rings.count = r; this.rings.instanceMatrix.needsUpdate = true; if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true;
     let c = 0; for (const p of air.slice(0, 32)) { this.put(this.chutes, c, p.x, p.y + 0.5, p.z, p.yaw); this.chutes.setColorAt(c++, this.c.set(color(p.id))); } this.chutes.count = c; this.chutes.instanceMatrix.needsUpdate = true; if (this.chutes.instanceColor) this.chutes.instanceColor.needsUpdate = true;
@@ -78,7 +79,5 @@ export class ChestProps {
   private list: ReturnType<typeof toDrop>[] = [];
   reset() { for (const o of this.guns.values()) o.removeFromParent(); this.guns.clear(); this.list = []; this.seen = undefined; this.k.fill(0); this.moving = false; this.place(); }
 }
-/** Farbe des Rings am Boden: je mehr Aufsätze, desto edler */
-const glowOf = (kind: number, a: number, b: number) => { if (kind === Loot.HEAL) return 0xff6a5a; if (kind === Loot.SPRING) return 0x58d8ff; if (kind === Loot.VEST) return a > 1 ? 0xb46aff : 0x6a9aff; if (kind === Loot.PART) return 0xffc83a; const m = Math.floor(b / 64); let n = 0; for (let s = 0; s < 4; s++) if (Math.floor(m / 8 ** s) % 8) n++; return [0xe6e2d6, 0x7fe08a, 0x6fb8ff, 0xffb02e, 0xffb02e][n]; };
 /** Wer gerade am Schirm hängt: in der Luft und weit über dem Boden */
 export const gliding = (list: RemoteState[], w: World) => list.filter((p) => p.alive && !p.grounded && p.y > 3 && p.y - w.floor(p.x, p.y + 0.1, p.z) > 4);
