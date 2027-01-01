@@ -106,7 +106,14 @@ export class Hud {
   /** Abstimmung über die nächste Runde, unter der Tafel */
   vote(list: { mode: ModeId; map: MapId; n: number }[], mine: number, touch: boolean, pick: (i: number) => void) {
     const box = $('vote'); box.hidden = !list.length; if (!list.length) return;
-    box.replaceChildren(el('p', '', touch ? 'Was kommt als Nächstes? Tipp an, was du willst' : 'Was kommt als Nächstes? Stimm ab mit 1 bis 4'), ...voteButtons(list, mine, pick));
+    box.replaceChildren(el('p', '', touch ? 'Was kommt als Nächstes? Tipp an, was du willst' : 'Was kommt als Nächstes? Klick an, was du willst, oder drück 1 bis 4'), ...voteButtons(list, mine, pick));
+  }
+  /** Welche Karte der Abstimmung liegt an dieser Stelle? -1 = keine */
+  voteAt(x: number, y: number) { const b = document.elementFromPoint(x, y)?.closest('#vote button'); return b ? [...$('vote').querySelectorAll('button')].indexOf(b as HTMLButtonElement) : -1; }
+  /** Gezeichneter Mauszeiger, null = weg */
+  pointer(p: { x: number; y: number } | null) {
+    const e = $('pointer'); if (!p) { if (!e.hidden) e.hidden = true; return; }
+    e.hidden = false; e.style.transform = `translate(${p.x}px,${p.y}px)`; const at = this.voteAt(p.x, p.y); $('vote').querySelectorAll('button').forEach((b, i) => b.classList.toggle('over', i === at));
   }
   private tagPool: { e: HTMLElement; name: string }[] = [];
   tags(list: { id: number; x: number; y: number; z: number; name: string; hp: number }[], cam: THREE.PerspectiveCamera) {
