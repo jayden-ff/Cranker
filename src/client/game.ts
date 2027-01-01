@@ -27,7 +27,7 @@ import { Ghost, soloClock, soloLine, soloNews, soloTime } from './solo';
 import { partyLine, partyNews, Ticker } from './party';
 import { isLast, VEST, zoneAt } from '../shared/truhen';
 import { gliding } from './render/truhen';
-import { Karte, lastClock, lastLine, lastNews, placeOf, within, type Reach } from './truhen';
+import { Karte, signOf, lookingAt, lastClock, lastLine, lastNews, placeOf, within, type Reach } from './truhen';
 import type { Sound } from './audio';
 import { Steps } from './steps';
 import type { Feats } from './feats';
@@ -105,7 +105,7 @@ export class Game {
   private spotAt = -1; private doors = -1;
   /** Benutzen. Der Server prüft alles noch einmal */
   private use(): boolean {
-    const r = this.reach; if (r && this.alive) { if (!r.hint) this.say({ t: 'use', i: r.i }); return true; }
+    const r = this.reach; if (r && this.alive) { this.say({ t: 'use', i: r.i }); return true; }
     const st = this.state?.story, m = this.map?.story; if (!st || !m || !this.alive || this.spotAt < 0) return false; const o = offer(m, st, this.spotAt); if (!o) return false;
     if (o.hint) return true; if (st.pot < o.cost) { this.hud.note(`Dafür fehlen noch ${o.cost - st.pot} Punkte`, 1.8); this.sound.empty(); return true; }
     this.sound.clink(); this.say({ t: 'use', i: this.spotAt }); return true;
@@ -510,15 +510,16 @@ export class Game {
     const st = this.state, boss = st?.wave ? list.find((p) => p.alive && isBoss(this.info.get(p.id)?.look)) : undefined;
     const big = this.mode === 'riese' && st?.gold !== this.id ? list.find((p) => p.alive && p.id === st?.gold) : undefined;
     const pause = !!reel || this.overT < 99, kp = st?.koop, bar = kp && !st!.over ? koopBar(this.mode, kp) : null; this.goalProps(dt, list);
-    const tale = st?.story, plan = this.map.story; v.story?.update(dt, tale, boss ?? null); const last = st?.party?.last, glide = !!this.perks.glide && !m.grounded; this.reach = last && this.alive && !st!.over && !reel && !glide ? within(this.map, last, m, this.gun, Math.round((this.maxHp - 100) / VEST)) : null;
+    const tale = st?.story, plan = this.map.story; v.story?.update(dt, tale, boss ?? null); const last = st?.party?.last, glide = !!this.perks.glide && !m.grounded; const loots = last && this.alive && !st!.over && !reel && !glide, eyed = loots ? lookingAt(last, cam.position, { x: -sin * Math.cos(this.input.pitch), y: Math.sin(this.input.pitch), z: -cos * Math.cos(this.input.pitch) }, (o) => this.world.sees(cam.position.x, cam.position.y, cam.position.z, o.x, o.y, o.z)) : null; if (v.chests) v.chests.look = eyed?.id ?? 0;
+    this.reach = loots ? within(this.map, last, m, this.gun, eyed?.id ?? 0) : null;
     this.karte.update(dt, last, { x: this.alive ? m.x : cam.position.x, y: m.y, z: this.alive ? m.z : cam.position.z, yaw: this.input.yaw }, st?.over ? 0 : this.since, me?.color ?? 0xefe3c8, glide && m.y > 12, !reel && !this.input.board && !st?.over);
     this.spotAt = tale && plan && this.alive && !st!.over ? reachable(plan, tale, m.x, m.y, m.z) : -1; const can = this.spotAt >= 0 ? offer(plan!, tale!, this.spotAt) : null;
     if (this.panel.open && !this.input.locked) this.panel.show(false);
     this.pointer(this.panel.open && !this.input.touch || !pause && !!st?.over && !!this.lobby?.vote.length && this.input.locked && !this.input.touch);
     this.hud.update(dt, { film: !!film, skip: reel ? this.skipLine(reel) : '',
-      quest: tale && plan ? task(plan, tale).text : '', use: this.reach ? { text: this.reach.text, key: this.reach.hint ? '' : this.input.touch ? 'Tippen' : keyName(this.s.keys.ansehen), cost: this.reach.cost, poor: false, hint: this.reach.hint } : can && { text: can.text, key: can.hint ? '' : this.input.touch ? 'Tippen' : keyName(this.s.keys.ansehen), cost: can.cost ? `${can.cost} Punkte` : '', poor: !!tale && tale.pot < can.cost }, fuse: Math.max(0, (tale?.t ?? 0) - (performance.now() - this.stateAt) / 1000),
+      quest: tale && plan ? task(plan, tale).text : '', use: this.reach ? { text: this.reach.text, key: this.input.touch ? 'Tippen' : keyName(this.s.keys.ansehen), cost: '', poor: false } : can && { text: can.text, key: can.hint ? '' : this.input.touch ? 'Tippen' : keyName(this.s.keys.ansehen), cost: can.cost ? `${can.cost} Punkte` : '', poor: !!tale && tale.pot < can.cost }, fuse: Math.max(0, (tale?.t ?? 0) - (performance.now() - this.stateAt) / 1000),
       maxHp: this.maxHp, boss: boss ? boss.hp : big ? Math.min(100, big.hp / GIANT_HP * 100) : bar ? bar.hp : -1, bossName: !boss && bar ? bar.name : big ? `Riese: ${this.info.get(big.id)?.name ?? ''}` : boss ? this.info.get(boss.id)!.name : '', lv: this.lv,
-      hp: this.hp, alive: this.alive, respawn: this.respawn, killer: this.killer && this.killer !== this.id ? this.info.get(this.killer)?.name ?? '' : '', ammo: this.gun.ammo[this.gun.slot], mag: magOf(w, this.perks), weapon: w, other: this.nextName(), reload: this.gun.reload > 0 ? 1 - this.gun.reload / w.reload * this.perks.reload : 0,
+      hp: this.hp, alive: this.alive, respawn: this.respawn, killer: this.killer && this.killer !== this.id ? this.info.get(this.killer)?.name ?? '' : '', ammo: this.gun.ammo[this.gun.slot], mag: magOf(w, this.perks), weapon: w, kit: this.gun.kits[this.gun.slot], free: isLast(this.mode), sign: eyed && !this.input.board ? signOf(eyed, this.gun, Math.round((this.maxHp - 100) / VEST), this.hp >= this.maxHp - 1) : null, other: this.nextName(), reload: this.gun.reload > 0 ? 1 - this.gun.reload / w.reload * this.perks.reload : 0,
       spring: m.spring, speed, scoped, aim: aim && zoomed > 0.45, optic: partOf(this.gun.kits[this.gun.slot], Slot.OPTIC) > 0, spread: (w.spread + w.moveSpread * Math.min(1.6, speed / 8.6)) / (cam.fov * Math.PI / 180) * innerHeight, mode: MODES[this.mode], state: st, time: st ? Math.max(0, st.time - (st.over ? 0 : (performance.now() - this.stateAt) / 1000)) : 0, next: st?.over ? Math.max(0, st.next - (performance.now() - this.stateAt) / 1000) : 0,
       id: this.id, team, color: me?.color ?? 0xefe3c8, board: !pause && (this.input.board || !!st?.over), cam, zone: reel ? null : this.marker(list, team), running: speed > GOLD_SPEED, chain: m.chain, hot: m.hot, ping: this.conn.ping, room: this.room, target: reel ? '' : this.lookedAt(list), out: this.mode === 'sturm' && this.respawn > 100, gone: last && !this.alive && me ? [`Platz ${placeOf(st!, this.id)} von ${st!.players.length}`, this.watch > 0 ? `Du siehst ${this.info.get(this.watch)?.name ?? ''} zu. ${this.input.touch ? 'Feuer' : 'Klick'}: nächster Spieler` : 'In der nächsten Runde bist du wieder dabei'] : null, line: last ? lastLine(st!, this.id, this.since, glide, this.input.touch) : kp && !st!.over ? koopLine(this.mode, kp, st!, this.id, this.since) : so ? soloLine(this.mode, so, this.since) : st ? partyLine(st, this.id, this.mode, this.since) : null, clock: last ? lastClock(st!) : kp && !st!.wave?.pause ? koopClock(this.mode, kp, this.since) : so ? soloClock(this.mode, so, this.since) : null, calm: !!this.perks.calm, blind: this.mode === 'verstecken' && !!this.perks.still && (st?.party?.hide ?? 0) > 0 && !st?.over,
     });

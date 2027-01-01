@@ -1,3 +1,4 @@
+import { modsOf } from '../shared/kits';
 import * as THREE from 'three';
 import { Move } from '../shared/movement';
 import { cardOf, UPGRADES } from '../shared/zombies';
@@ -8,7 +9,8 @@ import { BY_BOMB, BY_LAVA, BY_RING } from '../shared/party';
 import type { PlayerInfo, ServerMsg } from '../shared/protocol';
 import { marksText } from './solo';
 import { isLast } from '../shared/truhen';
-import { byPlace } from './truhen';
+import { chips, mounts } from './aufsatz';
+import { byPlace, type Sign } from './truhen';
 import { LADDER, WEAPONS, type Weapon } from '../shared/weapons';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -29,10 +31,10 @@ export function voteButtons(list: { mode: ModeId; map: MapId; n: number }[], min
 export interface HudData {
   /** Aufnahme läuft und zeigt die Sicht des Schützen / Hinweis dazu */ film: boolean; skip: string;
   hp: number; alive: boolean; respawn: number; killer: string; ammo: number; mag: number; weapon: Weapon; other: string; reload: number; spring: number; speed: number; scoped: boolean; aim: boolean; /** Visier mit eigenem Leuchtpunkt */ optic: boolean; spread: number;
-  mode: Mode; state: Extract<ServerMsg, { t: 'state' }> | null; time: number; next: number; id: number; team: number; color: number; board: boolean; cam: THREE.PerspectiveCamera; zone: { x: number; y: number; z: number; text: string } | null; running: boolean; chain: number; hot: number; ping: number; room: string; target: string; maxHp: number; /** Leben des Bosses in Prozent, -1 = keiner da */ boss: number; bossName: string; /** Stufen der Upgrades */ lv: number[]; /** Zeile der Party-Modi unter der Uhr */ line: string | null; /** steht statt der Uhr da */ clock: string | null; /** Team gegen Bots: keine Leben mehr übrig */ out: boolean; /** Skyblock und Battle Royale: endgültig raus, und wem man zusieht */ gone: [string, string] | null; /** Sucher mit geschlossenen Augen */ blind: boolean; /** ohne Waffe, als Gegenstand */ calm: boolean; /** Zombie-Story: Aufgabe, was hier geht, Restzeit der Lunte */ quest: string; use: { text: string; key: string; cost: string; poor: boolean; /** geht hier nicht, nur ein Hinweis */ hint?: boolean } | null; fuse: number;
+  mode: Mode; state: Extract<ServerMsg, { t: 'state' }> | null; time: number; next: number; id: number; team: number; color: number; board: boolean; cam: THREE.PerspectiveCamera; zone: { x: number; y: number; z: number; text: string } | null; running: boolean; chain: number; hot: number; ping: number; room: string; target: string; maxHp: number; /** Leben des Bosses in Prozent, -1 = keiner da */ boss: number; bossName: string; /** Stufen der Upgrades */ lv: number[]; /** Zeile der Party-Modi unter der Uhr */ line: string | null; /** steht statt der Uhr da */ clock: string | null; /** Team gegen Bots: keine Leben mehr übrig */ out: boolean; /** Aufsätze der Waffe in der Hand, free: auch leere Plätze zeigen */ kit: number; free: boolean; /** Schild über dem, worauf man am Boden guckt */ sign: Sign | null; /** Skyblock und Battle Royale: endgültig raus, und wem man zusieht */ gone: [string, string] | null; /** Sucher mit geschlossenen Augen */ blind: boolean; /** ohne Waffe, als Gegenstand */ calm: boolean; /** Zombie-Story: Aufgabe, was hier geht, Restzeit der Lunte */ quest: string; use: { text: string; key: string; cost: string; poor: boolean } | null; fuse: number;
 }
 
-const IDS = ['hp', 'hpfill', 'speed', 'spring', 'springfill', 'ammo', 'ammoslot', 'ammofill', 'gun', 'other', 'belt', 'cross', 'dot', 'scope', 'hitmark', 'killmark', 'target', 'banner', 'dead', 'deadby', 'deadin', 'clock', 'solo', 'tred', 'tblue', 'zonemark', 'zonedist', 'board', 'pain', 'streaks', 'numbers', 'hurts', 'feed', 'flow', 'flowname', 'cards', 'boss', 'bossname', 'bossfill', 'reelskip', 'quest', 'questtext', 'pot', 'use', 'usekey', 'usetext', 'usecost'] as const;
+const IDS = ['hp', 'hpfill', 'speed', 'spring', 'springfill', 'ammo', 'ammoslot', 'ammofill', 'gun', 'other', 'belt', 'cross', 'dot', 'scope', 'hitmark', 'killmark', 'target', 'banner', 'dead', 'deadby', 'deadin', 'clock', 'solo', 'tred', 'tblue', 'zonemark', 'zonedist', 'board', 'pain', 'streaks', 'numbers', 'hurts', 'feed', 'flow', 'flowname', 'cards', 'boss', 'bossname', 'bossfill', 'reelskip', 'quest', 'questtext', 'pot', 'use', 'usekey', 'usetext', 'usecost', 'parts', 'sign', 'signname', 'signtext', 'signparts'] as const;
 type Id = (typeof IDS)[number];
 
 /**
@@ -118,6 +120,19 @@ export class Hud {
     e.hidden = false; e.style.transform = `translate(${p.x}px,${p.y}px)`; const at = this.voteAt(p.x, p.y); $('vote').querySelectorAll('button').forEach((b, i) => b.classList.toggle('over', i === at));
   }
   private tagPool: { e: HTMLElement; name: string }[] = [];
+  /** Aufsätze der Waffe in der Hand. Was gerade neu dran ist, springt kurz auf */
+  private had: string[] = []; private hadGun = -1;
+  private mounted(id: number, kit: number, free: boolean) {
+    if (!this.is('kit', `${id},${modsOf(kit)},${free}`)) return; const l = mounts(id, kit, free), c = chips(l); this.show('parts', !!l.length); this.e.parts.replaceChildren(...c);
+    c.forEach((e, i) => { if (l[i].name && (id !== this.hadGun || !this.had.includes(l[i].name))) e.animate([{ transform: 'translateY(8px) scale(1.15)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 180, delay: i * 40, fill: 'backwards', easing: 'ease-out' }); }); this.had = l.map((o) => o.name); this.hadGun = id;
+  }
+  private signed(s: Sign | null, cam: THREE.PerspectiveCamera) {
+    this.show('sign', !!s); if (!s) return; const e = this.e;
+    if (this.is('signkey', `${s.id},${s.name},${s.text}`)) { e.signname.textContent = s.name; e.signtext.textContent = s.text; e.signtext.hidden = !s.text; e.signparts.replaceChildren(...chips(s.parts)); e.signparts.hidden = !s.parts.length; e.sign.classList.toggle('off', s.off); e.sign.style.setProperty('--f', '#' + s.color.toString(16).padStart(6, '0')); }
+    // Immer ganz im Bild und nie auf dem Fadenkreuz
+    const p = this.v.set(s.x, s.y, s.z).project(cam), w = Math.min(170, innerWidth / 4), x = Math.min(innerWidth - w, Math.max(w, (p.x + 1) / 2 * innerWidth)), y = Math.max(150, Math.min((1 - p.y) / 2 * innerHeight, innerHeight / 2 - 4) - 18);
+    const at = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`; if (this.is('signat', at)) e.sign.style.transform = at;
+  }
   tags(list: { id: number; x: number; y: number; z: number; name: string; hp: number; foe?: boolean }[], cam: THREE.PerspectiveCamera) {
     while (this.tagPool.length < list.length) { const e = el('span', 'tag'); e.hidden = true; $('tags').append(e); this.tagPool.push({ e, name: '' }); }
     this.tagPool.forEach((t, i) => {
@@ -137,7 +152,7 @@ export class Hud {
 
   update(dt: number, d: HudData) {
     const e = this.e, w = d.weapon, s0 = d.state;
-    this.show('quest', !!d.quest && !s0?.over); if (d.quest) { this.text('questtext', d.quest); this.text('pot', s0?.story?.pot ?? 0); } this.show('use', !!d.use && d.alive); if (d.use) { this.text('usetext', d.use.text); this.text('usekey', d.use.key); this.show('usekey', !!d.use.key); this.text('usecost', d.use.cost); this.show('usecost', !!d.use.cost); if (this.is('usehint', d.use.hint ?? false)) e.use.classList.toggle('hint', !!d.use.hint); if (this.is('usepoor', d.use.poor)) e.use.classList.toggle('arm', d.use.poor); }
+    this.show('quest', !!d.quest && !s0?.over); if (d.quest) { this.text('questtext', d.quest); this.text('pot', s0?.story?.pot ?? 0); } this.show('use', !!d.use && d.alive); if (d.use) { this.text('usetext', d.use.text); this.text('usekey', d.use.key); this.show('usekey', !!d.use.key); this.text('usecost', d.use.cost); this.show('usecost', !!d.use.cost); if (this.is('usepoor', d.use.poor)) e.use.classList.toggle('arm', d.use.poor); }
     if (this.is('color', d.color)) { const s = $('hud').style; s.setProperty('--akzent', hex(d.color)); s.setProperty('--tinte', ink(d.color)); }
     if (this.is('hpv', d.hp + '/' + d.maxHp)) { this.text('hp', d.hp); e.hpfill.style.transform = `translateX(${(d.hp / d.maxHp - 1) * 100}%)`; e.belt.classList.toggle('low', d.hp <= d.maxHp * 0.35); }
     this.show('boss', d.boss >= 0); if (d.boss >= 0 && this.is('bosshp', d.boss)) { this.text('bossname', d.bossName); e.bossfill.style.transform = `scaleX(${d.boss / 100})`; }
@@ -167,6 +182,7 @@ export class Hud {
     const t = Math.floor(d.time), run = s.wave && !s.wave.pause; if (d.clock !== null) { this.text('clock', d.clock); this.last.sec = -1; } else if (run) { this.text('clock', s.story?.step === 6 ? 'Endboss' : s.story?.t ? `Lunte ${Math.ceil(d.fuse)}` : `Welle ${s.wave!.n}`); this.last.sec = -1; } else if (this.is('sec', t)) this.text('clock', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
     // Platz und Punkte ändern sich nur mit einer neuen Nachricht vom Server
     if (this.seen !== s || (s.gold === d.id && this.is('running', d.running)) || this.is('line', d.line ?? '')) { this.seen = s; this.score(d, s); }
+    this.mounted(d.weapon.id, d.kit, d.free); this.signed(d.sign, d.cam);
     this.show('zonemark', !!d.zone && d.alive);
     if (d.zone && d.alive) {
       const p = this.v.set(d.zone.x, d.zone.y + 2.4, d.zone.z).project(d.cam), back = p.z > 1; let x = back ? -p.x : p.x, y = back ? -0.9 : p.y; x = Math.max(-0.92, Math.min(0.92, back ? Math.sign(x || 1) * 0.92 : x)); y = Math.max(-0.7, Math.min(0.8, y));

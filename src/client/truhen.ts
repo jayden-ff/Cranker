@@ -1,8 +1,9 @@
-import { PARTS, partOf, SLOTS } from '../shared/kits';
+import { PARTS, SLOTS } from '../shared/kits';
 import type { MapDef } from '../shared/maps';
 import type { GameEvent, PlayerInfo, ServerMsg } from '../shared/protocol';
 import { DROP, freeSlot, isOpen, Loot, partSlot, REACH, toDrop, VEST, zoneAt, type LastState } from '../shared/truhen';
 import { WEAPONS, type GunState } from '../shared/weapons';
+import { mounts, type Mount } from './aufsatz';
 import type { Hud } from './hud';
 import type { Sound } from './audio';
 
@@ -25,18 +26,42 @@ export function lastLine(s: State, id: number, since: number, glide: boolean, to
   const z = l.zone, w = Math.ceil(z.wait - z.t - since); return `${w > 0 ? `Kreis schrumpft in ${w} s` : z.t + since < z.wait + z.shrink ? 'Der Kreis schrumpft' : 'Endkampf'}, ${kills(me.kills)}`;
 }
 
-export interface Reach { i: number; text: string; cost: string; hint: boolean }
-/** Was man hier gerade mit der Taste tun kann. Was von selbst eingesammelt wird, steht nicht dabei */
-export function within(map: MapDef, l: LastState, m: At, g: GunState, vest: number): Reach | null {
-  const near = (o: At) => (Math.abs(o.y - m.y) < 2.2 ? Math.hypot(o.x - m.x, o.z - m.z) : 99); let best: Reach | null = null, bd = REACH;
-  map.chests?.forEach((c, i) => { const d = near(c); if (d < bd && !isOpen(l, i)) { bd = d; best = { i, text: 'Truhe öffnen', cost: '', hint: false }; } }); if (best) return best;
+type Spot = ReturnType<typeof toDrop>;
+/** Mitte des Dings über dem Boden, so hoch schwebt es auch */
+const mid = (d: Spot) => d.y + (d.kind === Loot.GUN ? 0.5 : 0.38);
+/** Worauf man gerade guckt. Je weiter weg, desto großzügiger, sonst trifft man es kaum. Durch Wände zählt nicht */
+export function lookingAt(l: LastState, eye: At, dir: At, sees: (d: At) => boolean): Spot | null {
+  const near: [number, Spot][] = [];
   for (const d of l.drops.map(toDrop)) {
-    const q = near(d); if (q >= bd) continue; const at = { i: DROP + d.id, hint: false };
-    if (d.kind === Loot.GUN) { const n = SLOTS.filter((_, s) => partOf(d.b, s)).length; best = { ...at, text: freeSlot(g) >= 0 ? `${WEAPONS[d.a].name} nehmen` : `${WEAPONS[g.weapons[g.slot]].name} gegen ${WEAPONS[d.a].name} tauschen`, cost: n ? `${n} ${n === 1 ? 'Aufsatz' : 'Aufsätze'}` : '' }; }
-    else if (d.kind === Loot.PART) { const p = PARTS[d.a][d.b - 1]; if (!p) continue; const s = partSlot(g, d.a, d.b, false); best = s < 0 ? { ...at, text: `${p.name}: passt auf keine deiner Waffen`, cost: '', hint: true } : { ...at, text: `${p.name} an ${WEAPONS[g.weapons[s]].name} bauen`, cost: '' }; }
-    else if (d.kind === Loot.VEST && d.a <= vest) best = { ...at, text: 'Du trägst schon eine gute Weste', cost: '', hint: true };
-    else continue; bd = q;
+    const x = d.x - eye.x, y = mid(d) - eye.y, z = d.z - eye.z, t = x * dir.x + y * dir.y + z * dir.z; if (t < 0.2 || t > 24) continue;
+    const off = Math.sqrt(Math.max(0, x * x + y * y + z * z - t * t)) / (0.5 + t * 0.03); if (off < 1) near.push([off, d]);
   }
+  return near.sort((a, b) => a[0] - b[0]).find(([, d]) => sees({ x: d.x, y: mid(d), z: d.z }))?.[1] ?? null;
+}
+export interface Sign { id: number; x: number; y: number; z: number; color: number; name: string; text: string; parts: Mount[]; /** nützt einem gerade nichts */ off: boolean }
+/** Das Schild über einem Ding am Boden */
+export function signOf(d: Spot, g: GunState, vest: number, full: boolean): Sign {
+  const s = { id: d.id, x: d.x, y: mid(d) + 0.35, z: d.z, color: glowOf(d.kind, d.a, d.b), parts: [] as Mount[], off: false };
+  if (d.kind === Loot.GUN) { const parts = mounts(d.a, d.b); return { ...s, name: WEAPONS[d.a].name, text: parts.length ? '' : 'Ohne Aufsätze', parts }; }
+  if (d.kind === Loot.HEAL) return { ...s, name: 'Verband', text: full ? 'Du hast schon volles Leben' : '50 Leben zurück', off: full };
+  if (d.kind === Loot.SPRING) return { ...s, name: 'Energie', text: 'Füllt deine Energie auf' };
+  if (d.kind === Loot.VEST) return { ...s, name: d.a > 1 ? 'Starke Weste' : 'Weste', text: d.a <= vest ? 'Du trägst schon eine gute Weste' : `${d.a * VEST} Leben mehr`, off: d.a <= vest };
+  const p = PARTS[d.a][d.b - 1], at = partSlot(g, d.a, d.b, false); return { ...s, name: p?.name ?? 'Aufsatz', text: `${SLOTS[d.a]}: ${p?.good ?? ''}. ${at < 0 ? 'Passt auf keine deiner Waffen' : `Passt an: ${WEAPONS[g.weapons[at]].name}`}`, off: at < 0 };
+}
+/** Farbe am Boden und auf dem Schild: je mehr Aufsätze, desto edler */
+export const glowOf = (kind: number, a: number, b: number) => (kind === Loot.HEAL ? 0xff6a5a : kind === Loot.SPRING ? 0x58d8ff : kind === Loot.VEST ? (a > 1 ? 0xb46aff : 0x6a9aff) : kind === Loot.PART ? 0xffc83a : [0xe6e2d6, 0x7fe08a, 0x6fb8ff, 0xffb02e, 0xffb02e][mounts(a, b).length]);
+
+export interface Reach { i: number; text: string }
+/** Was man hier gerade mit der Taste tun kann, look = worauf man guckt, das geht vor. Was von selbst eingesammelt wird, steht nicht dabei */
+export function within(map: MapDef, l: LastState, m: At, g: GunState, look: number): Reach | null {
+  const near = (o: At) => (Math.abs(o.y - m.y) < 2.2 ? Math.hypot(o.x - m.x, o.z - m.z) : 99); let best: Reach | null = null, bd = REACH;
+  const act = (d: Spot): string => {
+    if (d.kind === Loot.GUN) return freeSlot(g) >= 0 ? `${WEAPONS[d.a].name} nehmen` : `${WEAPONS[g.weapons[g.slot]].name} gegen ${WEAPONS[d.a].name} tauschen`;
+    const s = d.kind === Loot.PART ? partSlot(g, d.a, d.b, false) : -1; return s < 0 ? '' : `${PARTS[d.a][d.b - 1]?.name} an ${WEAPONS[g.weapons[s]].name} bauen`;
+  };
+  const drops = l.drops.map(toDrop), eyed = drops.find((d) => d.id === look); if (eyed && near(eyed) < REACH && act(eyed)) return { i: DROP + eyed.id, text: act(eyed) };
+  map.chests?.forEach((c, i) => { const d = near(c); if (d < bd && !isOpen(l, i)) { bd = d; best = { i, text: 'Truhe öffnen' }; } }); if (best) return best;
+  for (const d of drops) { const q = near(d); if (q < bd && act(d)) { bd = q; best = { i: DROP + d.id, text: act(d) }; } }
   return best;
 }
 
