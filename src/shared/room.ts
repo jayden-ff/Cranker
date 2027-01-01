@@ -12,7 +12,7 @@ import { GOLD, GOLD_SPEED, isHorde, isSolo, keyPoints, MAX_KEYS, MODES, INFECT_D
 import { eyeOf, Fx, heightOf, newMove, stepMove, type MoveState } from './movement';
 import { Nav } from './nav';
 import { BOMB_RED, rulesFor, type Rules } from './party';
-import { decodeCmds, encodeSnap, type ClientMsg, type GameEvent, type Item, type ModeNews, type PlayerInfo, type RemoteState, type ServerMsg } from './protocol';
+import { decodeCmds, encodeSnap, seenOf, type ClientMsg, type GameEvent, type Item, type ModeNews, type PlayerInfo, type RemoteState, type ServerMsg } from './protocol';
 import { Recorder } from './replay';
 import { daily, SOLO_BOTS, today } from './solo';
 import { Horde, isMob, MOB, scaleOf, U, type Mob, type Run } from './zombies';
@@ -39,7 +39,7 @@ export interface Player {
   heat: { id: number; n: number; tick: number };
   /** Zombie-Wellen: ist selbst ein Zombie / gesammelte Upgrades, ihre Wirkung und die Zweitwaffe (-1 = Pistole) */
   mob: Mob | null; run: Run | null; /** Gestalt aus looks.ts, zum Beispiel Riese */ form: number; perks: Perks; maxHp: number; side: number;
-  queue: Cmd[]; budget: number; ack: number;
+  queue: Cmd[]; budget: number; ack: number; /** Leitung: wie viele Ticks die Stände unterwegs sind, üblich und darüber hinaus, zuletzt gemeldet */ line?: { base: number; over: number; at: number };
   hist: (Pose & { tick: number; alive: boolean })[];
   events: GameEvent[];
   /** Killcam gewünscht / so viele Ticks verspätet sah er die anderen beim letzten Schuss */
@@ -270,6 +270,7 @@ export class Room {
     if (typeof data !== 'string') {
       const cmds = decodeCmds(data);
       if (!cmds) return;
+      this.measure(p, seenOf(data));
       const last = p.queue.length ? p.queue[p.queue.length - 1].seq : p.ack;
       for (const c of cmds) if (c.seq > last) p.queue.push(c);
       if (p.queue.length > 60) p.queue.splice(0, p.queue.length - 60);
@@ -285,6 +286,14 @@ export class Room {
     else if (m?.t === 'loadout') { if (PRIMARIES.includes(m.primary)) p.primary = m.primary; if (m.kits) p.kits = cleanKits(m.kits); const look = cleanLook(m.look ?? p.look); if (look !== p.look) { p.look = look; this.dirty = true; } }
     else if (m && typeof m === 'object') this.lobby.receive(p, m);
   }
+
+  /** Staut sich die Leitung eines Spielers? Der übliche Weg hin und zurück zählt nicht, nur was darüber liegt */
+  private measure(p: Player, seen: number) {
+    if (!seen || seen > this.tick) return;
+    const way = this.tick - seen, l = (p.line ??= { base: way, over: 0, at: 0 }); l.base = Math.min(way, l.base + 0.02); l.over = way - l.base; l.at = this.tick;
+  }
+  /** Bei Stau weniger Stände schicken, sonst wird die Schlange immer länger und mit ihr der Ping. Ereignisse kommen trotzdem alle an */
+  private due(p: Player) { const l = p.line; return !l || l.over < 9 || this.tick - l.at > SERVER_HZ || this.tick % (l.over < 20 ? 2 : 4) === 0; }
 
   msg(p: Player, m: ServerMsg) { p.send?.(JSON.stringify(m)); }
 
@@ -303,8 +312,10 @@ export class Room {
         p.quiet = (p.quiet ?? 0) + dt;
         // Menü offen oder Runde vorbei: die Figur steht von selbst still und fällt auch zu Ende
         if (p.idle || this.over) { for (const c of p.queue) p.ack = c.seq; p.queue.length = 0; if (p.alive) for (let i = 0; i < 2; i++) this.run(p, { seq: 0, buttons: 0, yaw: p.yaw, pitch: p.pitch, slot: p.gun.slot, viewTick: this.tick }); }
-        // Pakete kommen stoßweise an. Gleichmäßig abarbeiten, sonst ruckelt die Figur bei den anderen
-        for (let n = Math.max(2, Math.ceil(p.queue.length / 2)); n > 0 && p.queue.length && p.budget >= 1; n--) { p.budget--; const c = p.queue.shift()!; p.ack = c.seq; if (c.buttons || c.yaw !== p.yaw) p.quiet = 0; if (p.alive) this.run(p, c); }
+        // Nach einem Aussetzer kommt alles auf einmal. Was das Zeitbudget nicht mehr hergibt, fällt weg: sonst hinge man noch eine halbe Minute hinterher
+        if (p.budget < 4 && p.queue.length > 14) p.ack = p.queue.splice(0, p.queue.length - 4).at(-1)!.seq;
+        // Pakete kommen stoßweise an. Gleichmäßig abarbeiten, sonst ruckelt die Figur bei den anderen. Herumstehen sieht keiner, das geht in einem Rutsch
+        for (let n = Math.max(2, Math.ceil(p.queue.length / 2)); n > 0 && p.queue.length && p.budget >= 1; n--) { p.budget--; const c = p.queue.shift()!; if (!c.buttons && c.yaw === p.yaw && still(p.move)) n++; p.ack = c.seq; if (c.buttons || c.yaw !== p.yaw) p.quiet = 0; if (p.alive) this.run(p, c); }
       }
       if (!p.alive) {
         // Bei den Zombie-Wellen steht man erst nach der Welle wieder auf
@@ -733,13 +744,16 @@ export class Room {
         if (lobby) p.send(lobby);
         if (state) p.send(state);
         if (this.events.length || p.events.length) this.msg(p, { t: 'ev', l: [...this.events, ...p.events] });
-        p.send(encodeSnap({ tick: this.tick, ack: p.ack, hp: Math.max(0, p.hp), respawn: Math.max(0, p.respawn), move: p.move, gun: p.gun, players: remotes.filter((r) => r.id !== p.id), projectiles: this.projectiles }));
+        if (this.due(p)) p.send(encodeSnap({ tick: this.tick, ack: p.ack, hp: Math.max(0, p.hp), respawn: Math.max(0, p.respawn), move: p.move, gun: p.gun, players: remotes.filter((r) => r.id !== p.id), projectiles: this.projectiles }));
       }
       p.events.length = 0;
     }
     this.events.length = 0;
   }
 }
+
+/** Steht am Boden und rührt sich nicht */
+export const still = (m: MoveState) => m.grounded && Math.abs(m.vx) + Math.abs(m.vz) < 0.05;
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 

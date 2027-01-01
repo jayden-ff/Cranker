@@ -95,12 +95,15 @@ export interface Snapshot {
   players: RemoteState[]; projectiles: ProjState[];
 }
 
-const CMD_BYTES = 19;
+const CMD_BYTES = 19, CMD_HEAD = 6;
+/** Mehr Schritte auf einmal nimmt der Server nicht an */
+const MAX_CMDS = 12;
 
-export function encodeCmds(cmds: Cmd[]): ArrayBuffer {
-  const buf = new ArrayBuffer(2 + cmds.length * CMD_BYTES), v = new DataView(buf);
-  v.setUint8(0, 1); v.setUint8(1, cmds.length);
-  let o = 2;
+/** seen = Tick des neuesten Stands, der angekommen ist. Daran merkt der Server, ob sich die Leitung staut. 0 = unbekannt */
+export function encodeCmds(cmds: Cmd[], seen = 0): ArrayBuffer {
+  const buf = new ArrayBuffer(CMD_HEAD + cmds.length * CMD_BYTES), v = new DataView(buf);
+  v.setUint8(0, 1); v.setUint8(1, cmds.length); v.setUint32(2, seen);
+  let o = CMD_HEAD;
   for (const c of cmds) {
     v.setUint32(o, c.seq); v.setUint16(o + 4, c.buttons); v.setFloat32(o + 6, c.yaw); v.setFloat32(o + 10, c.pitch);
     v.setUint8(o + 14, c.slot); v.setFloat32(o + 15, c.viewTick);
@@ -111,11 +114,11 @@ export function encodeCmds(cmds: Cmd[]): ArrayBuffer {
 
 /** null bei allem, was nicht exakt passt. Eingaben aus dem Netz sind nie vertrauenswürdig. */
 export function decodeCmds(buf: ArrayBuffer): Cmd[] | null {
-  if (buf.byteLength < 2) return null;
+  if (buf.byteLength < CMD_HEAD) return null;
   const v = new DataView(buf), n = v.getUint8(1);
-  if (v.getUint8(0) !== 1 || n === 0 || n > 12 || buf.byteLength !== 2 + n * CMD_BYTES) return null;
+  if (v.getUint8(0) !== 1 || n === 0 || n > MAX_CMDS || buf.byteLength !== CMD_HEAD + n * CMD_BYTES) return null;
   const out: Cmd[] = [];
-  for (let i = 0, o = 2; i < n; i++, o += CMD_BYTES) {
+  for (let i = 0, o = CMD_HEAD; i < n; i++, o += CMD_BYTES) {
     const c: Cmd = {
       seq: v.getUint32(o), buttons: v.getUint16(o + 4), yaw: v.getFloat32(o + 6), pitch: v.getFloat32(o + 10),
       slot: v.getUint8(o + 14), viewTick: v.getFloat32(o + 15),
@@ -126,10 +129,15 @@ export function decodeCmds(buf: ArrayBuffer): Cmd[] | null {
   return out;
 }
 
+/** Nur für Pakete, die decodeCmds angenommen hat */
+export const seenOf = (buf: ArrayBuffer) => new DataView(buf).getUint32(2);
+
 const MOVE_F = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'coyote', 'jumpBuf', 'slideCd', 'dashCd', 'wallT', 'spring',
   'yaw', 'spin', 'press', 'pressT', 'dashT', 'bounceT', 'chainT', 'hot', 'lean', 'slow'] as const;
 const OWN = 4 + 4 + 1 + 1 + 4 + MOVE_F.length * 4 + 4 + 3 + 2 + 1 + 1 + 1 + 1 + 1 + 1 + 8 + 12;
 const REM = 1 + 6 + 2 + 1 + 1 + 1 + 1 + 1 + 6;
+/** Größen für delta.ts: Kopf mit dem eigenen Stand, ein Mitspieler, ein Geschoss. Beide Blöcke fangen mit der Id an */
+export const SNAP_HEAD = 1 + OWN, REMOTE_BYTES = REM, PROJ_BYTES = 8;
 const P = 256;
 
 export function encodeSnap(s: Snapshot): ArrayBuffer {

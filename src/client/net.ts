@@ -1,6 +1,7 @@
 import { SERVER_HZ } from '../shared/constants';
 import type { MapId } from '../shared/maps';
 import type { ModeId } from '../shared/modes';
+import { Unpacker } from '../shared/delta';
 import { decodeClip, isClip, type Clip } from '../shared/replay';
 import { decodeSnap, type ServerMsg, type Snapshot } from '../shared/protocol';
 import { Room } from '../shared/room';
@@ -71,18 +72,24 @@ export async function onlineConn(j: Join): Promise<Conn> {
   if (!room) { const r = await fetch(`/api/join?mode=${j.mode}`); if (!r.ok) throw new Error('Kein Raum gefunden'); room = ((await r.json()) as { room: string }).room; }
   const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?room=${room}&mode=${j.mode}${j.map ? `&map=${j.map}` : ''}&fill=${j.fill}&skill=${j.skill}`, seat = seatKey();
   const early: ServerMsg[] = []; let ready = false;
+  /** Die letzten Messungen; angezeigt wird die mittlere, damit ein Ausreißer nicht erschreckt */
+  const pings: number[] = [];
   let ws!: WebSocket, closed = false, heard = 0, beat = 0;
   /** fertig, sobald der Server einen begrüßt hat */
   const dial = () => new Promise<void>((ok, no) => {
-    const s = new WebSocket(url); let in_ = false; ws = s; s.binaryType = 'arraybuffer';
+    const s = new WebSocket(url), unpack = new Unpacker(); let in_ = false; ws = s; s.binaryType = 'arraybuffer';
     const t = setTimeout(() => { s.close(); no(new Error('Keine Antwort vom Server')); }, 8000);
     s.onopen = () => s.send(JSON.stringify({ t: 'join', name: j.name, primary: j.primary, token: j.token, look: j.look, seat, kits: j.kits }));
     s.onmessage = (e) => {
       heard = performance.now(); if (s !== ws || closed) return;
-      if (typeof e.data !== 'string') { if (ready) { if (isClip(e.data)) c.onClip(decodeClip(e.data)); else c.onSnap(decodeSnap(e.data)); } return; }
+      if (typeof e.data !== 'string') {
+        if (isClip(e.data)) { if (ready) c.onClip(decodeClip(e.data)); return; }
+        // Auch auspacken, wenn noch keiner zuhört: das nächste Paket baut darauf auf
+        const full = unpack.unpack(e.data); if (full && ready) c.onSnap(decodeSnap(full)); return;
+      }
       const m: ServerMsg = JSON.parse(e.data);
-      if (m.t === 'pong') { c.ping = Math.round(performance.now() - m.at); return; }
-      if (ready) c.onMsg(m); else early.push(m); if (m.t === 'welcome') { in_ = true; clearTimeout(t); ok(); }
+      if (m.t === 'pong') { pings.push(performance.now() - m.at); if (pings.length > 5) pings.shift(); c.ping = Math.round([...pings].sort((a, b) => a - b)[pings.length >> 1]); return; }
+      if (ready) c.onMsg(m); else early.push(m); if (m.t === 'welcome') { in_ = true; clearTimeout(t); pings.length = 0; s.send(JSON.stringify({ t: 'ping', at: performance.now() })); ok(); }
     };
     s.onclose = (e) => { clearTimeout(t); const why = FINAL[e.code]; if (!in_) no(Object.assign(new Error(why ?? 'Der Raum ist nicht erreichbar'), { final: !!why })); else if (s === ws && !closed) { if (why) end(why); else void again(); } };
   });
