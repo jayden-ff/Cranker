@@ -59,17 +59,16 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
       <div id="roomvote" hidden></div><div id="hostopts" class="opts"></div><button id="restart" hidden>Neue Runde starten</button><p id="roomnote" class="note"></p></div>
   </div>
   <p id="loading" role="status" hidden>Map wird aufgebaut</p>
-  <nav aria-label="Menü"><button data-tab="shop" aria-expanded="false">Profil<b id="levelname"></b></button><button data-tab="arms" aria-expanded="false">Arsenal<b id="armname"></b></button><button id="friendbtn" data-tab="pals" data-n="" aria-expanded="false">Freunde<b id="friendcount" hidden></b></button><button data-tab="top" aria-expanded="false">Rangliste</button><button data-tab="gfx" aria-expanded="false">Grafik</button><button data-tab="ctl" aria-expanded="false">Steuerung</button></nav>
+  <nav aria-label="Menü"><button data-tab="shop" aria-expanded="false">Profil<b id="levelname"></b></button><button data-tab="arms" aria-expanded="false">Arsenal<b id="armname"></b></button><button id="friendbtn" data-tab="pals" data-n="" aria-expanded="false">Freunde<b id="friendcount" hidden></b></button><button data-tab="set" aria-expanded="false">Einstellungen</button></nav>
   <div id="sheet" hidden>
     <header><h2 id="sheettitle"></h2><button data-tab="play">Zurück</button></header>
     <section data-panel="modes" hidden><div class="seg" id="groups" role="radiogroup" aria-label="Art der Modi"></div><div id="allmodes" class="tiles" role="radiogroup" aria-label="Spielmodus"></div></section>
     <section data-panel="maps" hidden><div id="maps" class="tiles" role="radiogroup" aria-label="Map"></div></section>
     <section data-panel="arms" id="bench" hidden>
-      <div id="gunbar"><button id="gunprev" aria-label="Vorige Waffe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2L6 12l11 10z"/></svg></button><button id="gunswap" aria-controls="gunlist" aria-expanded="false">Andere Waffe</button><button id="gunnext" aria-label="Nächste Waffe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2l11 10L7 22z"/></svg></button></div>
+      <div id="gunbar"><button id="gunprev" aria-label="Vorige Waffe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2L6 12l11 10z"/></svg></button><button id="gunswap" aria-controls="gunlist" aria-expanded="false"><b id="gunname"></b><small id="gunmore"></small></button><button id="gunnext" aria-label="Nächste Waffe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2l11 10L7 22z"/></svg></button></div>
       <div id="gunlist" hidden><h3>Hauptwaffe</h3><div id="guns" class="rack" role="radiogroup" aria-label="Hauptwaffe"></div>
       <h3>Pistole und Waffen aus den Modi</h3><div id="sideguns" class="rack" role="radiogroup" aria-label="Weitere Waffen"></div></div>
-      <div id="gunhead"><h2 id="gunname"></h2><p id="gunhint" class="note"></p><div id="guntape" class="tape" title="Eine Sekunde Dauerfeuer: ein Strich pro Schuss, je höher, desto mehr Schaden"></div></div>
-      <div id="gunxp" class="xpbar"><i></i><span></span><b></b></div><p id="guncount" class="note"></p>
+      <p id="gunhint" class="note"></p><div id="gunxp" class="xpbar"><i></i><span></span><b></b></div>
       <div id="benchtabs" class="seg" role="radiogroup" aria-label="Was du ändern willst"></div>
       <div id="slots"></div><div id="skins" role="radiogroup" aria-label="Skin"></div>
       <div id="colors" hidden><div id="mainbox"><h4>Grundfarbe</h4><div id="main" class="dots" role="radiogroup" aria-label="Grundfarbe"></div></div><p id="mainnote" class="note" hidden></p>
@@ -78,42 +77,42 @@ addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; tr
         <div id="tracerbox"><h4>Leuchtspur</h4><div id="tracer" class="dots" role="radiogroup" aria-label="Leuchtspur"></div></div></div>
       <div id="charms" hidden><div id="charm" class="picks" role="radiogroup" aria-label="Anhänger"></div></div>
       <div id="looks"><button id="roll">Zufälliges Aussehen</button><button id="spread">Für alle Waffen übernehmen</button></div>
-      <div id="values" class="opts"></div>
-      <p class="note">Jeder Aufsatz macht etwas besser und etwas schlechter. Aufsätze gelten ab dem nächsten Leben und nur für Waffen, die du dir selbst aussuchst. Skins, Farben, Anhänger und Leuchtspur siehst du in jedem Modus, deine Mitspieler auch. Zombies zählen für den Fortschritt als Viertel.</p>
+      <div id="gunfacts"><div id="guntape" class="tape" title="Eine Sekunde Dauerfeuer: ein Strich pro Schuss, je höher, desto mehr Schaden"></div><div id="values" class="opts"></div><p id="guncount" class="note"></p></div>
+      <p id="partnote" class="note">Aufsätze gelten ab dem nächsten Leben und nur für Waffen, die du dir selbst aussuchst.</p>
       <p id="trial" role="status" hidden></p></section>
     <section data-panel="shop" hidden><div id="xp" class="xpbar"><i></i><span></span></div>
-      <h3>Aufträge</h3><div id="jobs"></div>
-      <h3>Kopf</h3><div id="heads" class="looks" role="radiogroup" aria-label="Kopf"></div>
-      <h3>Outfit</h3><div id="outfits" class="looks" role="radiogroup" aria-label="Outfit"></div>
-      <h3>Rücken</h3><div id="backs" class="looks" role="radiogroup" aria-label="Rücken"></div>
-      <h3>Abzeichen</h3><div id="badgewall"></div>
-      <h3>Deine Zahlen</h3><div id="stats" class="opts"></div><p class="note">Das Aussehen bringt keinen Vorteil im Spiel. <span id="where_saved"></span></p></section>
+      <div class="seg" id="shoptabs" role="radiogroup" aria-label="Was du sehen willst"></div>
+      <div data-page="ov"><h3>Aufträge</h3><div id="jobs"></div><h3>Deine Zahlen</h3><div id="stats" class="opts"></div><p class="note" id="where_saved"></p></div>
+      <div data-page="look" hidden><h3>Kopf</h3><div id="heads" class="looks" role="radiogroup" aria-label="Kopf"></div>
+        <h3>Outfit</h3><div id="outfits" class="looks" role="radiogroup" aria-label="Outfit"></div>
+        <h3>Rücken</h3><div id="backs" class="looks" role="radiogroup" aria-label="Rücken"></div><p class="note">Das Aussehen bringt keinen Vorteil im Spiel.</p></div>
+      <div data-page="badges" hidden><div id="badgewall"></div></div>
+      <div data-page="top" hidden><p id="topnote" class="note"></p><table id="toplist" hidden><thead><tr><th>Spieler</th><th>Abschüsse</th><th>Tode</th><th>Siege</th></tr></thead><tbody id="toprows"></tbody></table></div></section>
     <section data-panel="acc" id="account" hidden></section>
     <section data-panel="pals" id="friends" hidden>
       <div id="friendsout"><p>Mit einem Konto siehst du, welche Freunde gerade online sind, und bist mit einem Klick bei ihnen im Raum.</p><button id="signin" class="main">Konto anlegen oder anmelden</button></div>
       <div id="friendsin" hidden><ul id="asklist" class="pals" hidden></ul>
         <form id="addform" class="line"><input id="addname" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Name deines Freundes" aria-label="Name deines Freundes"><button class="main">Hinzufügen</button></form><p id="friendmsg" class="note" role="status"></p>
         <ul id="friendlist" class="pals"></ul><h3>Clan</h3><div id="clanbox"></div></div></section>
-    <section data-panel="top" hidden><p id="topnote" class="note"></p><table id="toplist" hidden><thead><tr><th>Spieler</th><th>Abschüsse</th><th>Tode</th><th>Siege</th></tr></thead><tbody id="toprows"></tbody></table></section>
-    <section data-panel="gfx" hidden><div id="presets" class="seg" role="radiogroup" aria-label="Grafikstufe"></div>
-      <h3>Farbstil</h3><div id="styles" class="chips" role="radiogroup" aria-label="Farbstil"></div>
-      <h3>Tageszeit</h3><div id="daytimes" class="chips" role="radiogroup" aria-label="Tageszeit"></div>
-      <h3>Wetter</h3><div id="weathers" class="chips" role="radiogroup" aria-label="Wetter"></div>
-      <h3>Bild</h3><div id="picopts" class="opts"></div><button id="picreset">Bild zurücksetzen</button>
-      <div id="gfxopts" class="opts"></div></section>
-    <section data-panel="ctl" hidden><h3>Tricks</h3><div id="tricks"></div><h3>Einstellungen</h3><div id="ctlopts" class="opts"></div><div id="keys" class="opts"></div></section>
+    <section data-panel="set" hidden><div class="seg" id="settabs" role="radiogroup" aria-label="Art der Einstellungen"></div>
+      <div data-page="gfx"><div id="presets" class="seg" role="radiogroup" aria-label="Grafikstufe"></div><div id="viewopts" class="opts"></div>
+        <details class="more"><summary>Helligkeit, Farben und Effekte</summary><div id="picopts" class="opts"></div><button id="picreset">Bild zurücksetzen</button></details>
+        <details class="more"><summary>Grafik einzeln einstellen</summary><div id="gfxopts" class="opts"></div></details></div>
+      <div data-page="snd" hidden><div id="sndopts" class="opts"></div></div>
+      <div data-page="game" hidden><div id="gameopts" class="opts"></div></div>
+      <div data-page="ctl" hidden><div id="ctlopts" class="opts"></div><div id="keys" class="opts"></div><details class="more"><summary>Tricks beim Laufen</summary><div id="tricks"></div></details></div></section>
   </div>
   <div id="launch">
     <p id="error" role="alert"></p>
-    <div id="nameplate"><label for="name">Dein Name</label><input id="name" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Spieler"><button id="accbtn" data-tab="acc" aria-expanded="false" hidden>Anmelden</button></div>
     <div id="setup">
+      <div id="nameplate"><label for="name">Dein Name</label><input id="name" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Spieler"><button id="accbtn" data-tab="acc" aria-expanded="false" hidden>Anmelden</button></div>
       <div class="seg" id="where" role="radiogroup" aria-label="Spielart"><button role="radio" data-v="friends">Mit Freunden</button><button role="radio" data-v="public">Öffentlich</button><button role="radio" data-v="local">Mit Bots</button></div>
       <p id="solonote" class="note" hidden></p>
       <p id="netinfo" class="note"></p>
       <div id="localopt" class="pair"><label class="field" id="botfield"><span>Bots</span><output for="bots"></output><input type="range" id="bots" min="0" max="11"></label><label class="field"><span>Stärke</span><output for="skill"></output><input type="range" id="skill" min="0" max="1" step="0.05"></label></div>
       <div id="friendopt" hidden><p id="roominfo" class="note" role="status"></p><div class="field"><label for="roomcode">Raum-Code</label><button id="newroom" hidden>Lieber eigenen Raum</button><input id="roomcode" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Raum-Code" placeholder="Code, oder leer für neuen Raum"></div></div>
+      <button id="mapbtn" data-tab="maps" aria-expanded="false"><i id="mappic"></i><span><b id="mapname"></b><small id="mapmore">Andere Map</small></span></button>
     </div>
-    <button id="mapbtn" data-tab="maps" aria-expanded="false">Map: <b id="mapname"></b></button>
     <button id="go"><span id="golabel"><span id="gotext">Spielen</span><small id="gowhat"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 1l19 11L4 23z"/></svg></button>
     <button id="quit" hidden>Runde verlassen</button>
   </div>

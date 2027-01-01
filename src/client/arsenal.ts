@@ -92,6 +92,7 @@ export class Arsenal {
     for (const w of WEAPONS) { if (!this.guns.includes(w.id)) continue; const own = this.me.kit(w.id), k = this.me.owned(w.id, cleanKit(w, own - looksOf(own) + look)); if (skinOf(k) !== skinOf(look)) miss++; this.me.setKit(w.id, k); }
     this.look = null; this.hint = miss ? `Übernommen. ${miss} Waffen haben den Skin ${SKINS[skinOf(look)].name} noch nicht und bekommen nur Farben und Anhänger.` : 'Alle Waffen sehen jetzt so aus.'; this.changed(); this.click(); this.paint();
   }
+  /** Aufgeklappter Platz für Aufsätze, -1 = keiner */ private slot = -1;
   /** Ist die Waffenliste aufgeklappt? */ private list = false;
   private get guns() { return [...PRIMARIES, SIDEARM, ...REST]; }
   /** Nach dem Neuzeichnen soll die Tastatur dort weitermachen, wo sie war */
@@ -104,7 +105,7 @@ export class Arsenal {
       const b = el('button', '', WEAPONS[i].name) as HTMLButtonElement; b.dataset.k = `w${i}`; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(i === id));
       b.onclick = () => { this.list = false; this.take(i); $('gunswap').focus({ preventScroll: true }); }; return b;
     }));
-    $('gunlist').hidden = !this.list; const swap = $('gunswap'); swap.setAttribute('aria-expanded', String(this.list)); swap.textContent = this.list ? 'Liste schließen' : `Andere Waffe (${this.guns.length})`; swap.onclick = () => { this.list = !this.list; this.click(); this.paint(); };
+    $('gunlist').hidden = !this.list; const swap = $('gunswap'); swap.setAttribute('aria-expanded', String(this.list)); $('gunmore').textContent = this.list ? 'Liste schließen' : `Alle ${this.guns.length} Waffen`; swap.onclick = () => { this.list = !this.list; this.click(); this.paint(); };
     for (const [b, d] of [['gunprev', -1], ['gunnext', 1]] as const) $(b).onclick = () => { const l = this.guns; this.take(l[(l.indexOf(this.weapon) + d + l.length) % l.length]); };
     racks('guns', PRIMARIES); racks('sideguns', [SIDEARM, ...REST]);
 
@@ -113,11 +114,13 @@ export class Arsenal {
     const [k, heads] = this.me.gun(id), next = this.me.next(id), bar = $('gunxp');
     (bar.firstElementChild as HTMLElement).style.transform = `scaleX(${next ? Math.max(0, (k - next.from) / (next.at - next.from)).toFixed(3) : 1})`;
     bar.children[1].textContent = next ? `Als Nächstes: ${next.name}` : 'Alles per Abschuss freigeschaltet'; bar.children[2].textContent = next ? `noch ${Math.ceil(next.at - k)}` : '';
-    $('guncount').textContent = `${Math.floor(k)} Abschüsse und ${Math.floor(heads)} Kopftreffer mit dieser Waffe`;
+    $('guncount').textContent = `${Math.floor(k)} Abschüsse und ${Math.floor(heads)} Kopftreffer mit dieser Waffe. Zombies zählen als Viertel.`;
 
+    // Erst nur die Plätze mit dem, was dran ist. Die Auswahl klappt unter dem auf, den man antippt
     const slots = SLOTS.flatMap((name, s) => {
       const list = PARTS[s].map((p, i) => ({ p, n: i + 1 })).filter(({ p }) => p.fits(base)); if (!list.length) return [];
-      const row = el('div', 'slotrow'), box = el('div', 'parts'); box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', name); row.append(el('h4', '', name), box);
+      const row = el('div', 'slotrow'), box = el('div', 'parts'), on = this.slot === s, head = el('button', 'slothead') as HTMLButtonElement, has = partOf(own, s); box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', name); box.hidden = !on;
+      const free = list.filter(({ n }) => this.me.hasPart(id, s, n)).length; head.dataset.k = `h${s}`; head.setAttribute('aria-expanded', String(on)); head.append(el('b', '', name), el('span', '', has ? PARTS[s][has - 1].name : 'Nichts'), el('small', '', `${free} von ${list.length} frei`)); head.onclick = () => { this.slot = on ? -1 : s; this.look = null; this.hint = ''; this.click(); this.paint(); }; row.append(head, box);
       const add = (n: number, label: string, good: string, bad: string, open: boolean, why: string) => {
         const b = el('button', open ? '' : 'zu') as HTMLButtonElement; b.dataset.k = `p${s}${n}`; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(partOf(own, s) === n)); if (!open && partOf(kit, s) === n) b.classList.add('probe');
         b.append(el('b', '', label)); if (why) b.append(el('em', '', why)); if (good) b.append(el('span', 'plus', good), el('span', 'minus', bad)); b.onclick = () => this.set(withPart(open ? own : kit, s, n), open, `${label} ist nur zur Ansicht: ${why}.`); box.append(b);
@@ -129,7 +132,7 @@ export class Arsenal {
     // Das Messer hat keine Aufsätze
     const page = this.page === 'slots' && !slots.length ? 'skins' : this.page;
     $('benchtabs').replaceChildren(...([['slots', 'Aufsätze'], ['skins', 'Skins'], ['colors', 'Farben'], ['charms', 'Anhänger'], ['values', 'Werte']] as const).filter(([p]) => p !== 'slots' || slots.length).map(([p, t]) => { const b = el('button', '', t) as HTMLButtonElement; b.dataset.k = p; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(p === page)); b.onclick = () => { this.page = p; this.paint(); }; return b; }));
-    for (const p of ['slots', 'skins', 'colors', 'charms', 'values']) $(p).hidden = p !== page; $('looks').hidden = page === 'slots' || page === 'values';
+    for (const [p, box] of [['slots', 'slots'], ['skins', 'skins'], ['colors', 'colors'], ['charms', 'charms'], ['values', 'gunfacts']]) $(box).hidden = p !== page; $('partnote').hidden = page !== 'slots'; $('looks').hidden = page === 'slots' || page === 'values';
     $('slots').replaceChildren(...slots);
     $('values').replaceChildren(...VALUES.filter((v) => v.when?.(base) ?? true).map((v) => {
       const a = v.of(base), b = v.of(w), r = el('div', 'row', v.name), o = el('output', '', v.text(w)), same = Math.abs(a - b) < 1e-9; if (!same) { o.className = b > a === v.up ? 'besser' : 'schlechter'; o.title = `ohne Aufsätze ${v.text(base)}`; o.prepend(el('small', '', v.text(base))); } r.append(o); return r;

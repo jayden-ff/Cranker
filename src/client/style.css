@@ -15,7 +15,7 @@ h1, h2 { font: var(--fett); font-weight: 400; }
 /* ---- Menü: Laschen, die an den Bildschirmrändern stecken ---- */
 #menu { position: fixed; inset: 0; pointer-events: none; }
 #menu > * { position: absolute; pointer-events: auto; }
-.mode, #more, #mapbtn, #menu nav button, h1, #setup, #sheet, #golabel, #nameplate, #quit { background: var(--flaeche); box-shadow: inset 0 2px #ffffff80, inset 0 -3px #00000038; }
+.mode, #more, #menu nav button, h1, #setup, #sheet, #golabel, #quit { background: var(--flaeche); box-shadow: inset 0 2px #ffffff80, inset 0 -3px #00000038; }
 #menu [aria-checked=true], #menu [aria-expanded=true] { background: var(--akzent); color: var(--tinte); }
 
 #lobby { left: 0; top: 0; bottom: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 5px; pointer-events: none !important; } #lobby > * { pointer-events: auto; }
@@ -32,25 +32,29 @@ h1 { position: absolute; left: 0; top: 0; font-size: 30px; letter-spacing: -0.02
 #modes [aria-checked=false] span { display: none; }
 @media (max-width: 1100px) and (min-width: 821px) and (min-height: 561px) { #modes span { max-width: calc(100vw - 660px); } }
 #modes .mode:hover { transform: translateX(10px); } #modes .mode:has([aria-checked=true]) { transform: translateX(34px); }
-#setup { width: 400px; margin-right: 40px; padding: 16px 20px 18px 24px; display: grid; gap: 12px; clip-path: polygon(0 0, 100% 0, 100% 100%, 14px 100%, 0 calc(100% - 14px)); }
+/* Eine Tafel für alles, was man vor der Runde einstellt. Der Knopf darunter ist genauso breit */
+#launch { --breit: 400px; } #setup { width: var(--breit); margin-right: 40px; padding: 14px 20px 16px; display: grid; gap: 14px; }
+/* In der kurzen Liste trägt nur der gewählte Modus seinen Stern, bei den anderen sieht man ihn als Favorit */
+#modes .mode:not(:has([aria-checked=true])) .star[aria-pressed=false] { display: none; } #modes .mode:not(:has([aria-checked=true])):has(.star[aria-pressed=false]) > button:first-child { padding-right: 40px; }
 
-.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; } #maps button, #allmodes .mode { background: var(--hell); box-shadow: none; } #maps button, #allmodes .mode > button:first-child { display: grid; align-content: start; gap: 6px; text-align: left; padding: 12px 14px 14px; font-size: 15px; line-height: 1.3; } #allmodes b { padding-right: 34px; }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; } #maps button, #allmodes .mode { background: var(--hell); box-shadow: none; } #maps button { display: grid; align-content: start; text-align: left; padding: 0 0 11px; line-height: 1.25; } #maps i { aspect-ratio: 21 / 9; margin-bottom: 9px; background: var(--tief) center / cover; } #maps :is(b, span) { padding: 0 12px; } #maps span { margin-top: 3px; font-size: 14px; } #allmodes .mode > button:first-child { display: grid; align-content: start; gap: 6px; text-align: left; padding: 12px 14px 14px; font-size: 15px; line-height: 1.3; } #allmodes b { padding-right: 34px; }
 #maps b { font: var(--fett); } .tiles b { font-size: 18px; } #maps button:hover, #allmodes .mode:hover { background: #fff; } #maps [aria-checked=true], #maps [aria-checked=true]:hover, #allmodes .mode:has([aria-checked=true]) { background: var(--akzent); } #allmodes .star { right: 0; top: 0; place-content: start end; padding: 9px 9px 0 0; } #allmodes .star svg { width: 20px; height: 20px; }
-#mapbtn { margin-right: 40px; padding: 10px 18px 12px; font-weight: 700; } #mapbtn:hover:not(:disabled, [aria-expanded=true]) { background: var(--hell); } #mapbtn:disabled { cursor: default; } #gowhat { display: block; margin-top: 7px; font: 700 16px/1.1 Barlow, sans-serif; letter-spacing: 0; text-align: left; } #gowhat:empty { display: none; }
+#mapbtn { display: flex; align-items: stretch; text-align: left; background: var(--hell); } #mapbtn:hover:not(:disabled) { background: #fff; } #mapbtn:disabled { cursor: default; } #mappic { width: 132px; aspect-ratio: 21 / 9; flex: none; background: var(--tief) center / cover; } #mapbtn > span { align-self: center; padding: 8px 14px 9px; } #mapname { display: block; font: var(--fett); font-size: 18px; } #mapbtn small { display: block; margin-top: 4px; font-size: 14px; font-weight: 700; }
+#gowhat { display: block; margin-top: 7px; font: 700 16px/1.1 Barlow, sans-serif; letter-spacing: 0; text-align: left; } #gowhat:empty { display: none; }
 
 #menu nav { right: 40px; top: 0; display: flex; gap: 5px; }
 #menu nav button { padding: 12px 18px 13px; font-weight: 700; clip-path: polygon(0 0, 100% 0, 100% 100%, 12px 100%, 0 calc(100% - 12px)); } #menu nav button:hover { background: var(--hell); } #menu nav [aria-expanded=true]:hover { background: var(--akzent); }
 
-#launch { right: 0; top: 50%; transform: translateY(-54%); display: grid; justify-items: end; gap: 10px; }
-#nameplate { display: flex; align-items: center; gap: 12px; margin-right: 40px; padding: 7px 8px 9px 16px; font-weight: 700; font-size: 14px; }
-#go { padding: 0; display: flex; align-items: stretch; margin-right: 40px; transition: transform 0.16s cubic-bezier(0.2, 1.5, 0.5, 1); }
-#golabel { font: var(--fett); font-size: 40px; letter-spacing: -0.02em; padding: 19px 28px 22px; background: var(--akzent); color: var(--tinte); clip-path: polygon(0 0, 100% 0, 100% 100%, 20px 100%, 0 calc(100% - 20px)); }
+#launch { right: 0; top: 50%; transform: translateY(-50%); display: grid; justify-items: end; gap: 5px; }
+#nameplate { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 14px; } #nameplate label { white-space: nowrap; }
+#go { width: var(--breit); padding: 0; display: flex; align-items: stretch; margin-right: 40px; transition: transform 0.16s cubic-bezier(0.2, 1.5, 0.5, 1); }
+#golabel { flex: 1; text-align: left; white-space: nowrap; font: var(--fett); font-size: 34px; letter-spacing: -0.02em; padding: 19px 28px 22px; background: var(--akzent); color: var(--tinte); clip-path: polygon(0 0, 100% 0, 100% 100%, 20px 100%, 0 calc(100% - 20px)); }
 #go svg { width: 86px; padding: 24px; background: var(--tinte0); fill: #fff; }
 #go:hover { transform: translateX(-10px); } #go:active { transform: translateX(-4px); } #go:focus-visible { outline: 0; } #go:focus-visible #golabel { outline: 4px solid #fff; outline-offset: -8px; }
 #go:disabled { cursor: wait; } #go:disabled svg { animation: wait 0.6s ease-in-out infinite alternate; } @keyframes wait { to { fill: var(--tief); } }
 #quit { margin-right: 40px; padding: 9px 18px 11px; font-weight: 700; }
 #error { max-width: 420px; margin-right: 40px; background: var(--tinte0); color: #fff; font-weight: 700; padding: 8px 14px; } #error:empty { display: none; }
-.pause :is(#modes, #more, #setup, #mapbtn, #nameplate), .open :is(#modes, #more, #setup, h1) { display: none; }
+.pause :is(#modes, #more, #setup), .open :is(#modes, #more, #setup, h1) { display: none; }
 
 #sheet { left: 0; top: 0; bottom: 0; width: min(600px, 100%); display: flex; flex-direction: column; clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%); }
 #sheet header { display: flex; justify-content: space-between; align-items: center; padding: 24px 40px 14px; } #sheet h2 { font-size: 40px; letter-spacing: -0.02em; } #sheet header button { font-weight: 700; padding: 7px 14px; box-shadow: inset 0 0 0 2px var(--tinte0); }
@@ -59,7 +63,7 @@ h1 { position: absolute; left: 0; top: 0; font-size: 30px; letter-spacing: -0.02
 .field { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; font-weight: 700; font-size: 14px; } .field input { grid-column: 1/-1; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 .note { font-size: 15px; } .note:empty { display: none; }
-input:not([type=range]):not([type=checkbox]) { background: var(--hell); border: 0; box-shadow: inset 0 3px #0000002e; padding: 9px 12px; font-size: 17px; font-weight: 700; width: 100%; min-width: 0; user-select: text; -webkit-user-select: text; } #nameplate input { width: 178px; }
+input:not([type=range]):not([type=checkbox]) { background: var(--hell); border: 0; box-shadow: inset 0 3px #0000002e; padding: 9px 12px; font-size: 17px; font-weight: 700; width: 100%; min-width: 0; user-select: text; -webkit-user-select: text; } #nameplate input { flex: 1; }
 input::placeholder { color: var(--tief); opacity: 1; }
 input[type=range] { appearance: none; width: 100%; height: 26px; background: none; cursor: pointer; --f: linear-gradient(90deg, var(--akzent) calc(var(--p, 0) * 100%), var(--tief) 0); }
 input[type=range]::-webkit-slider-runnable-track { height: 10px; background: var(--f); } input[type=range]::-moz-range-track { height: 10px; background: var(--f); }
@@ -76,8 +80,9 @@ input[type=checkbox] { appearance: none; width: 52px; height: 24px; justify-self
 #bench { gap: 10px; }
 #gunbar { display: grid; grid-template-columns: 52px 1fr 52px; gap: 4px; } #gunbar button { background: var(--hell); font-weight: 700; padding: 10px 12px 11px; } #gunbar button:hover:not([aria-expanded=true]) { background: #fff; } #gunbar svg { width: 16px; height: 16px; fill: currentColor; display: block; margin: 0 auto; } #gunlist { display: grid; gap: 10px; } #gunlist[hidden] { display: none; }
 .rack { display: flex; flex-wrap: wrap; gap: 4px; } .rack button { flex: 1 0 auto; padding: 7px 11px 8px; font-weight: 700; background: var(--hell); } #sideguns button { font-size: 14px; padding: 5px 9px 6px; } .rack button:hover:not([aria-checked=true]), .parts button:hover:not([aria-checked=true]), #skins button:hover:not([aria-checked=true]) { background: #fff; }
-#gunhead { display: grid; grid-template-columns: auto minmax(0, 200px); justify-content: space-between; column-gap: 16px; align-items: center; margin-top: 10px; } #sheet #gunname { font-size: 30px; }
-.slotrow { display: grid; grid-template-columns: 84px 1fr; gap: 10px; padding: 5px 0; } #slots h4 { padding-top: 8px; font-size: 16px; } .parts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+#gunswap { display: grid; gap: 3px; } #gunname { font: var(--fett); font-size: 23px; letter-spacing: -0.02em; } #gunswap small { font-size: 14px; }
+#slots { display: grid; gap: 4px; } #slots[hidden] { display: none; } .slothead { width: 100%; display: grid; grid-template-columns: 96px 1fr auto 12px; align-items: center; gap: 10px; text-align: left; padding: 11px 14px 12px; background: var(--hell); } .slothead:hover { background: #fff; } .slothead span { font-weight: 700; } .slothead small { font-size: 14px; } #slots .slothead[aria-expanded=true] { background: var(--tinte0); color: #fff; }
+.slothead::after, .more summary::after { content: ""; width: 12px; height: 8px; background: currentColor; clip-path: polygon(0 0, 100% 0, 50% 100%); } .slothead[aria-expanded=true]::after, .more[open] summary::after { transform: scaleY(-1); } .slotrow .parts { margin: 4px 0 10px; } .parts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; } .parts[hidden] { display: none; }
 .parts button { display: grid; align-content: start; text-align: left; padding: 7px 10px 9px; background: var(--hell); font-size: 14px; line-height: 1.25; } .parts b { font-size: 16px; } .parts .plus::before { content: "+ "; font-weight: 700; } .parts .minus::before { content: "\2212  "; font-weight: 700; }
 #bench em { font-style: normal; font-weight: 700; font-size: 13px; } #bench .zu { background: none; box-shadow: inset 0 0 0 2px var(--matt); color: #333d40; } #bench .probe { box-shadow: inset 0 0 0 3px var(--tinte0); }
 #skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 4px; } #skins button { display: grid; align-content: start; text-align: left; padding: 5px 5px 8px; background: var(--hell); line-height: 1.2; } #skins i { height: 44px; margin-bottom: 6px; } #skins b, #skins em { padding: 0 5px; } #skins .zu i { opacity: 0.55; }
@@ -88,7 +93,7 @@ input[type=checkbox] { appearance: none; width: 52px; height: 24px; justify-self
 #values .row { min-height: 34px; } #values small { font-size: 14px; text-decoration: line-through; margin-right: 10px; } #values output { font-weight: 700; } #values .besser::after { content: " \25B2"; } #values .schlechter::after { content: " \25BC"; }
 #trial { position: sticky; bottom: -24px; margin: 0 -40px -24px; padding: 11px 40px 13px; background: var(--tinte0); color: #fff; font-weight: 700; }
 .shop #stage { cursor: grab; }
-.tape { grid-column: 2; grid-row: 1 / 3; position: relative; display: block; height: 40px; background: #eef1f0; } .tape i { position: absolute; bottom: 6px; width: 6px; background: var(--tinte0); }
+.tape { position: relative; display: block; height: 40px; margin-bottom: 8px; background: #eef1f0; } .tape i { position: absolute; bottom: 6px; width: 6px; background: var(--tinte0); }
 table { width: 100%; border-collapse: collapse; } th { font-size: 14px; font-weight: 700; } th, td { text-align: right; padding: 7px 8px; font-variant-numeric: tabular-nums; } th:first-child, td:first-child { text-align: left; } td { font-weight: 700; border-top: 1px solid var(--matt); }
 
 /* ---- Anzeige im Spiel ---- */
@@ -139,7 +144,7 @@ table { width: 100%; border-collapse: collapse; } th { font-size: 14px; font-wei
 
 /* ---- Handy und kleine Fenster ---- */
 @media (pointer: coarse) {
-  #belt { left: auto; right: 274px; margin: 0; bottom: 10px; width: 282px; height: 50px; grid-template: 20px 17px / 54px 1fr 54px 1fr 40px; column-gap: 5px; row-gap: 1px; } .slot { height: 20px; } #hp, #ammo { font-size: 22px; } #speed, #belt p { font-size: 12px; } #belt small { display: none; }
+  #belt { left: auto; right: 274px; margin: 0; bottom: 10px; width: 282px; height: 50px; grid-template: 20px 17px / 54px 1fr 54px 1fr 40px; column-gap: 5px; row-gap: 1px; } .slot { height: 20px; } #hp, #ammo { font-size: 22px; } #speed, #belt p { font-size: 12px; } #belt p { display: none; } .slot { height: 26px !important; grid-row: 1 / 3; align-self: center; }
   #spring { width: 58px; height: 58px; } #spring svg { width: 27px; height: 33px; }
   #dead { right: 270px; } #dead b { font-size: 20px; padding: 9px 16px 11px; } #banner { font-size: 16px; left: calc(50% - 135px); } #hud:has(#dead:not([hidden])) #banner { display: none; }
   #feed { top: 50px; right: auto; left: 0; justify-items: start; font-size: 13px; } #clock { font-size: 21px; } .teamnum { font-size: 23px; min-width: 54px; } #board { top: 46px; } #board:not([hidden]) ~ #touch button:not([data-btn=menu]), #hud:has(#board:not([hidden])) :is(#belt, #feed) { display: none; }
@@ -147,19 +152,20 @@ table { width: 100%; border-collapse: collapse; } th { font-size: 14px; font-wei
 @media (max-height: 560px) {
   h1 { position: static; font-size: 20px; padding: 8px 18px 9px 20px; margin-bottom: 4px; } #lobby { justify-content: flex-start; overflow-y: auto; padding-bottom: 70px; scrollbar-width: none; pointer-events: auto !important; }
   #modes { gap: 3px; } #modes .mode > button:first-child { padding: 6px 54px 8px 54px; } #modes .star { right: 8px; } #modes b { font-size: 19px; } #modes span { font-size: 13px; margin-top: 4px; max-width: 290px; } .mode small { font-size: 12px; margin-bottom: 2px; } #modes .mode:has([aria-checked=true]) { transform: translateX(14px); } #more { margin-top: 3px; padding: 8px 18px 10px 20px; font-size: 15px; }
-  #setup { width: 320px; margin-right: 10px; padding: 9px 14px 10px 16px; gap: 7px; } .pair { gap: 14px; } #setup .seg button { padding: 6px 4px 7px; font-size: 14px; } #mapbtn { margin-right: 10px; padding: 6px 14px 8px; font-size: 14px; } #gowhat { font-size: 13px; margin-top: 4px; }
+  #launch { --breit: 320px; } #setup { margin-right: 10px; padding: 8px 12px 10px; gap: 7px; } .pair { gap: 14px; } #setup .seg button { padding: 6px 4px 7px; font-size: 14px; } #mappic { width: 92px; } #mapname { font-size: 15px; } #mapbtn > span { padding: 3px 10px 4px; } #mapbtn small { margin-top: 1px; font-size: 13px; } #gowhat { font-size: 13px; margin-top: 4px; }
   #menu nav { right: 10px; } #menu nav button { font-size: 14px; padding: 9px 11px 10px; }
-  #launch { gap: 5px; top: calc(50% + 21px); transform: translateY(-50%); } .tiles b { font-size: 15px; } #maps button, #allmodes .mode > button:first-child { font-size: 13px; padding: 8px 10px 10px; gap: 3px; } #golabel { font-size: 25px; padding: 13px 18px 15px; } #go svg { width: 58px; padding: 15px; } #go { margin-right: 10px; } #nameplate, #quit, #error { margin-right: 10px; } #nameplate input { width: 140px; padding: 6px 9px; }
+  #launch { gap: 5px; top: calc(50% + 21px); transform: translateY(-50%); } .tiles b { font-size: 15px; } #maps span { font-size: 13px; } #allmodes .mode > button:first-child { font-size: 13px; padding: 8px 10px 10px; gap: 3px; } #golabel { font-size: 25px; padding: 13px 18px 15px; } #go svg { width: 58px; padding: 15px; } #go { margin-right: 10px; } #quit, #error { margin-right: 10px; } #nameplate input { padding: 5px 9px; }
   #sheet { width: min(480px, 53%); } #sheet header { padding: 12px 20px 8px; } #sheet h2 { font-size: 24px; } #sheet section { padding: 2px 20px 14px; } .opts label, .opts .row { grid-template-columns: 1fr 180px; }
   #board { padding: 10px 14px 12px; } #board h2 { font-size: 24px; } #board p { margin: 2px 0 5px; } #rows .row { height: 25px; font-size: 14px; } .half { gap: 2px; }
 }
 @media (min-width: 821px) and (min-height: 561px) and (max-height: 760px) { #lobby { padding-top: 56px; } #modes span { margin-top: 5px; } }
 @media (max-width: 820px) and (min-height: 561px) {
-  .open #nameplate { display: none; }
-  #lobby { top: 62px; bottom: 352px; right: 0; justify-content: flex-start; overflow-y: auto; pointer-events: auto !important; } h1 { position: static; padding: 9px 20px 11px; font-size: 24px; } #setup { width: min(400px, 100vw - 20px); margin-right: 10px; } #modes .mode > button:first-child { padding-left: 54px; padding-right: 64px; } #modes .mode:has([aria-checked=true]) { transform: translateX(14px); } #modes span { max-width: 290px; } #modes b { font-size: 21px; } #more { padding-left: 20px; }
+  /* Von oben nach unten: Knöpfe, Modi, Tafel. Die Modi nehmen, was übrig bleibt */
+  #menu { display: flex; flex-direction: column; } #menu:not([hidden]) > :is(nav, #lobby, #launch) { position: relative; inset: auto; }
+  #menu nav { order: -1; } #lobby { flex: 1; min-height: 0; padding-top: 10px; justify-content: flex-start; overflow-y: auto; pointer-events: auto !important; } h1 { position: static; padding: 9px 20px 11px; font-size: 24px; } #launch { --breit: calc(100vw - 20px); } #setup { margin-right: 10px; } #modes .mode > button:first-child { padding-left: 54px; padding-right: 64px; } #modes .mode:has([aria-checked=true]) { transform: translateX(14px); } #modes span { max-width: 290px; } #modes b { font-size: 21px; } #more { padding-left: 20px; }
   #menu nav { left: 0; right: 0; gap: 2px; } #menu nav button { flex: auto; padding: 10px 4px 11px; font-size: 14px; }
-  #mapbtn { margin-right: 10px; } #launch { top: auto; bottom: 10px; transform: none; gap: 4px; } #go svg { width: 60px; padding: 16px; } #go { margin-right: 10px; } #golabel { font-size: 27px; padding: 13px 18px 15px; } #nameplate, #quit, #error { margin-right: 10px; } #nameplate input { width: 150px; }
-  #sheet { top: 48px; bottom: 170px; width: 100%; } #sheet header, #sheet section { padding-left: 20px; padding-right: 20px; } #sheet h2 { font-size: 28px; } .slotrow { grid-template-columns: 1fr; gap: 2px; } #trial { margin: 0 -20px -24px; padding: 9px 20px 11px; } .opts label, .opts .row { grid-template-columns: 1fr 160px; }
+  #launch { margin: 8px 0 10px; transform: none; gap: 4px; } #go svg { width: 60px; padding: 16px; } #go { margin-right: 10px; } #golabel { font-size: 27px; padding: 13px 18px 15px; } #quit, #error { margin-right: 10px; }
+  #sheet { top: 48px; bottom: 170px; width: 100%; } #sheet header, #sheet section { padding-left: 20px; padding-right: 20px; } #sheet h2 { font-size: 28px; } #trial { margin: 0 -20px -24px; padding: 9px 20px 11px; } .opts label, .opts .row { grid-template-columns: 1fr 160px; }
   #rows { grid-auto-flow: row; }
 }
 @media (max-width: 560px) and (pointer: coarse) { #belt { right: calc(50% - 141px); bottom: 310px; } }
@@ -184,7 +190,7 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 @media (max-width: 560px) { #tip, #toast { max-width: 94vw; } #tip { top: 210px; } #toast { top: 262px; } .facts { grid-template-columns: 1fr 1fr; } }
 #menu nav b::before { content: ": "; }
 @media (max-height: 560px), (max-width: 820px) { #menu nav b { display: none; } }
-@media (max-width: 820px) and (min-height: 561px) { .shop #sheet { bottom: 42%; } }
+@media (max-width: 820px) and (min-height: 561px) { .shop.figur #sheet { bottom: 42% !important; } }
 @media (pointer: coarse) { #points { left: calc(50% + 36px); font-size: 14px; } }
 #board:has(#sum:not([hidden])) { top: 64px; } #hud:has(#board:not([hidden]) #sum:not([hidden])) #belt { display: none; }
 @media (max-height: 860px) { #rows .row { height: 29px; } }
@@ -247,10 +253,10 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 @media (max-width: 820px) and (min-height: 561px) { #room { width: 100%; max-height: none; padding-left: 20px; } #vote { grid-template-columns: 1fr 1fr; } }
 
 /* Grafik: Farbstile und Tageszeiten, Färbung auf Stufen ohne Nachbearbeitung */
-.chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; } .chips button { padding: 9px 10px 10px; text-align: left; font-weight: 700; background: var(--matt); } .chips button:hover { background: var(--hell); }
-#picreset { justify-self: start; align-self: start; padding: 7px 14px 8px; font-weight: 700; box-shadow: inset 0 0 0 2px var(--tinte0); } #picreset:hover { background: var(--hell); } .opts h3 { margin-top: 22px; } .opts h3:first-child { margin-top: 8px; }
+[data-page]:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; } [data-page] > h3:first-child { margin-top: 4px; }
+.more summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 14px; background: var(--hell); font-weight: 700; cursor: pointer; list-style: none; } .more summary::-webkit-details-marker { display: none; } .more summary:hover { background: #fff; } .more[open] summary { margin-bottom: 12px; }
+#picreset { margin-top: 12px; padding: 7px 14px 8px; font-weight: 700; box-shadow: inset 0 0 0 2px var(--tinte0); } #picreset:hover { background: var(--hell); } .opts h3 { margin-top: 22px; } .opts h3:first-child { margin-top: 8px; }
 #stage.tint::after { content: ''; position: fixed; inset: 0; background: var(--tint); mix-blend-mode: multiply; pointer-events: none; }
-@media (max-height: 560px) { .chips button { padding: 6px 8px 7px; font-size: 14px; } }
 
 /* ---- Zombie-Story: Kasse, Aufgabe und was man hier tun kann ---- */
 #quest { z-index: 1; left: 14px; top: 14px; max-width: 330px; background: var(--flaeche); box-shadow: inset 0 2px #ffffff80, inset 0 -3px #00000038; padding: 10px 16px 13px; font-weight: 700; } #quest p { font-size: 14px; margin-bottom: 5px; } #pot { font: var(--fett); font-size: 25px; margin-right: 4px; } #quest span { display: block; line-height: 1.25; }
@@ -298,14 +304,13 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 @media (max-width: 820px) and (min-height: 561px) { .open #launch { display: none; } #sheet { bottom: 0; } }
 /* Handy hochkant: oben ist nur Platz für eine Sache nebeneinander, und Ansagen dürfen umbrechen */
 @media (max-width: 560px) and (pointer: coarse) {
-  #top { top: 46px; max-width: 100vw; } #quest { top: 100px; max-width: 46vw; } #feed { top: 100px; } #cards { top: 186px; }
+  #top { top: 46px; max-width: 100vw; } #quest { top: 100px; max-width: 46vw; } #feed { top: 108px; } #cards { top: 186px; }
   #banner { left: 50%; top: 256px !important; width: max-content; max-width: 94vw; white-space: normal; text-align: center; }
 }
 @media (pointer: coarse) { #banner { max-width: calc(100vw - 290px); width: max-content; white-space: normal; text-align: center; } #hud.blind::before { padding-right: 250px; } }
 @media (max-width: 560px) and (pointer: coarse) { #banner { max-width: 94vw; } #hud.blind::before { padding: 0 20px 200px; } }
 /* Wenig Platz: der Weg zu allen Modi bleibt immer sichtbar, und im Feld für den Raum-Code steht nur das Nötigste */
-@media (max-height: 560px), (max-width: 820px) { #more { position: sticky; bottom: 0; flex: none; margin-top: auto; } #lobby { padding-bottom: 0 !important; } #roominfo.neu, #friendopt label { display: none; } }
-@media (max-width: 820px) and (min-height: 561px) { #menu:has(#friendopt:not([hidden])) #lobby { bottom: 388px; } }
+@media (max-height: 560px), (max-width: 820px) { #more { flex: none; margin-top: auto; } #lobby { padding-bottom: 0 !important; } #lobby:has(#room[hidden]) { overflow: hidden; } #modes { min-height: 0; max-width: 100%; overflow: hidden auto; scrollbar-width: none; } #roominfo.neu, #friendopt label { display: none; } }
 
 /* ---- Cheat-Menü des Admins: rechts am Rand, damit man das Spiel weiter sieht ---- */
 #cheats { z-index: 8; right: 0; top: 0; bottom: 0; width: min(430px, 100vw); display: flex; flex-direction: column; gap: 10px; padding: 18px 20px 16px 24px; pointer-events: auto; background: var(--flaeche); clip-path: polygon(0 0, 100% 0, 100% 100%, 20px 100%, 0 calc(100% - 20px)); }
@@ -329,3 +334,6 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 #lader:has(+ #menu:not([hidden])) #ladetext { display: none; }
 @media (max-height: 560px) { #ladetext { bottom: 10px; } #ladetext > * { padding: 6px 18px 8px 20px; font-size: 14px; } #ladetext h2 { font-size: 30px; padding: 9px 34px 13px 20px; } #ladeinfo { font-size: 15px; } #lademodus { font-size: 17px; } #ladetipp { display: none; } }
 @media (prefers-reduced-motion: reduce) { #start b::after { animation-duration: 0.01s; } #ladefarbe, #ladefarbe div { transition: none !important; } #lader { transition: none; } }
+/* Kleine Handys: quer etwas engere Reiter, hochkant zählt jeder Streifen für die Liste der Modi */
+@media (max-width: 760px) and (max-height: 560px) { #sheet { width: 54%; } #sheet .seg button { padding: 8px 2px 9px; font-size: 13px; } .opts label, .opts .row { grid-template-columns: 1fr 150px; } #launch { --breit: 300px; } #modes .mode { max-width: calc(100vw - 296px); } #modes .mode:has([aria-checked=true]) { transform: none; } }
+@media (max-width: 820px) and (min-height: 561px) and (max-height: 740px) { h1, #modes .mode span { display: none; } #setup { gap: 10px; padding: 10px 16px 12px; } }
