@@ -276,3 +276,16 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+
+==== Klänge, CC0 1.0 (gemeinfrei) ====
+
+Die Geräusche sind aus freien Aufnahmen und eigener Synthese neu gemischt (werkzeug/klang/mischen.py). Danke an:
+
+- The Free Firearm Sound Library von Ben Jaszczak, Brian Nelson, Kevin Heras und Matthew Nanney
+  (https://opengameart.org/content/the-free-firearm-sound-library)
+- Kenney (https://kenney.nl): Impact Sounds, Interface Sounds, RPG Audio, Sci-Fi Sounds
+- Viele Leute auf OpenGameArt und Freesound (FSD50K), gesammelt im Paket game-sound-effects
+  (https://github.com/ChrisWu132/game-sfx)
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

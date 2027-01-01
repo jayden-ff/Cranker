@@ -2,7 +2,7 @@ import type { GameEvent, ServerMsg } from '../shared/protocol';
 import { formOf, Form, propOf, PROPS } from '../shared/looks';
 import { LAVA, RING, RULES } from '../shared/party';
 import type { Hud } from './hud';
-import type { Sound } from './audio';
+import type { At, Sound } from './audio';
 
 type State = Extract<ServerMsg, { t: 'state' }>;
 
@@ -43,13 +43,13 @@ export function partyLine(s: State, id: number, mode: string, since: number): st
 export function partyNews(e: Extract<GameEvent, { e: 'mode' }>, me: number, name: (id: number) => string, hud: Hud, sound: Sound, team = -1): boolean {
   if (e.k === 'bomb') {
     if (e.id === me) { hud.note(e.n ? `${name(e.n)} hat dir die Bombe gegeben: weg damit!` : 'Du hast die Bombe: weg damit!', 2.4); sound.horn(false); }
-    else { hud.note(e.n === me ? `Losgeworden! Jetzt hat ${name(e.id)} die Bombe` : `${name(e.id)} hat die Bombe`, 1.8); if (e.n === me) sound.stage(); else sound.clink(1, 0); }
+    else { hud.note(e.n === me ? `Losgeworden! Jetzt hat ${name(e.id)} die Bombe` : `${name(e.id)} hat die Bombe`, 1.8); if (e.n === me) sound.stage(); else sound.clink(); }
   } else if (e.k === 'bang') hud.note(e.id === me ? 'Die Bombe ist bei dir geplatzt' : `${name(e.id)} ist mit der Bombe hochgegangen`, 2.4);
   else if (e.k === 'rule') { const r = RULES[e.n]; if (r) hud.note(`${r.name}: ${r.text}`, 3.4); sound.bell(); }
   else if (e.k === 'rise') { hud.note('Die Lava kommt: rauf auf etwas Hohes!', 3); sound.horn(false); }
   else if (e.k === 'sink') { hud.note('Überstanden, die Lava sinkt', 2); sound.stage(); }
   else if (e.k === 'giant') { hud.note(e.id === me ? 'Du bist der Riese!' : `${name(e.id)} ist jetzt der Riese`, 2.6); sound.horn(true); }
-  else if (e.k === 'frozen') { if (e.id === me) { hud.note('Du bist eingefroren', 2.4); sound.die(); } else { hud.note(`${name(e.id)} ist eingefroren`, 1.5); if (e.n === me) sound.kill(1, false); else sound.clink(0.7, 0); } }
+  else if (e.k === 'frozen') { if (e.id === me) { hud.note('Du bist eingefroren', 2.4); sound.die(); } else { hud.note(`${name(e.id)} ist eingefroren`, 1.5); if (e.n === me) sound.kill(1, false); else sound.clink(null, 0.7); } }
   else if (e.k === 'thaw') { if (e.id === me) { hud.note(e.n ? `${name(e.n)} hat dich aufgetaut` : 'Du bist aufgetaut', 1.8); sound.release(); } else if (e.n === me) { hud.note(`${name(e.id)} aufgetaut`, 1.6); sound.stage(); } }
   else if (e.k === 'allice') { hud.note(`Alle eingefroren: Punkt für ${e.n ? 'Blau' : 'Rot'}`, 3); sound.bell(); }
   else if (e.k === 'solo') { hud.note(!e.id ? 'Keiner ist übrig' : e.id === me ? 'Du bist als Letzter übrig!' : `${name(e.id)} ist als Letzter übrig`, 3); sound.finish(e.id === me); }
@@ -57,8 +57,8 @@ export function partyNews(e: Extract<GameEvent, { e: 'mode' }>, me: number, name
   else if (e.k === 'seek') { hud.note(team === 0 ? 'Los, such sie' : 'Die Sucher kommen: stillhalten', 2.6); sound.horn(false); }
   else if (e.k === 'found') { if (e.id === me) hud.note('Gefunden! Jetzt suchst du mit', 2.6); }
   else if (e.k === 'ftake') { hud.note(e.id === me ? 'Du hast die Flagge: ab nach Hause' : e.n === team ? `${name(e.id)} klaut eure Flagge!` : `${name(e.id)} hat die Flagge`, 2.4); if (e.n === team) sound.horn(false); else sound.stage(); }
-  else if (e.k === 'fdrop') { hud.note(e.n === team ? 'Eure Flagge liegt am Boden' : 'Die Flagge liegt am Boden', 2); sound.clink(1, 0); }
-  else if (e.k === 'fback') { hud.note(e.n === team ? 'Eure Flagge ist wieder da' : 'Die Flagge ist wieder in ihrer Basis', 2); sound.clink(1, 0); }
+  else if (e.k === 'fdrop') { hud.note(e.n === team ? 'Eure Flagge liegt am Boden' : 'Die Flagge liegt am Boden', 2); sound.clink(); }
+  else if (e.k === 'fback') { hud.note(e.n === team ? 'Eure Flagge ist wieder da' : 'Die Flagge ist wieder in ihrer Basis', 2); sound.clink(); }
   else if (e.k === 'fscore') { hud.note(e.id === me ? 'Flagge abgegeben!' : `${name(e.id)} hat die Flagge abgegeben`, 2.8); sound.finish(e.n === team); }
   else return false;
   return true;
@@ -67,5 +67,5 @@ export function partyNews(e: Extract<GameEvent, { e: 'mode' }>, me: number, name
 /** Ticken der Bombe: wird zum Ende hin schneller und ist nur in der Nähe zu hören */
 export class Ticker {
   private t = 0;
-  update(dt: number, left: number, near: number, pan: number, sound: Sound) { if ((this.t -= dt) > 0 || left <= 0) return; this.t = Math.max(0.09, Math.min(1, left / 9)); if (near > 0.05) sound.tick(near, pan, left < 4); }
+  update(dt: number, left: number, at: At | null, sound: Sound) { if ((this.t -= dt) > 0 || left <= 0) return; this.t = Math.max(0.09, Math.min(1, left / 9)); sound.tick(at, left < 4); }
 }
