@@ -23,6 +23,7 @@
   ],
   "exclude": [
     "tests/konto.test.ts",
+    "tests/zahlen.test.ts",
     "tests/freunde.test.ts",
     "tests/d1.ts"
   ]

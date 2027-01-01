@@ -158,7 +158,7 @@ export class Story {
 
   private fight(dt: number, alive: Player[]) {
     const s = this.st, b = this.boss;
-    if (s.step === Step.DONE) { if ((this.end -= dt) <= 0) this.room.finish('Geschafft! Ihr seid raus aus dem Bergwerk'); return; }
+    if (s.step === Step.DONE) { if ((this.end -= dt) <= 0) this.room.finish('Geschafft! Ihr seid raus aus dem Bergwerk', true); return; }
     for (const f of this.falls) if ((f.t -= dt) <= 0) this.horde.burst(f.x, 0.6, f.z, ROCK_R, 30, b);
     this.falls = this.falls.filter((f) => f.t > 0);
     if (this.volley > 0 && (this.volleyT -= dt) <= 0) { this.volley--; this.volleyT = 0.8; this.rocks(alive); }
