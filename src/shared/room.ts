@@ -119,7 +119,7 @@ export class Room {
     this.world = new World(this.map.solids, ...this.map.area);
     this.nav = new Nav(this.world, this.map.killY);
     this.time = MODES[this.mode].time; this.teams = [0, 0]; this.over = null; this.projectiles = [];
-    this.zone = this.mode === 'zone' || this.mode === 'marken' || this.mode === 'schubsen' ? 0 : -1; this.zoneT = 0; this.zoneN = 0; this.mirror = this.rnd() < 0.5; this.holder = -1;
+    this.zone = this.mode === 'zone' || this.mode === 'marken' || this.mode === 'schubsen' ? 0 : -1; this.zoneT = 0; this.zoneN = 0; this.mirror = this.zone >= 0 && this.rnd() < 0.5; this.holder = -1;
     this.items = []; this.gold = 0; this.lastOne = false; this.replay = new Recorder(this); this.tally = new Tally(this.mode, this.map.id);
     if (this.mode === 'krone') { const z = this.map.zones[0]; this.drop(2, z.x, z.y, z.z); }
     if (this.mode === 'infektion') for (const p of this.players.values()) p.team = 1;
