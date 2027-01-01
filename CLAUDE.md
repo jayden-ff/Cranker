@@ -18,6 +18,7 @@
 - Wetter (`src/client/render/wetterlage.ts`) ist nur Optik und hängt an Uhr und Map, damit alle im Raum dasselbe sehen. Nebel bleibt begrenzt, `tests/bild.test.ts` prüft, dass auf Kampfentfernung niemand verschwindet.
 - Spiegelbilder (`spiegel.ts`) zeichnen statt der schweren Oberflächen einfache Doppel auf der Ebene `DOPPEL`. Neue große Netze mit teurem Material brauchen auch eins, sonst wird jedes Spiegelbild teuer.
 - Wolken werden nicht pro Bildpunkt gerechnet, sondern häppchenweise in eine Himmelskarte gemalt (`himmel.ts`). Nichts davon in den Himmel-Shader selbst ziehen.
+- Ragdolls und Blut (`ragdoll.ts`, `gore.ts`) sind nur Optik, der Server weiß nichts davon. Wer umfällt, läuft über `View.die()`, das auch die Killcam benutzt. Alles Blutige muss `S.gore` beachten (0 aus, 1 nur Blut, 2 mit abgetrennten Teilen).
 - Neue fremde Bausteine gehören mit Lizenz in `public/lizenzen.txt`.
 - Menü: die Startseite zeigt nur eine kurze Liste (`src/client/modepick.ts`: Vorschlag, Favoriten, zuletzt gespielt). Neue Modi und Maps erscheinen von selbst in den Schubladen „Alle Modi“ und „Map wählen“.
 - Vor dem Mergen: `npm run build && npm test`.

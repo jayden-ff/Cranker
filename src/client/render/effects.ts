@@ -103,12 +103,13 @@ export class Effects {
     d.x = x; d.y = y; d.z = z; d.vx = vx; d.vy = vy; d.vz = vz; d.r = Math.random() * 6; d.w = 22; d.life = d.max = 0.8; d.size = size; d.g = 14; this.bits.setColorAt(k, c.set(color)); this.bits.instanceColor!.needsUpdate = true; this.active = 1;
   }
   /** Eine Figur zerspringt in Schussrichtung in bunte Würfel. mine = eigener Abschuss, dann etwas mehr davon */
-  wreck(x: number, y: number, z: number, color: number, dx: number, dz: number, head: boolean, mine: boolean) {
+  /** body: 2 zerspringt ganz, 1 fällt als Ragdoll um (wenige Würfel, Helm bleibt dran), 0 Blut übernimmt alles bis auf die Funken */
+  wreck(x: number, y: number, z: number, color: number, dx: number, dz: number, head: boolean, mine: boolean, body: 0 | 1 | 2 = 2) {
     const l = Math.hypot(dx, dz) || 1, nx = dx / l * 0.9, nz = dz / l * 0.9, k = mine ? 1.3 : 0.9;
-    this.burst(x, y, z, 18 * k, color, 5.5, 0.17, 1.5, nx, 0.7, nz); this.burst(x, y, z, 6, 0x2a2f36, 6, 0.1, 1.5, nx, 1, nz); this.burst(x, y, z, 6, 0xefe3c8, 4.5, 0.13, 1.5, nx, 0.6, nz);
+    if (body) { this.burst(x, y, z, (body > 1 ? 18 : 6) * k, color, 5.5, body > 1 ? 0.17 : 0.08, 1.5, nx, 0.7, nz); this.burst(x, y, z, body * 3, 0x2a2f36, 6, body * 0.05, 1.5, nx, 1, nz); this.burst(x, y, z, body * 3, 0xefe3c8, 4.5, body * 0.06, 1.5, nx, 0.6, nz); }
     if (mine) this.burst(x, y + (head ? 0.7 : 0), z, head ? 16 : 9, head ? 0xffe27a : 0xfff0c4, 9, 0.045, 0.35, 0, 0.4, 0, 6);
-    if (this.smoke) for (let i = 0; i < 3; i++) this.smoke.puff(x, y, z, nx * 2 + Math.random() - 0.5, 0.6, nz * 2 + Math.random() - 0.5, 0.6, 0.55, 0.35, 0.6);
-    if (this.helmets) { const f = this.fly[this.kh]; this.kh = (this.kh + 1) % 6; f.x = x; f.y = y + 0.5; f.z = z; f.vx = nx * 1.6; f.vy = mine ? 9 : 7; f.vz = nz * 1.6; f.r = 0; f.t = 1.3; this.helmets.setColorAt(this.fly.indexOf(f), c.set(color)); this.helmets.instanceColor!.needsUpdate = true; this.helmets.count = 6; }
+    if (this.smoke && body > 1) for (let i = 0; i < 3; i++) this.smoke.puff(x, y, z, nx * 2 + Math.random() - 0.5, 0.6, nz * 2 + Math.random() - 0.5, 0.6, 0.55, 0.35, 0.6);
+    if (this.helmets && body > 1) { const f = this.fly[this.kh]; this.kh = (this.kh + 1) % 6; f.x = x; f.y = y + 0.5; f.z = z; f.vx = nx * 1.6; f.vy = mine ? 9 : 7; f.vz = nz * 1.6; f.r = 0; f.t = 1.3; this.helmets.setColorAt(this.fly.indexOf(f), c.set(color)); this.helmets.instanceColor!.needsUpdate = true; this.helmets.count = 6; }
   }
   /** Staubwolke am Einschlag */
   dust(x: number, y: number, z: number, nx: number, ny: number, nz: number, color: number) { const l = c.set(color); this.smoke?.puff(x, y, z, nx * 1.4, ny * 1.4 + 0.2, nz * 1.4, 0.7, 0.28, 0.4, 0.25 + (l.r + l.g + l.b) / 3 * 0.8); }
