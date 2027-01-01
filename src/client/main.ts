@@ -4,7 +4,7 @@ import '@fontsource/barlow/latin-700.css';
 import './style.css';
 import { World } from '../shared/collision';
 import { ROYALE } from '../shared/room';
-import { getMap, isMap, mapFor, MAP_IDS, OWN_MAP, type MapId } from '../shared/maps';
+import { getMap, isMap, mapFor, mapsFor, type MapId } from '../shared/maps';
 import { GROUPS, isHorde, isMode, isSolo, MODES, type ModeGroup, type ModeId } from '../shared/modes';
 import { isMob } from '../shared/zombies';
 import { DUCKS } from '../shared/secrets';
@@ -37,7 +37,7 @@ if (forced && PRESETS[forced]) { S.preset = forced; S.gfx = { ...PRESETS[forced]
 
 type Where = 'friends' | 'public' | 'local';
 let chosen = false;
-const pick = { where: 'local' as Where, mode: 'ffa' as ModeId, map: MAP_IDS[0] as MapId, bots: 7, skill: 0.25 };
+const pick = { where: 'local' as Where, mode: 'ffa' as ModeId, map: mapsFor('ffa')[0], bots: 7, skill: 0.25 };
 try { const p = JSON.parse(localStorage.getItem('cranker.pick') ?? '{}'); if (isMode(p.mode)) { pick.mode = p.mode; chosen = true; } if (isMap(p.map)) pick.map = p.map; if (['friends', 'public', 'local'].includes(p.where)) pick.where = p.where; if (p.bots >= 0 && p.bots <= 11) pick.bots = p.bots; if (p.skill >= 0 && p.skill <= 1) pick.skill = p.skill; } catch { /* Standard */ }
 
 /** Hier steht die Kamera im Menü am Anfang. Die Bilder für den Ladescreen sind von derselben Stelle aufgenommen, so geht das eine ins andere über */
@@ -168,7 +168,7 @@ function where() {
   $('localopt').hidden = solo || w === 'public' || !!c; $('friendopt').hidden = w !== 'friends'; $('newroom').hidden = !c; document.body.classList.toggle('join', known && !game);
   $('roominfo').classList.toggle('neu', !c); $('roominfo').textContent = !c ? 'Du machst einen Raum auf und bekommst einen Link für deine Freunde.' : c.length < 4 ? 'Der Code hat mindestens 4 Zeichen.' : !peek ? 'Raum wird gesucht'
     : peek.full ? `Raum ${c} ist gerade voll.` : !peek.mode ? `Raum ${c} gibt es noch nicht. Du machst ihn neu auf.` : `${MODES[peek.mode]?.name ?? ''} auf ${isMap(peek.map) ? getMap(peek.map).name : 'einer Map'}. ${peek.names.length ? `Dabei: ${peek.names.join(', ')}` : 'Gerade ist niemand drin.'}`;
-  const fixed = w === 'public' || !!OWN_MAP[pick.mode] || pick.mode === 'tag'; $<HTMLButtonElement>('mapbtn').disabled = fixed; $('mapname').textContent = w === 'public' ? 'Map legt der Raum fest' : getMap(stage()).name; $('mapmore').hidden = fixed; $('mappic').hidden = w === 'public'; $('mappic').style.backgroundImage = mapPic(stage()); if (fixed && tab === 'maps') openTab('play');
+  const fixed = w === 'public' || mapsFor(pick.mode).length < 2 || pick.mode === 'tag'; $<HTMLButtonElement>('mapbtn').disabled = fixed; $('mapname').textContent = w === 'public' ? 'Map legt der Raum fest' : getMap(stage()).name; $('mapmore').hidden = fixed; $('mappic').hidden = w === 'public'; $('mappic').style.backgroundImage = mapPic(stage()); if (fixed && tab === 'maps') openTab('play');
   goLabel(); paintWhere();
 }
 /** Was heute dran ist und was man hier schon geschafft hat */
@@ -210,8 +210,8 @@ const paintGroup = radios($('groups'), (Object.keys(GROUPS) as ModeGroup[]).map(
 $('more').textContent = `Alle ${modeCount} Modi`;
 /** Die Maps als Bilder. Darunter steht nur, was es dort noch zu finden gibt */
 function mapList() {
-  radios($('maps'), MAP_IDS.map((m) => [m, getMap(m).name]), () => pick.map, (v) => { pick.map = v as MapId; where(); behind(); if (innerWidth <= 820) openTab('play'); });
-  $('maps').querySelectorAll('button').forEach((b) => { const m = b.dataset.v as MapId, d = getMap(m), i = el('i'), ducks = DUCKS[m].length; i.style.backgroundImage = mapPic(m); b.replaceChildren(i, el('b', '', d.name), el('span', '', `${me.ducks(m)} von ${ducks} Enten${d.places ? `, ${me.places(m)} von ${d.places.length} geheimen Orten` : ''}`)); });
+  radios($('maps'), mapsFor(pick.mode).map((m) => [m, getMap(m).name]), stage, (v) => { pick.map = v as MapId; where(); behind(); if (innerWidth <= 820) openTab('play'); });
+  $('maps').querySelectorAll('button').forEach((b) => { const m = b.dataset.v as MapId, d = getMap(m), i = el('i'), ducks = DUCKS[m].length; i.style.backgroundImage = mapPic(m); b.replaceChildren(i, el('b', '', d.name), el('span', '', !ducks ? '' : `${me.ducks(m)} von ${ducks} Enten${d.places ? `, ${me.places(m)} von ${d.places.length} geheimen Orten` : ''}`)); });
 }
 home();
 // ---- Arsenal ----
@@ -406,7 +406,7 @@ $('invite').onclick = () => {
   if (input.touch && navigator.share) { void navigator.share({ title: 'Cranker', text: 'Komm in meinen Raum', url }).catch(() => {}); return; }
   void navigator.clipboard.writeText(url).then(() => done('Kopiert'), () => error(url));
 };
-const next = { mode: 'ffa' as ModeId, map: MAP_IDS[0] as MapId, fill: 6, skill: 0.3 }; let built = '', crewKey = '';
+const next = { mode: 'ffa' as ModeId, map: mapsFor('ffa')[0], fill: 6, skill: 0.3 }; let built = '', crewKey = '';
 function roomPanel() {
   const g = game, r = g?.lobby, st = g?.state; if (!g || !r || !st) { $('room').hidden = true; return; } $('room').hidden = $('menu').hidden;
   const boss = r.host === g.id, folk = st.players.filter((p) => !p.bot && !isMob(p.look)), host = folk.find((p) => p.id === r.host), mine = st.players.find((p) => p.id === g.id), sides = MODES[g.mode].teams && MODES[g.mode].sides[0].name === 'Rot';
@@ -418,8 +418,8 @@ function roomPanel() {
   $('roomnote').textContent = boss ? (g.local ? '' : 'Du bist Gastgeber. Nach jeder Runde stimmen alle ab, was als Nächstes kommt.') : r.open ? 'Nach jeder Runde stimmen alle über die Map ab.' : `Nach jeder Runde stimmt ihr ab. ${host?.name ?? 'Der Gastgeber'} kann jederzeit etwas anderes starten.`;
   // Nur neu bauen, wenn sich wirklich etwas geändert hat, sonst klappt einem die Auswahl unter der Maus zu
   const key = [boss, r.mode, r.map, r.fill, r.skill, g.room].join(); if (!boss || key === built) return; built = key;
-  Object.assign(next, { mode: r.mode, map: MAP_IDS.includes(r.map) ? r.map : pick.map, fill: r.fill, skill: r.skill });
-  const maps = select('Map', MAP_IDS.map((m) => [m, getMap(m).name]), next.map, (v) => (next.map = v as MapId)), bots: HTMLElement[] = [], fits = () => { maps.hidden = !!OWN_MAP[next.mode] || next.mode === 'tag'; for (const b of bots) b.hidden = isSolo(next.mode); bots[0]?.querySelector('input')?.dispatchEvent(new Event('input')); };
+  Object.assign(next, { mode: r.mode, map: isMap(r.map) ? r.map : pick.map, fill: r.fill, skill: r.skill });
+  const maps = select('Map', [], '', (v) => (next.map = v as MapId)), bots: HTMLElement[] = [], fits = () => { const l = mapsFor(next.mode), s = maps.querySelector('select')!; s.replaceChildren(...l.map((m) => new Option(getMap(m).name, m))); s.value = next.map = mapFor(next.mode, next.map); maps.hidden = l.length < 2 || next.mode === 'tag'; for (const b of bots) b.hidden = isSolo(next.mode); bots[0]?.querySelector('input')?.dispatchEvent(new Event('input')); };
   bots.push(range('Mit Bots auffüllen', 1, g.local ? 12 : 10, 1, next.fill, (v) => (v === 1 ? 'aus' : `bis ${next.mode === 'royale' ? ROYALE : v}`), (v) => (next.fill = v)), range('Stärke der Bots', 0, 1, 0.05, next.skill, pc, (v) => (next.skill = v))); fits(); $('hostopts').replaceChildren(modeSelect(fits, g.local), maps, ...bots);
 }
 /** Modi nach Gruppen sortiert, so findet man in der langen Liste etwas */

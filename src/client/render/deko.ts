@@ -14,6 +14,7 @@ export function glows(d: Decor): Glow[] {
   if (d.kind === 'lamp') return [{ x: d.x, y: d.y + (d.h ?? 1) + 0.1, z: d.z, c: d.color ? col(d.color) : [1, 0.56, 0.12], k: 1 }];
   if (d.kind === 'neon' && !d.text) { const w = d.w ?? 0, n = Math.max(1, Math.round(w / 3.5)); return Array.from({ length: n }, (_, i) => { const q = ((i + 0.5) / n - 0.5) * w; return { x: d.x + co * q + si * 0.35, y: d.y, z: d.z - si * q + co * 0.35, c: col(d.color ?? 0xffffff), k: 0.4 }; }); }
   if (d.kind === 'lichterkette') { const w = d.w ?? 6, n = Math.max(1, Math.round(w / 5)); return Array.from({ length: n }, (_, i) => { const q = ((i + 0.5) / n - 0.5) * w; return { x: d.x + co * q, y: d.y - 0.4, z: d.z - si * q, c: col(d.color ?? PARTY[i % 5]), k: 0.45 }; }); }
+  if (d.kind === 'pilz' && (d.s ?? 1) > 1.7) return [{ x: d.x, y: d.y - 0.5 - (d.s ?? 1) * 0.3, z: d.z, c: col(d.color ?? 0xffffff), k: Math.min(1, 0.3 + (d.s ?? 1) * 0.12) }];
   return [];
 }
 
@@ -150,6 +151,23 @@ export function drawDecor(d: Decor, p: Parts, lit: Parts): boolean {
     case 'katapult': for (const q of [-0.9, 0.9]) { put(c, 0.25, 0.3, 4, q, 0.45, 0); put(c, 0.22, 2, 0.22, q, 1.3, 0.3, 0.25); for (const o of [-1.4, 1.4]) p.cyl(dark, 0.5, 0.5, 0.16, x + co * q * 1.25 + si * o, y + 0.5, z - si * q * 1.25 + co * o, 0, rot, Math.PI / 2, 14); } put(dark, 2.1, 0.2, 0.2, 0, 2.2, 0.55); put(c, 0.2, 0.2, 3.6, 0, 2.3, -0.6, 0.6); put(DARK, 0.8, 0.25, 0.8, 0, 3.3, -2); break;
     case 'wasserfall': for (let i = 0, n = Math.round(w * 5); i < n; i++) { const q = ((i + 0.5) / n - 0.5) * w; put([0x8fd8e6, 0xc8f0f6, 0x6cc4d8, 0xe9fbff][i % 4], w / n * 1.25, h * (0.94 + r() * 0.06), 0.05 + r() * 0.1, q, h * 0.5, r() * 0.16); } for (let i = 0; i < 14; i++) p.add(new THREE.IcosahedronGeometry(0.16 + r() * 0.2, 0), 0xf0fcff, x + co * (r() - 0.5) * w + si * (0.1 + r() * 0.4), y + 0.08, z - si * (r() - 0.5) * w + co * (0.1 + r() * 0.4)); break;
     case 'segel': put(BARK, w + 1, 0.16, 0.16, 0, h, 0); put(BARK, w + 1, 0.16, 0.16, 0, 0, 0); for (let i = 0; i < 7; i++) { const t = (i + 0.5) / 7; if (i === 2) { put(c, w * 0.62, h / 7 * 1.04, 0.05, -w * 0.19, t * h, 0.5 * Math.sin(t * Math.PI) + 0.1); continue; } put(i % 3 ? c : tone(c, 0.86), w, h / 7 * 1.04, 0.05, 0, t * h, 0.5 * Math.sin(t * Math.PI) + 0.1); } break;
+    case 'ballon': {
+      // Hülle aus zwölf Bahnen, die Spitzen liegen auf der Länge w. s = halbe Breite, h = halbe Höhe
+      const q = new THREE.Matrix4().makeRotationY(rot).multiply(new THREE.Matrix4().makeScale(s, h, w / 2)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)), n = s > 2 ? 12 : 8;
+      for (let i = 0; i < n; i++) p.add(new THREE.SphereGeometry(1, s > 5 ? 4 : 2, s > 5 ? 22 : 14, i / n * Math.PI * 2, Math.PI * 2 / n).applyMatrix4(q), i % 2 ? CREAM : c, x, y, z);
+      if (w > 10) for (const [a, b, yy, o] of [[0.14, h * 0.9, h * 0.62, 0], [0.14, h * 0.9, -h * 0.62, 0], [s * 0.9, 0.14, 0, s * 0.62], [s * 0.9, 0.14, 0, -s * 0.62]]) put(tone(c, 0.8), a, b, w * 0.14, o, yy, w * 0.4);
+      for (const k of [-0.5, 0, 0.5]) { const r = Math.sqrt(1 - k * k) * 1.012, t = new THREE.TorusGeometry(1, 0.012, 5, s > 5 ? 40 : 20).applyMatrix4(new THREE.Matrix4().makeRotationY(rot).multiply(new THREE.Matrix4().makeScale(s * r, h * r, 4))); p.add(t, BARK, x + si * k * w / 2, y, z + co * k * w / 2); }
+      break;
+    }
+    case 'pilz': {
+      // Hut oben flach zum Laufen, am Rand rund. y = Oberkante, h = Stiel
+      const t = Math.min(1.5, 0.35 + s * 0.24), cap = [[s * 0.3, -t * 0.62], [s * 0.8, -t], [s * 0.95, -t * 0.86], [s * 1.02, -t * 0.55], [s, -t * 0.25], [s * 0.94, -t * 0.07], [s * 0.84, 0], [0, 0]].map(([a, b]) => new THREE.Vector2(a, b)), n = s > 3 ? 32 : 18, a = x * 1.7 + z;
+      p.add(new THREE.LatheGeometry(cap, n), c, x, y, z); p.cyl(0xe9dcc8, s * 0.2, s * 0.3, h - t * 0.5, x, y - t * 0.5 - (h - t * 0.5) / 2, z); p.cyl(0xd8c6b4, s * 0.42, s * 0.3, 0.12, x, y - t - Math.min(1, h * 0.22), z);
+      for (let i = 0; i < (s > 3 ? 11 : 6); i++) { const q = a + i * 2.4, o = s * 0.86 * Math.sqrt((i + 0.4) / (s > 3 ? 11 : 6)), r = s * (0.07 + (i * 7 % 4) * 0.022); p.add(new THREE.CylinderGeometry(r * 0.9, r, 0.05, 12), 0xfff2e2, x + Math.sin(q) * Math.min(o, s * 0.8 - r), y + 0.012, z + Math.cos(q) * Math.min(o, s * 0.8 - r)); }
+      // Unter dem Hut leuchten die Lamellen
+      for (let i = 0; i < (s > 3 ? 20 : 12); i++) { const q = i / (s > 3 ? 20 : 12) * Math.PI * 2 + a, g = new THREE.BoxGeometry(0.05 + s * 0.02, 0.05, s * 0.48); g.rotateX(0.38 * t / s * 2); lit.add(g, tone(c, 1.25), x + Math.sin(q) * s * 0.56, y - t * 0.84, z + Math.cos(q) * s * 0.56, 0, q, 0); }
+      break;
+    }
     default: return false;
   }
   return true;

@@ -83,11 +83,11 @@ export class Karte {
   private box = document.getElementById('karte')!; private c = this.box.querySelector('canvas')!; private name = this.box.querySelector('span')!; private base: HTMLCanvasElement | null = null; private map: MapDef | null = null; private t = 0; private half = 100;
   load(map: MapDef) {
     this.map = map.chests ? map : null; this.box.hidden = true; if (!this.map) return; this.half = Math.max(...map.area) + 3; const n = 640, k = n / this.half / 2, b = (this.base = document.createElement('canvas')); b.width = b.height = n; const g = b.getContext('2d')!;
-    g.fillStyle = map.look.water ? '#2f93a3' : '#cfe3f0'; g.fillRect(0, 0, n, n); const at = (v: number) => (v + this.half) * k;
+    g.fillStyle = map.look.water ? '#2f93a3' : map.look.lava !== undefined ? '#d9622c' : map.look.stars ? '#565c96' : '#cfe3f0'; g.fillRect(0, 0, n, n); const at = (v: number) => (v + this.half) * k;
     for (const s of map.solids.filter((o) => !o.clip && o.y1 > -3).sort((p, q) => p.y1 - q.y1)) {
       const low = s.y1 < (map.look.water?.y ?? -2), f = low ? 0.55 : 0.82 + Math.min(0.3, Math.max(0, s.y1) * 0.04), c = s.color, ch = (q: number) => Math.min(255, Math.round((c >> q & 255) * f)); g.fillStyle = low && map.look.water ? '#2a8496' : `rgb(${ch(16)},${ch(8)},${ch(0)})`; g.fillRect(at(s.x0), at(s.z0), (s.x1 - s.x0) * k + 0.6, (s.z1 - s.z0) * k + 0.6);
     }
-    for (const d of map.decor) if (d.kind === 'tree' || d.kind === 'tanne' || d.kind === 'zelt' || d.kind === 'dach') { const r = (d.kind === 'dach' ? 0 : d.s ?? 1) * k; if (d.kind === 'dach') { const w = (d.s ?? 4) * 0.9 * k; g.fillStyle = '#' + (d.color ?? 0xa5503c).toString(16).padStart(6, '0'); g.fillRect(at(d.x) - w, at(d.z) - w, w * 2, w * 2); continue; } g.fillStyle = '#' + (d.color ?? 0x5d9b3e).toString(16).padStart(6, '0'); g.beginPath(); g.arc(at(d.x), at(d.z), r, 0, 7); g.fill(); }
+    for (const d of map.decor) if (d.kind === 'tree' || d.kind === 'pilz' || d.kind === 'tanne' || d.kind === 'zelt' || d.kind === 'dach') { const r = (d.kind === 'dach' ? 0 : d.s ?? 1) * k; if (d.kind === 'dach') { const w = (d.s ?? 4) * 0.9 * k; g.fillStyle = '#' + (d.color ?? 0xa5503c).toString(16).padStart(6, '0'); g.fillRect(at(d.x) - w, at(d.z) - w, w * 2, w * 2); continue; } g.fillStyle = '#' + (d.color ?? 0x5d9b3e).toString(16).padStart(6, '0'); g.beginPath(); g.arc(at(d.x), at(d.z), r, 0, 7); g.fill(); }
   }
   update(dt: number, l: LastState | undefined, me: At & { yaw: number }, since: number, color: number, big: boolean, on: boolean) {
     const m = this.map, show = !!m && !!l && on; if (this.box.hidden === show) this.box.hidden = !show; if (!show || !l || !m || (this.t -= dt) > 0) return; this.t = 0.066;

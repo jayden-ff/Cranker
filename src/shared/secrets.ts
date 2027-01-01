@@ -3,7 +3,7 @@ import type { MapId } from './maps';
 export type Spot = [x: number, y: number, z: number];
 /** Fünf goldene Enten pro Map. Reine Client-Sache: wer sie findet, bekommt Erfahrung, der Server weiß nichts davon. Reihenfolge nicht ändern, sie steckt in gespeicherten Profilen. */
 export const DUCKS: Record<MapId, Spot[]> = {
-  himmelsinseln: [], weitesland: [],
+  himmelsinseln: [], vulkaninseln: [], schneeinseln: [], luftschiffe: [], pilzinseln: [], weitesland: [],
   bergwerk: [[-9, 3, 27], [-37.5, 0, 19.5], [37.5, 0, 19.5], [36, 0, -5], [24, 0, -28.5]],
   marktplatz: [[-25.5, 0, 16.5], [12, 4.6, 21], [24, 0.59, -12], [-6, 4.6, 21], [-13.5, 4.6, -21]],
   freizeitpark: [[-28.5, 0, 19.5], [28.5, 0, -19.5], [25.5, 0, 24], [-27, 0, -10.5], [-12, 0, -19.5]],

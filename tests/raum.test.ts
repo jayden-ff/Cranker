@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAP_IDS, OWN_MAP } from '../src/shared/maps';
+import { MAP_IDS, mapsFor } from '../src/shared/maps';
 import type { Saved } from '../src/shared/lobby';
 import { isHorde, isSolo, MODE_IDS, MODES, type ModeId } from '../src/shared/modes';
 import { daily } from '../src/shared/solo';
@@ -23,7 +23,7 @@ describe('Raum', () => {
       g.room.start(x, MAP_IDS[0]); g.run(3); g.room.start(y, MAP_IDS[0]); g.run(3);
       const all = [...g.room.players.values()], bots = all.filter((p: Player) => p.bot).length;
       expect(people(g.room).length).toBe(2); expect(bots, `${x} nach ${y}`).toBe(isHorde(y) ? 0 : y === 'royale' ? ROYALE - 2 : g.room.crowd ?? 4); expect(all.every((p) => p.alive && p.hp > 0)).toBe(true);
-      expect(!!a.p.run).toBe(isHorde(y)); expect(!!g.room.horde?.story).toBe(y === 'story'); expect(g.room.map.id).toBe(OWN_MAP[y] ? OWN_MAP[y] : y === 'tag' ? daily(g.room.day).map : MAP_IDS[0]); expect(a.last('round')!.mode).toBe(g.room.mode);
+      expect(!!a.p.run).toBe(isHorde(y)); expect(!!g.room.horde?.story).toBe(y === 'story'); expect(g.room.map.id).toBe(y === 'tag' ? daily(g.room.day).map : mapsFor(y)[0]); expect(a.last('round')!.mode).toBe(g.room.mode);
       // Bei Infektion und Verstecken fängt jeder auf derselben Seite an
       if (g.room.mode === 'verstecken') expect(all.every((p) => p.team === 1 && p.form > 0)).toBe(true);
       else if (MODES[g.room.mode].teams && !isHorde(y) && y !== 'infektion' && y !== 'sturm') expect(all.filter((p) => p.team === 0).length).toBe(3);
