@@ -22,8 +22,9 @@ const BLACK = 0x171a1f, DARK = 0x2a2f36, GREY = 0x565e68, LIGHT = 0xd7dce0, META
 const SKINS = [0xe2b08c, 0xc68a62, 0x8f5b3c, 0xf0c7a6, 0x6d4530];
 
 /** Gelenke. Alle hängen direkt an der Figur, ihre Lage wird jedes Bild ausgerechnet. */
-const B = { HIP: 0, CHEST: 1, HEAD: 2, ARM_R: 3, ARM_L: 4, FORE_R: 5, FORE_L: 6, LEG_R: 7, LEG_L: 8, SHIN_R: 9, SHIN_L: 10, FOOT_R: 11, FOOT_L: 12, FLAP_R: 13, FLAP_L: 14 } as const;
-const ARM = 0.275, FORE = 0.255, THIGH = 0.4, SHIN = 0.39, ANKLE = 0.09;
+export const B = { HIP: 0, CHEST: 1, HEAD: 2, ARM_R: 3, ARM_L: 4, FORE_R: 5, FORE_L: 6, LEG_R: 7, LEG_L: 8, SHIN_R: 9, SHIN_L: 10, FOOT_R: 11, FOOT_L: 12, FLAP_R: 13, FLAP_L: 14 } as const;
+export const FORE = 0.255;
+const ARM = 0.275, THIGH = 0.4, SHIN = 0.39, ANKLE = 0.09;
 const SX = 0.212, SY = 1.345, LX = 0.1, LY = 0.88, NECK = 1.41;
 const REST: [number, number, number][] = [
   [0, 0.9, 0], [0, 1, 0], [0, NECK, 0], [SX, SY, 0], [-SX, SY, 0], [SX, SY - ARM, 0], [-SX, SY - ARM, 0],
@@ -476,11 +477,19 @@ let flame: THREE.BufferGeometry | null = null;
 const CUBE = new THREE.BoxGeometry(1.05, 2, 1.05), ICY = new THREE.MeshLambertMaterial({ color: 0x9fe6ff, emissive: 0x2a6f8c, transparent: true, opacity: 0.5, depthWrite: false });
 export class Figure {
   root = new THREE.Group(); tag: THREE.Sprite | null = null;
-  private mesh: THREE.SkinnedMesh; private bones: THREE.Bone[]; private gun: THREE.Mesh; private fire: THREE.Mesh;
+  readonly mesh: THREE.SkinnedMesh; readonly bones: THREE.Bone[]; readonly gun: THREE.Mesh; private fire: THREE.Mesh;
   private phase = Math.random() * 6; private weapon = -1; private kit = 0; private px = 0; private py = 0; private pz = 0; private vx = 0; private vz = 0; private vy = 0; private t = Math.random() * 9; private seen = false;
   private wRun = 0; private wAir = 0; private wCrouch = 0; private wSlide = 0; private hipYaw = 0; private fall = 0; private dip = 0; private was = true; private jolt = 0; private side = 1; private kick = 0; private flap = 0; private lean = 0;
   /** Getroffen: der Oberkörper zuckt kurz */
   hit(k: number) { this.jolt = Math.min(1, this.jolt * 0.5 + k); this.side = -this.side; }
+  /** Waffe in der Hand */
+  get armed() { return Math.max(0, this.weapon); }
+  get speed() { return { x: this.vx, y: this.vy, z: this.vz }; }
+  /** Die Figur gehört ab jetzt dem Ragdoll: Namensschild, Flammen und Eis weg */
+  letGo() { this.tag?.removeFromParent(); this.tag = null; this.fire.visible = false; for (const o of [...this.root.children]) if ((o as THREE.Mesh).material === ICY) o.removeFromParent(); }
+  /** So lange schon ausgeblendet. Die Gelenke stehen noch wie im letzten Bild davor */
+  off = 9;
+  get thing() { return !!this.prop; }
   /** Nächstes Bild steht die Figur woanders, ohne dorthin gelaufen zu sein */
   cut() { this.seen = false; }
   /** Rückstoß beim Schießen */
@@ -528,7 +537,7 @@ export class Figure {
   }
 
   update(r: RemoteState, dt: number) {
-    const g = this.root; g.visible = r.alive; if (!r.alive) { this.seen = false; return; }
+    const g = this.root; g.visible = r.alive; if (!r.alive) { this.seen = false; this.off += dt; return; } this.off = 0;
     if (!this.seen) { this.seen = true; this.px = r.x; this.py = r.y; this.pz = r.z; this.vx = this.vz = this.vy = 0; }
     dt = Math.max(dt, 0.001); this.t += dt;
     const ease = (k: number) => 1 - Math.exp(-dt * k), cx = Math.max(-20, Math.min(20, (r.x - this.px) / dt)), cz = Math.max(-20, Math.min(20, (r.z - this.pz) / dt)), cy = Math.max(-20, Math.min(20, (r.y - this.py) / dt)); this.px = r.x; this.py = r.y; this.pz = r.z;

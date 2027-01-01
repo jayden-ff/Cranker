@@ -10,6 +10,7 @@ import { sunShadows } from './schatten';
 import { atTime } from './tageszeit';
 import { Effects } from './effects';
 import { Figure } from './fighter';
+import { Corpses, type Death } from './gore';
 import { clearShapes } from './figures';
 import { grass } from './foliage';
 import { Items } from './items';
@@ -60,7 +61,7 @@ export class View {
   load(map: MapDef, world: World, g: Gfx) {
     const kind = weatherOf(map, g.weather ?? 'map', Date.now()), { def, air } = atWeather(atTime(map, g.time), kind);
     // Vom Menü ins Spiel und zurück bleibt alles stehen, wenn sich nichts geändert hat
-    const key = def.id + kind + JSON.stringify(g); if (key === this.key) { for (const f of this.figs.values()) f.dispose(); this.figs.clear(); this.lastPos.clear(); this.setZone(null, 0); this.setLava(null); this.setRing(null); this.decoys.set(undefined); this.story?.reset(); this.koop.update(0, '', undefined, 0, () => null); this.items.update(0, []); this.show(null); return; }
+    const key = def.id + kind + JSON.stringify(g); if (key === this.key) { this.corpses.clear(); this.corpses.move(world); this.dead.clear(); for (const f of this.figs.values()) f.dispose(); this.figs.clear(); this.lastPos.clear(); this.setZone(null, 0); this.setLava(null); this.setRing(null); this.decoys.set(undefined); this.story?.reset(); this.koop.update(0, '', undefined, 0, () => null); this.items.update(0, []); this.show(null); return; }
     this.key = key; this.ready = false; this.calls = 0; const run = ++this.run;
     this.clear(); this.gfx = g; this.air = air; this.dyn = 1; this.ceil = 1; this.n = 0; this.ema = 16; this.hold = 2; this.low = g.material === 0;
     const r = this.renderer, l = def.look, sc = (this.scene = new THREE.Scene());
@@ -128,6 +129,7 @@ export class View {
     }
     if (l.mist !== undefined) for (const [y, o] of [[-15.5, 1], [-11, 0.4], [-7.5, 0.22]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshBasicMaterial({ color: l.mist, transparent: o < 1, opacity: o, depthWrite: o === 1, fog: false })); m.rotation.x = -Math.PI / 2; m.position.y = y; sc.add(m); }
     this.fx = new Effects(g.particles, g.bloom, (x, y, z) => world.floor(x, y, z, 0.01), real ? { sun: new THREE.Color(l.sunColor), fog: sc.fog as THREE.Fog, vents: def.decor.filter((d) => d.kind === 'chimney').map((d) => [d.x, d.y + (d.h ?? 1) + 0.5, d.z, d.s ?? 1]) } : undefined); sc.add(this.fx.group); this.fx.shape = (w) => gunModel(w).round; this.fx.shapeMat = this.figMat; this.items = new Items(); sc.add(this.items.group);
+    this.corpses = new Corpses(world, g.particles, sc.fog as THREE.Fog, Math.min(1.1, 0.2 + l.ambientPower * 0.3 + l.sunPower * 0.25)); sc.add(this.corpses.gore.group);
     this.gun = new ViewModel(this.figMat, this.bodyMat); this.cam.add(this.gun.root); sc.add(this.cam);
     this.zone = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })); this.zone.visible = false; sc.add(this.zone);
     this.ring = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 72, 1, true), new THREE.MeshBasicMaterial({ color: 0xff4a2a, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false })); this.ring.visible = false; sc.add(this.ring);
@@ -200,6 +202,8 @@ export class View {
     const seen = new Set<number>(); let fresh = 0; this.bodies = []; this.movers = [];
     for (const p of list) {
       seen.add(p.id); const i = info.get(p.id); if (!i) continue;
+      // Liegt schon als Ragdoll da, der Stand vom Server hinkt nur noch hinterher
+      const g = this.dead.get(p.id); if (g) { if (p.alive && this.time < g.until && Math.hypot(p.x - g.x, p.y - g.y, p.z - g.z) < 3) continue; this.dead.delete(p.id); }
       let f = this.figs.get(p.id);
       const look = i.look ?? 0; if (f && (f.color !== i.color || f.look !== look)) { f.dispose(); this.figs.delete(p.id); f = undefined; }
       // Formen bauen kostet Zeit: höchstens eine neue Figur pro Bild, dann ruckelt nichts
@@ -209,10 +213,19 @@ export class View {
       const o = this.lastPos.get(p.id); this.bodies.push({ x: p.x, y: p.y, z: p.z, dx: o ? p.x - o.x : 0, dy: o ? p.y - o.y : 0, dz: o ? p.z - o.z : 0 }); if (o) o.set(p.x, p.y, p.z); else this.lastPos.set(p.id, new THREE.Vector3(p.x, p.y, p.z));
       this.movers.push({ x: p.x, y: p.y + 1, z: p.z, r: 1.9 });
     }
-    for (const [id, f] of this.figs) if (!seen.has(id)) { f.dispose(); this.figs.delete(id); }
+    for (const [id, f] of this.figs) if (!seen.has(id)) { f.dispose(); this.figs.delete(id); } for (const id of this.dead.keys()) if (!seen.has(id)) this.dead.delete(id);
+    for (const { mid: m, moved: o, asleep } of this.corpses.list) if (!asleep) this.bodies.push({ x: m.x, y: m.y - 0.9, z: m.z, dx: o.x, dy: o.y, dz: o.z });
   }
   /** Harter Schnitt: niemand ist zu seinem neuen Platz gelaufen */
-  cut() { this.lastPos.clear(); for (const f of this.figs.values()) f.cut(); }
+  cut() { this.corpses.drop(); this.dead.clear(); this.lastPos.clear(); for (const f of this.figs.values()) f.cut(); }
+  corpses!: Corpses; private dead = new Map<number, { until: number; x: number; y: number; z: number }>();
+  /** Ausgeschaltet: die Figur fällt um. me = eigene Figur, die sonst nicht im Bild ist. false, wenn es nichts zum Umfallen gab */
+  die(id: number, d: Death, me?: { state: RemoteState; info: PlayerInfo }): boolean {
+    let f = this.figs.get(id) ?? null; if (f && f.off > 0.12) f = null; // in Aufnahmen ist er manchmal schon im selben Bild ausgeblendet
+    if (!f && me && d.ragdoll) { f = new Figure(this.bodyMat, this.figMat, me.info.color, this.gfx.shadows > 1, me.info.look ?? 0); f.update(me.state, 0.016); this.scene.add(f.root); } const at = f ? f.root.position : d;
+    if (f) f.root.visible = true; d = { ...d, x: at.x, y: at.y, z: at.z }; if (!this.corpses.die(f, d)) { if (me) f?.dispose(); else if (f) f.root.visible = f.off === 0; return false; }
+    this.figs.delete(id); this.lastPos.delete(id); if (!me) this.dead.set(id, { until: this.time + 0.7, x: d.x, y: d.y, z: d.z }); return true;
+  }
   jolt(id: number, k: number) { this.figs.get(id)?.hit(k); }
   shot(id: number) { this.figs.get(id)?.shot(); }
   color(id: number) { return this.figs.get(id)?.color ?? 0xefe3c8; }
@@ -252,7 +265,7 @@ export class View {
     for (const s of this.map!.spin) s.o.rotation.z += s.speed * dt;
     if (this.water) { if (this.gfx.water === 2) ((this.water as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time.value = this.time; else this.waves?.offset.set(this.time * 0.02, this.time * 0.013); }
     this.clouds?.update(this.time); this.fall?.update(this.time, this.cam, this.ph); this.nass.value.x = this.time; if (this.halo) (this.halo.material as THREE.ShaderMaterial).uniforms.px.value = this.ph * (tm ? this.post!.part : 1); this.weather(dt);
-    this.fx.update(dt * slow); this.renderer.info.reset();
+    this.fx.update(dt * slow); this.corpses.update(dt * slow, this.cam.position, this.cam.fov / 75); for (const d of this.corpses.list) d.shade(this.movers); this.renderer.info.reset();
     if (this.patch) { const l = this.movers; for (const q of this.map!.spin) { if (!q.o.userData.r) continue; const p = q.o.getWorldPosition(new THREE.Vector3()); l.push({ x: p.x, y: p.y, z: p.z, r: q.o.userData.r }); } if (this.light.shadow.map) this.patch.update(this.scene, l); }
     this.movers = []; this.n++;
     // Bodenspiegel und Wasserspiegel wechseln sich ab, so kommt nie beides in ein Bild. Dazwischen wird das alte Spiegelbild an seiner Stelle abgelesen
@@ -269,7 +282,7 @@ export class View {
   }
 
   private clear() {
-    this.doll = null; this.fall?.dispose(); this.fall = null; this.halo = null; this.clouds?.dispose(); this.clouds = null; this.heavy = []; this.patch?.dispose(); this.patch = null; this.seen?.dispose(); this.seen = null; this.reflectWater = null; this.lastPos.clear(); this.bodies = []; this.movers = []; this.post?.dispose(); this.post = null; this.sharp?.dispose(); this.sharp = null; this.map?.dispose(); this.map = null; this.fx?.dispose(); this.env?.dispose(); this.env = null; this.waves?.dispose(); this.waves = null; this.shore?.dispose(); this.shore = null; this.mirror?.dispose(); this.mirror = null; this.pool?.dispose(); this.pool = null; this.water = null; this.figs.clear(); this.light?.dispose();
+    this.doll = null; this.corpses?.clear(); this.dead.clear(); this.fall?.dispose(); this.fall = null; this.halo = null; this.clouds?.dispose(); this.clouds = null; this.heavy = []; this.patch?.dispose(); this.patch = null; this.seen?.dispose(); this.seen = null; this.reflectWater = null; this.lastPos.clear(); this.bodies = []; this.movers = []; this.post?.dispose(); this.post = null; this.sharp?.dispose(); this.sharp = null; this.map?.dispose(); this.map = null; this.fx?.dispose(); this.env?.dispose(); this.env = null; this.waves?.dispose(); this.waves = null; this.shore?.dispose(); this.shore = null; this.mirror?.dispose(); this.mirror = null; this.pool?.dispose(); this.pool = null; this.water = null; this.figs.clear(); this.light?.dispose();
     if (this.gun) this.cam.remove(this.gun.root);
     this.scene?.traverse((o) => { const m = o as THREE.Mesh; if ((m as THREE.SkinnedMesh).isSkinnedMesh) (m as THREE.SkinnedMesh).skeleton.dispose(); if (m.isMesh) { m.geometry.dispose(); if (m.material && !Array.isArray(m.material)) this.late.push(m.material); } });
   }
