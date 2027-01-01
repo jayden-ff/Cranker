@@ -1,6 +1,7 @@
 import { Btn, EYE, HEIGHT, SERVER_HZ, type Cmd } from './constants';
 import type { Solid } from './collision';
 import { sizeOf } from './looks';
+import { Call, isMission, Mission } from './koop';
 import { clamp } from './math';
 import { Fx, heightOf } from './movement';
 import type { Nav } from './nav';
@@ -142,13 +143,13 @@ export class Horde {
   private todo: number[] = []; private spawnT = 0; private flow: Flow; private flowT = 0; private mobs: Player[] = []; private busy = false;
   private births: { kind: number; x: number; y: number; z: number }[] = []; private hp = 1; private dmg = 1; private quick = 1;
 
-  /** Türen, Aufgaben und Endboss, nur in der Zombie-Story */ readonly story: Story | null;
+  /** Türen, Aufgaben und Endboss, nur in der Zombie-Story */ readonly story: Story | null; /** Auftrag mit Ziel: Generator, Roboter, Flucht, Bosse */ readonly mission: Mission | null; private road: Flow | null = null; private roadT = 0;
 
-  constructor(private room: Room, private nav: Nav, private rnd: () => number, private skill: number) { this.flow = new Flow(nav); this.story = room.mode === 'story' ? new Story(room, this, room.map, rnd) : null; }
+  constructor(private room: Room, private nav: Nav, private rnd: () => number, private skill: number) { this.flow = new Flow(nav); this.story = room.mode === 'story' ? new Story(room, this, room.map, rnd) : null; this.mission = isMission(room.mode) ? new Mission(room, this, nav, rnd) : null; if (this.mission?.decoy) this.road = new Flow(nav); }
 
   // ---- Was die Story dazu braucht ----
   /** Türen haben sich geändert: Wege neu sperren */
-  reroute(l: Solid[]) { this.nav.close(l); this.flowT = 0; for (const m of this.mobs) m.mob!.re = 0; }
+  reroute(l: Solid[]) { this.nav.close(l); this.flowT = this.roadT = 0; for (const m of this.mobs) m.mob!.re = 0; }
   get crowd() { return this.mobs.reduce((n, m) => n + (m.alive ? 1 : 0), 0); }
   /** Karten außer der Reihe */
   gift(p: Player, n: number) { p.run!.due += n; this.deal(p); }
@@ -159,16 +160,31 @@ export class Horde {
   clearWave() { this.todo = []; this.births = []; this.pause = 0; }
   clearAll() { for (const m of this.mobs) if (m.alive) { m.alive = false; m.hp = 0; m.respawn = 0.35; this.room.emit({ e: 'kill', by: 0, id: m.id, w: -1, head: false, x: r2(m.move.x), y: r2(m.move.y), z: r2(m.move.z) }); } this.todo = []; this.births = []; }
 
+  // ---- Was die Koop-Modi dazu brauchen ----
+  /** Steht ein Zombie direkt an diesem Punkt? */
+  around(p: { x: number; y: number; z: number }, r: number) { return this.mobs.some((m) => m.alive && Math.hypot(m.move.x - p.x, m.move.z - p.z) < r && Math.abs(m.move.y - p.y) < 2); }
+  /** Werte neu ausrechnen, zum Beispiel weil jemand etwas Schweres trägt */
+  refit(p: Player) { if (!p.run) return; p.perks = this.fit(p); this.tell(p); }
+  private fit(p: Player): Perks { const k = perksOf(p.run!.lv); k.speed *= this.mission?.drag(p) ?? 1; return k; }
+  /** Etappe geschafft, ohne dass die Zombies aufhören: Tote stehen auf, neue Karten, und es wird schwerer */
+  stage() { this.scale(this.mission!.level(++this.wave)); for (const p of this.people()) { p.run!.second = false; p.run!.due++; if (!p.alive) this.room.spawn(p); p.hp = p.maxHp; topUp(p.gun, p.perks); this.deal(p); } this.room.touch(); }
+  /** Nachschub ohne Ende */
+  private drip(dt: number, alive: Player[], folk: number) {
+    const n = this.mission!.level(this.wave), s = this.skill; if ((this.spawnT -= dt) > 0 || !alive.length || this.crowd >= Math.min(ALIVE, 4 + n * 0.9 + s * 4 + (folk - 1) * 3)) return;
+    this.spawnT = Math.max(0.5, 2.3 - n * 0.14 - s * 0.6) / (folk > 1 ? 1 + 0.45 * (folk - 1) : 0.8) * (0.7 + this.rnd() * 0.6);
+    const pool = KINDS.map((k) => (n >= k.from ? k.often(n) : 0)); let x = this.rnd() * pool.reduce((a, b) => a + b, 0), kind = RUNNER; for (let i = 0; i < pool.length; i++) if ((x -= pool[i]) < 0) { kind = i; break; } this.raise(kind, alive);
+  }
+
   get left() { return this.todo.reduce((n, k) => n + (KINDS[k].pack ?? 1), 0) + this.births.length + this.mobs.filter((m) => m.alive).length; }
   people() { return [...this.room.players.values()].filter((p) => !p.mob); }
 
   /** Jemand steigt ein. Wer später kommt, darf die verpassten Upgrades nachholen */
-  enter(p: Player) { p.run = newRun(); p.perks = NO_PERKS; p.maxHp = 100; p.side = -1; p.run.due = Math.min(8, Math.max(1, this.wave)); this.deal(p); }
+  enter(p: Player) { p.run = newRun(); p.perks = NO_PERKS; p.maxHp = 100; p.side = -1; p.run.due = Math.min(8, Math.max(1, this.wave)) * (this.mission?.cards ?? 1); this.deal(p); }
 
   /** Zurück nach einem Abbruch: mit allem, was man schon hatte */
-  resume(p: Player, run: Run, side: number) { p.run = run; p.side = side; p.perks = perksOf(run.lv); p.maxHp = 100 + run.lv[U.HP] * 25; this.deal(p); }
+  resume(p: Player, run: Run, side: number) { p.run = run; p.side = side; p.perks = this.fit(p); p.maxHp = 100 + run.lv[U.HP] * 25; this.deal(p); }
   /** Gespeicherten Durchlauf fortsetzen: diese Welle ist geschafft */
-  jump(wave: number) { this.wave = Math.max(0, wave); this.pause = 12; if (this.wave) this.scale(this.wave); }
+  jump(wave: number) { this.wave = Math.max(0, wave); this.pause = 12; if (this.wave) this.scale(this.mission?.level(this.wave) ?? this.wave); }
 
   // ---- Upgrades ----
 
@@ -187,7 +203,7 @@ export class Horde {
     r.offer = null;
     if (c >= GUN_CARD) { p.side = c - GUN_CARD; p.gun.weapons[1] = p.side; p.gun.kits[1] = p.kits[p.side] ?? 0; p.gun.ammo[1] = magOf(held(p.gun, 1), p.perks); if (p.gun.slot === 1) { p.gun.reload = 0; p.gun.burst = 0; p.gun.cooldown = 0.3; } }
     else {
-      r.lv[c]++; p.perks = perksOf(r.lv);
+      r.lv[c]++; p.perks = this.fit(p);
       if (c === U.HP) { p.maxHp = 100 + r.lv[U.HP] * 25; if (p.alive) p.hp += 25; }
       if (c === U.MAG) topUp(p.gun, p.perks);
     }
@@ -203,19 +219,22 @@ export class Horde {
     for (const m of this.mobs) if (!m.alive && m.respawn <= 0) { room.players.delete(m.id); room.touch(); }
     this.mobs = this.mobs.filter((m) => room.players.get(m.id) === m);
     if (!folk.length) return;
-    if (!alive.length && this.pause <= 0) { room.finish(`Welle ${this.wave} erreicht`); return; }
+    if (!alive.length && this.pause <= 0) { if (this.mission?.again()) return; room.finish(this.mission?.lost() ?? `Welle ${this.wave} erreicht`); return; }
     this.flowT -= dt; if (this.flowT <= 0 && alive.length) { this.flowT = 0.35; this.flow.update(alive.map((p) => this.nav.nearest(p.move.x, p.move.y, p.move.z))); }
+    const goal = this.mission?.decoy?.move; if (goal && (this.roadT -= dt) <= 0) { this.roadT = this.mission!.endless ? 0.8 : 5; this.road!.update([this.nav.nearest(goal.x, goal.y, goal.z)]); }
     // Nachwuchs erst hier, damit ihn die Explosion, die ihn freisetzt, nicht gleich mit erwischt
     for (const b of this.births.splice(0)) this.put(b.kind, b);
     if (this.story) this.story.step(dt, alive);
+    if (this.mission) { this.mission.step(dt, alive); if (room.over) return; }
     if (this.story?.fighting) { /* Endboss: keine Wellen mehr */ }
     else if (this.pause > 0) {
       if (folk.every((p) => !p.run!.offer && p.run!.due <= 0)) this.pause = Math.min(this.pause, 3);
       if ((this.pause -= dt) <= 0) this.start(folk);
-    } else {
+    } else if (this.mission?.endless) this.drip(dt, alive, folk.length);
+    else {
       this.spawnT -= dt; const now = this.mobs.reduce((n, m) => n + (m.alive ? 1 : 0), 0), cap = Math.min(ALIVE, 6 + this.wave * 1.5 + (folk.length - 1) * 3);
       if (this.todo.length && this.spawnT <= 0 && now < cap) { this.spawnT = Math.max(0.25, 1.1 - this.wave * 0.07); this.raise(this.todo.pop()!, alive); }
-      else if (!this.todo.length && now === 0) this.rest(folk);
+      else if (!this.todo.length && now === 0 && !this.mission?.cleared(this.wave)) this.rest(folk);
     }
     for (const m of this.mobs) if (m.alive && m.mob!.burn) this.smoulder(m, dt);
     for (const p of alive) this.help(p, dt);
@@ -228,7 +247,9 @@ export class Horde {
     this.pause = 0; const n = ++this.wave, crew = folk.length, s = this.skill;
     // Wer sich nicht entschieden hat, bekommt die erste Karte
     for (const p of folk) for (let i = 0; i < 12 && p.run!.offer; i++) this.pick(p, 0);
-    this.scale(n);
+    const plan = this.mission?.plan(n); this.scale(this.mission?.level(n) ?? n);
+    if (this.mission?.endless) { this.todo = []; this.mission.begin(); return; }
+    if (plan) { this.todo = plan; this.spawnT = 0.5; this.room.news('koop', n, Call.ROUND); return; }
     const boss = n % 5 === 0 && !this.story ? 1 + Math.floor(n / 15) : 0, size = Math.min(100, Math.round((5 + 2.4 * n) * (0.75 + 0.5 * s) * (1 + 0.6 * (crew - 1)) * (boss ? 0.6 : 1)));
     const only = n >= 8 && n % 5 === 3 ? THEMED[Math.floor(this.rnd() * THEMED.length)] : -1, pool = KINDS.map((k, i) => [i, only >= 0 ? (i === only ? 1 : 0) : n >= k.from ? k.often(n) : 0] as const), sum = pool.reduce((a, [, w]) => a + w, 0);
     this.todo = Array.from({ length: size }, () => { let x = this.rnd() * sum; for (const [i, w] of pool) if ((x -= w) < 0) return i; return RUNNER; });
@@ -243,7 +264,7 @@ export class Horde {
   private rest(folk: Player[]) {
     this.pause = BREAK; this.room.news('rest', 0, this.wave); this.story?.rested();
     for (const p of folk) {
-      p.run!.second = false; p.run!.due++;
+      p.run!.second = false; p.run!.due += this.mission?.cards ?? 1;
       if (!p.alive) this.room.spawn(p); p.hp = p.maxHp;
       topUp(p.gun, p.perks);
       this.deal(p);
@@ -270,7 +291,7 @@ export class Horde {
     const x = at.x + Math.cos(a) * r, z = at.z + Math.sin(a) * r, y = w.floor(x, at.y + 0.5, z); return Math.abs(y - at.y) < 0.6 && w.free(x, y + 0.02, z, HEIGHT) && w.sees(at.x, at.y + 0.6, at.z, x, y + 0.6, z) ? { x, y, z } : at;
   }
   put(kind: number, at: { x: number; y: number; z: number }): Player {
-    const k = KINDS[kind], crew = k.boss ? 1 + 0.7 * (this.people().length - 1) : 1;
+    const k = KINDS[kind], crew = k.boss ? (1 + 0.7 * (this.people().length - 1)) * (this.mission?.tough ?? 1) : 1;
     const p = this.room.addMob(k.name, newMob(kind, k.hp * this.hp * crew, k.speed * this.quick * (0.92 + this.rnd() * 0.16), at.x, at.z), k.colors[Math.floor(this.rnd() * k.colors.length)], at.x, at.y, at.z); this.mobs.push(p); return p;
   }
 
@@ -365,11 +386,14 @@ export class Horde {
     if (b.look <= 0 || !b.target?.alive) {
       b.look = 0.25 + this.rnd() * 0.15; let bd = Infinity; b.target = null;
       for (const o of room.players.values()) if (!o.mob && o.alive) { const d = Math.hypot(o.move.x - m.x, (o.move.y - m.y) * 2, o.move.z - m.z); if (d < bd) { bd = d; b.target = o; } }
-      b.sees = !!b.target && w.sees(m.x, m.y + EYE, m.z, b.target.move.x, b.target.move.y + 1.2, b.target.move.z);
+      const core = this.mission?.decoy; if (core && this.mission!.wants(p, bd)) b.target = core;
+      // Der Generator verdeckt seine eigene Mitte, deshalb zählt ein Punkt davor
+      if (core && b.target === core) { const x = m.x - core.move.x, z = m.z - core.move.z, q = Math.max(1, Math.hypot(x, z)); b.sees = q < 2 || w.sees(m.x, m.y + EYE, m.z, core.move.x + x / q * 1.25, core.move.y + 1.2, core.move.z + z / q * 1.25); }
+      else b.sees = !!b.target && w.sees(m.x, m.y + EYE, m.z, b.target.move.x, b.target.move.y + 1.2, b.target.move.z);
     }
     if (b.kind === FOREMAN && this.story?.drive(p, c, dt)) return c;
     const t = b.target; if (!t) { b.wind = 0; return c; }
-    const tx = t.move.x - m.x, ty = t.move.y - m.y, tz = t.move.z - m.z, d = Math.hypot(tx, tz), face = Math.atan2(-tx, -tz), boss = b.kind === BOSS || b.kind === FOREMAN, keep = k.keep ?? 0, close = 0.62 * (1 + k.scale);
+    const tx = t.move.x - m.x, ty = t.move.y - m.y, tz = t.move.z - m.z, core = t === this.mission?.decoy, flow = core ? this.road! : this.flow, d = Math.max(0.01, Math.hypot(tx, tz) - (core ? 0.45 : 0)), face = Math.atan2(-tx, -tz), boss = b.kind === BOSS || b.kind === FOREMAN, keep = k.keep ?? 0, close = 0.62 * (1 + k.scale);
 
     // Ausholen, dann zuschlagen
     if (boss) b.stompT -= dt;
@@ -392,13 +416,13 @@ export class Horde {
     // Richtung: nah und mit freiem Blick direkt, sonst dem Feld nach
     let gx = tx, gz = tz, jump = false;
     const own = b.re <= 0 || b.node < 0 ? this.nav.nearest(m.x, m.y, m.z) : -1;
-    if (own >= 0) { b.re = 0.8; const n = nodes[own]; if (Math.hypot(n.x - m.x, n.z - m.z) < 1.3 && this.flow.next[own] >= 0) { b.from = own; b.node = this.flow.next[own]; } else { b.from = -1; b.node = own; } }
-    const direct = b.sees && Math.abs(ty) < 0.8 && d < 14 && (b.node < 0 || this.flow.cost[b.node] < d * 1.25 + 2.5);
+    if (own >= 0) { b.re = 0.8; const n = nodes[own]; if (Math.hypot(n.x - m.x, n.z - m.z) < 1.3 && flow.next[own] >= 0) { b.from = own; b.node = flow.next[own]; } else { b.from = -1; b.node = own; } }
+    const direct = b.sees && Math.abs(ty) < 0.8 && d < 14 && (b.node < 0 || flow.cost[b.node] < d * 1.25 + 2.5);
     if (!direct && b.node >= 0) {
       let n = nodes[b.node];
-      for (let i = 0; i < 3 && Math.hypot(n.x - m.x, n.z - m.z) < 0.7 && Math.abs(n.y - m.y) < 1.2 && this.flow.next[b.node] >= 0; i++) { b.from = b.node; b.node = this.flow.next[b.node]; n = nodes[b.node]; b.re = 0.8; }
-      if (this.flow.cost[b.node] > 0.5) { gx = n.x - m.x; gz = n.z - m.z; }
-      if (m.grounded && n.y > m.y + 0.5 && Math.hypot(gx, gz) < 1.9 && this.flow.jump(b.from)) jump = true;
+      for (let i = 0; i < 3 && Math.hypot(n.x - m.x, n.z - m.z) < 0.7 && Math.abs(n.y - m.y) < 1.2 && flow.next[b.node] >= 0; i++) { b.from = b.node; b.node = flow.next[b.node]; n = nodes[b.node]; b.re = 0.8; }
+      if (flow.cost[b.node] > 0.5) { gx = n.x - m.x; gz = n.z - m.z; }
+      if (m.grounded && n.y > m.y + 0.5 && Math.hypot(gx, gz) < 1.9 && flow.jump(b.from)) jump = true;
       // Lücke voraus: drüberspringen statt reinfallen
       const l = Math.hypot(gx, gz) || 1; if (m.grounded && n.y > m.y - 0.8 && w.floor(m.x + gx / l * 0.9, m.y + 0.5, m.z + gz / l * 0.9) < m.y - 1.6) jump = true;
     }
@@ -486,9 +510,10 @@ export class Horde {
       b.stomp = false; b.stompT = 6; this.quake(p, STOMP_R); if (b.kind === FOREMAN) this.story?.stomped();
       return;
     }
-    if (b.kind === BOMBER) { this.blast(m.x, m.y + 0.9, m.z, 3.6, k.damage, null, p, true); room.kill(p, null, -1, false); return; }
+    if (b.kind === BOMBER) { const q = this.mission?.decoy?.move; if (q && Math.hypot(q.x - m.x, q.z - m.z) < 3.6) this.mission!.hurt(k.damage * 1.5 * this.dmg); this.blast(m.x, m.y + 0.9, m.z, 3.6, k.damage, null, p, true); room.kill(p, null, -1, false); return; }
     if (b.kind === SPITTER) { this.spit(p, t, d); return; }
     if (d > k.reach + 0.5 || Math.abs(ty) > heightOf(m) + 0.5) return;
+    if (t === this.mission?.decoy) { this.mission.hurt(k.damage * this.dmg); return; }
     const push = k.heavy ? 10 : 2.5; t.move.vx += (t.move.x - m.x) / (d || 1) * push; t.move.vz += (t.move.z - m.z) / (d || 1) * push; if (push > 5) { t.move.vy = Math.max(t.move.vy, 4); t.move.grounded = false; }
     if (b.kind === FROST && t.shield <= 0) t.move.slow = Math.max(t.move.slow, 1.2);
     room.damage(t, p, k.damage, -1, false, t.move.x, t.move.y + 1.2, t.move.z);

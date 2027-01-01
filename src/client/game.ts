@@ -16,7 +16,9 @@ import { isBoss, isMob, KINDS, scaleOf } from '../shared/zombies';
 import { skullOf } from '../shared/looks';
 import { propOf } from '../shared/looks';
 import { GIANT_HP, lavaY, ringR } from '../shared/party';
+import { coreSolid, FLEE, ROBOT } from '../shared/koop';
 import { closedDoors, offer, reachable, Step, task } from '../shared/story';
+import { koopBar, koopClock, koopLine, koopMark, koopNews } from './koop';
 import { storyNews } from './story';
 import { bestKey } from '../shared/solo';
 import { Ghost, soloClock, soloLine, soloNews, soloTime } from './solo';
@@ -87,7 +89,7 @@ export class Game {
     this.sound.clink(1, 0); this.say({ t: 'use', i: this.spotAt }); return true;
   }
   /** Tore stehen in jeder Welt einzeln: auf und zu, sobald der Server es sagt */
-  private gates(st: State) { const s = st.story, m = this.map?.story; if (!s || !m || s.doors === this.doors) return; this.doors = s.doors; this.world.close(closedDoors(m, s.doors)); }
+  private gates(st: State) { if (this.mode === 'abwehr' && st.koop?.at && this.doors === -1) { this.doors = 0; this.world.close([coreSolid(st.koop.at)]); } const s = st.story, m = this.map?.story; if (!s || !m || s.doors === this.doors) return; this.doors = s.doors; this.world.close(closedDoors(m, s.doors)); }
   setView(v: View) { this.view = v; this.cues(); }
   /** Geräusche und Hülsen kommen genau dann, wenn die Hand es im Bild tut */
   private cues() {
@@ -245,6 +247,7 @@ export class Game {
   /** Was in den Modi mit Marken, Krone und Infektion passiert */
   private news(e: Extract<GameEvent, { e: 'mode' }>, name: (id: number) => string) {
     const me = e.id === this.id;
+    if (e.k === 'koop') { koopNews(e, this.mode, this.id, name, this.state?.koop, this.hud, this.sound); return; }
     if (e.k === 'story') { storyNews(e, this.id, name, this.state?.story, this.hud, this.sound); return; }
     if (e.k === 'whistle') { const p = me ? this.move : this.views.find((q) => q.id === e.id); if (p) { const [n, pan] = me ? [1, 0] : this.hear(p.x, p.z); this.sound.whistle(n, pan); } if (me) this.hud.note('Gepfiffen', 1); return; }
     if (soloNews(e, this.state?.party?.solo, this.input.touch ? 'Laden' : keyName(this.s.keys.laden), this.hud, this.sound)) return;
@@ -254,7 +257,7 @@ export class Game {
     else if (e.k === 'wave') { this.hud.note(`Welle ${e.n}`, 2.4); this.sound.horn(false); }
     else if (e.k === 'boss') { this.hud.note(`Welle ${e.n}: ${KINDS[e.id]?.boss ?? 'Ein Boss kommt'}`, 3.4); this.sound.horn(true); }
     else if (e.k === 'only') { this.hud.note(`Welle ${e.n}: Nur ${KINDS[e.id]?.many ?? KINDS[e.id]?.name}`, 3.4); this.sound.horn(false); }
-    else if (e.k === 'rest') { this.hud.note(`Welle ${e.n} geschafft`, 2.4); this.sound.finish(true); }
+    else if (e.k === 'rest') { this.hud.note(`${this.mode === 'bosse' ? 'Runde' : 'Welle'} ${e.n} geschafft`, 2.4); this.sound.finish(true); }
     else if (e.k === 'second') { this.hud.note(me ? 'Zweite Chance!' : `${name(e.id)} steht wieder auf`, 2); this.sound.release(); }
     else if (e.k === 'last') { this.hud.note(me ? 'Nur du bist noch gesund!' : `Nur ${name(e.id)} ist noch gesund`, 2.6); this.sound.bell(); }
     else if (e.k === 'loot') { if (me) { this.hud.note(e.n === Loot.POWER ? `${LOOT_NAMES[e.n]}, ${POWER_TIME} Sekunden` : LOOT_NAMES[e.n], 2.2); this.sound.stage(); } else if (e.n === Loot.POWER) { this.hud.note(`${name(e.id)} macht doppelten Schaden`, 2); this.sound.bell(); } }
@@ -272,7 +275,7 @@ export class Game {
       if (!p.alive) continue;
       if (p.id === s.gold) out.push(this.mode === 'bombe' ? { kind: 4, x: p.x, y: p.y + 2.5, z: p.z, s: 1 } : { kind: 2, x: p.x, y: p.y + (this.mode === 'riese' ? 3.4 : 2.05), z: p.z, s: this.mode === 'riese' ? 1.1 : 0.7 });
       const i = this.info.get(p.id), n = i?.carry ?? 0; if (i?.drone) out.push(this.drone(p.x, p.y, p.z, p.id));
-      for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2 + performance.now() / 700, r = n > 1 ? 0.38 : 0; out.push({ kind: 1 - i!.team, x: p.x + Math.cos(a) * r, y: p.y + 2.4, z: p.z + Math.sin(a) * r, s: 0.45 }); }
+      if (this.mode !== 'flucht') for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2 + performance.now() / 700, r = n > 1 ? 0.38 : 0; out.push({ kind: 1 - i!.team, x: p.x + Math.cos(a) * r, y: p.y + 2.4, z: p.z + Math.sin(a) * r, s: 0.45 }); }
     }
     s.party?.flags?.forEach((f, t) => { const c = f.by === this.id ? null : list.find((p) => p.id === f.by && p.alive); if (f.by !== this.id) out.push({ kind: 20 + t, x: c?.x ?? f.x, y: (c?.y ?? f.y) + (c ? 0.9 : 0), z: c?.z ?? f.z, s: 1 }); });
     // Die eigene Drohne schwebt schräg vor einem, damit man sie auch sieht
@@ -299,6 +302,7 @@ export class Game {
     // Story: der Pfeil zeigt zur Aufgabe, bei den letzten Zombies einer Welle zu denen
     if (s.story && this.map.story) { const t = task(this.map.story, s.story).at; if (t && (s.wave?.pause || (s.wave?.left ?? 9) > 3 || s.story.step === Step.BOSS)) return { ...t, text: t.name }; if (s.story.step === Step.BOSS) return null; }
     const so = s.party?.solo; if (so) { if (so.at) return { ...so.at, text: so.n + 1 === so.of ? 'Ziel' : `Punkt ${so.n + 1}` }; const o = this.mode === 'duell' ? list.find((p) => p.alive) : undefined; return o ? { x: o.x, y: o.y, z: o.z, text: so.foe } : null; }
+    if (s.koop && this.mode !== 'sturm') { const t = koopMark(this.mode, s.koop, this.id, this.move, !!s.wave?.pause, v0(this.view.koop.pos)); if (t || (s.wave?.left ?? 9) > 3 || this.mode === 'roboter' || this.mode === 'flucht') return t; }
     if (s.zone >= 0) return { ...this.map.zones[s.zone], text: this.mode === 'marken' ? 'Abgabe' : '' };
     // Die letzten Zombies soll man nicht suchen müssen
     if (s.wave) { if (s.wave.pause || s.wave.left > 3) return null; let b: RemoteState | null = null, bd = Infinity; for (const p of list) if (p.alive && isMob(this.info.get(p.id)?.look)) { const d = Math.hypot(p.x - this.move.x, p.z - this.move.z); if (d < bd) { bd = d; b = p; } } return b && { x: b.x, y: b.y, z: b.z, text: this.info.get(b.id)!.name }; }
@@ -426,7 +430,7 @@ export class Game {
     } else {
       // Blick auf den Gegner, der einen erwischt hat
       // Bei den Zombie-Wellen schaut man bis zum Ende der Welle einem Mitspieler über die Schulter
-      const pal = isHorde(this.mode) || this.mode === 'letzter' ? list.find((p) => p.alive && !isMob(this.info.get(p.id)?.look)) : undefined; if (pal) { const sx = Math.sin(pal.yaw), sz = Math.cos(pal.yaw), far = Math.max(0.3, this.world.ray(pal.x, pal.y + 1.9, pal.z, sx, 0.12, sz, 3.4).t - 0.2); cam.position.set(pal.x + sx * far, pal.y + 1.95 + far * 0.12, pal.z + sz * far); cam.rotation.set(pal.pitch * 0.5 - 0.12, pal.yaw, 0); this.input.yaw = pal.yaw; } else {
+      const pal = isHorde(this.mode) || this.mode === 'letzter' ? list.find((p) => p.alive && !isMob(this.info.get(p.id)?.look)) : this.mode === 'sturm' && this.respawn > 100 ? list.find((p) => p.alive && this.info.get(p.id)?.team === team) : undefined; if (pal) { const sx = Math.sin(pal.yaw), sz = Math.cos(pal.yaw), far = Math.max(0.3, this.world.ray(pal.x, pal.y + 1.9, pal.z, sx, 0.12, sz, 3.4).t - 0.2); cam.position.set(pal.x + sx * far, pal.y + 1.95 + far * 0.12, pal.z + sz * far); cam.rotation.set(pal.pitch * 0.5 - 0.12, pal.yaw, 0); this.input.yaw = pal.yaw; } else {
       const q = list.find((p) => p.id === this.killer && p.alive), d = this.deathCam, h = this.world.ray(d.x, d.y + 1, d.z, 0, 1, 0, 2.6).t; cam.position.set(d.x, Math.max(d.y, this.map.killY + 4) + 0.6 + h * 0.8, d.z);
       if (q) { const dx = q.x - d.x, dz = q.z - d.z, y = Math.atan2(-dx, -dz), p = Math.atan2(q.y + 1 - cam.position.y, Math.hypot(dx, dz)); this.input.yaw += wrapAngle(y - this.input.yaw) * Math.min(1, dt * 6); this.input.pitch += (p - this.input.pitch) * Math.min(1, dt * 6); } cam.rotation.set(this.input.pitch, this.input.yaw, 0); }
     }
@@ -439,19 +443,30 @@ export class Game {
     } else v.gun.update(dt, { weapon: w.id, aim, speed, ahead: -(m.vx * sin + m.vz * cos), side: m.vx * cos - m.vz * sin, grounded: m.grounded, sliding: m.sliding, crouched: m.crouched, lean: this.lean, reload: this.gun.reload > 0 ? Math.max(0.0001, left / w.reload * this.perks.reload) : 0, ammo: this.gun.ammo[this.gun.slot], dx: this.input.dx, dy: this.input.dy, vy: m.vy, walk: this.walk - this.stride * (1 - k), fov: cam.fov, visible: this.alive && !thing, trigger: this.alive && !this.idle && (this.trig & Btn.FIRE) !== 0 }); this.input.dx = this.input.dy = 0;
     const st = this.state, boss = st?.wave ? list.find((p) => p.alive && isBoss(this.info.get(p.id)?.look)) : undefined;
     const big = this.mode === 'riese' && st?.gold !== this.id ? list.find((p) => p.alive && p.id === st?.gold) : undefined;
-    const pause = !!reel || this.overT < 99;
+    const pause = !!reel || this.overT < 99, kp = st?.koop, bar = kp && !st!.over ? koopBar(this.mode, kp) : null; this.goalProps(dt, list);
     const tale = st?.story, plan = this.map.story; v.story?.update(dt, tale, boss ?? null); this.spotAt = tale && plan && this.alive && !st!.over ? reachable(plan, tale, m.x, m.y, m.z) : -1; const can = this.spotAt >= 0 ? offer(plan!, tale!, this.spotAt) : null;
     this.hud.update(dt, { film: !!film, skip: reel ? this.skipLine(reel) : '',
       quest: tale && plan ? task(plan, tale).text : '', use: can && { text: can.text, key: can.hint ? '' : this.input.touch ? 'Tippen' : keyName(this.s.keys.ansehen), cost: can.cost ? `${can.cost} Punkte` : '', poor: !!tale && tale.pot < can.cost }, fuse: Math.max(0, (tale?.t ?? 0) - (performance.now() - this.stateAt) / 1000),
-      maxHp: this.maxHp, boss: boss ? boss.hp : big ? Math.min(100, big.hp / GIANT_HP * 100) : -1, bossName: big ? `Riese: ${this.info.get(big.id)?.name ?? ''}` : boss ? this.info.get(boss.id)!.name : '', lv: this.lv,
+      maxHp: this.maxHp, boss: boss ? boss.hp : big ? Math.min(100, big.hp / GIANT_HP * 100) : bar ? bar.hp : -1, bossName: !boss && bar ? bar.name : big ? `Riese: ${this.info.get(big.id)?.name ?? ''}` : boss ? this.info.get(boss.id)!.name : '', lv: this.lv,
       hp: this.hp, alive: this.alive, respawn: this.respawn, killer: this.killer && this.killer !== this.id ? this.info.get(this.killer)?.name ?? '' : '', ammo: this.gun.ammo[this.gun.slot], mag: magOf(w, this.perks), weapon: w, other: this.nextName(), reload: this.gun.reload > 0 ? 1 - this.gun.reload / w.reload * this.perks.reload : 0,
       spring: m.spring, speed, scoped, aim: aim && zoomed > 0.45, optic: partOf(this.gun.kits[this.gun.slot], Slot.OPTIC) > 0, spread: (w.spread + w.moveSpread * Math.min(1.6, speed / 8.6)) / (cam.fov * Math.PI / 180) * innerHeight, mode: MODES[this.mode], state: st, time: st ? Math.max(0, st.time - (st.over ? 0 : (performance.now() - this.stateAt) / 1000)) : 0, next: st?.over ? Math.max(0, st.next - (performance.now() - this.stateAt) / 1000) : 0,
-      id: this.id, team, color: me?.color ?? 0xefe3c8, board: !pause && (this.input.board || !!st?.over), cam, zone: reel ? null : this.marker(list, team), running: speed > GOLD_SPEED, chain: m.chain, hot: m.hot, ping: this.conn.ping, room: this.room, target: reel ? '' : this.lookedAt(list), line: so ? soloLine(this.mode, so, this.since) : st ? partyLine(st, this.id, this.mode, this.since) : null, clock: so ? soloClock(this.mode, so, this.since) : null, calm: !!this.perks.calm, blind: this.mode === 'verstecken' && !!this.perks.still && (st?.party?.hide ?? 0) > 0 && !st?.over,
+      id: this.id, team, color: me?.color ?? 0xefe3c8, board: !pause && (this.input.board || !!st?.over), cam, zone: reel ? null : this.marker(list, team), running: speed > GOLD_SPEED, chain: m.chain, hot: m.hot, ping: this.conn.ping, room: this.room, target: reel ? '' : this.lookedAt(list), out: this.mode === 'sturm' && this.respawn > 100, line: kp && !st!.over ? koopLine(this.mode, kp, st!, this.id, this.since) : so ? soloLine(this.mode, so, this.since) : st ? partyLine(st, this.id, this.mode, this.since) : null, clock: kp && !st!.wave?.pause ? koopClock(this.mode, kp, this.since) : so ? soloClock(this.mode, so, this.since) : null, calm: !!this.perks.calm, blind: this.mode === 'verstecken' && !!this.perks.still && (st?.party?.hide ?? 0) > 0 && !st?.over,
     });
     // Namen über Mitspielern, auch durch Wände: so findet man sich wieder
     const crew = !reel && MODES[this.mode].teams ? list.filter((p) => { const i = this.info.get(p.id); return p.alive && !!i && !i.bot && i.team === team && !isMob(i.look); }) : [];
     this.hud.tags(crew.map((p) => ({ id: p.id, x: p.x, y: p.y, z: p.z, name: this.info.get(p.id)!.name, hp: p.hp })), cam);
     v.render(dt, reel?.rate);
+  }
+  private coreHp = -1;
+  /** Koop-Modi: Generator, Roboter, Kanister und Hubschrauber bewegen, Treffer zeigen */
+  private goalProps(dt: number, list: RemoteState[]) {
+    const s = this.state, k = s?.koop, v = this.view, m = this.move; v.koop.update(dt, this.mode, k, s?.over && !k?.won ? 0 : this.since, (id) => (id === this.id ? (this.alive ? { x: m.x, y: m.y - 50, z: m.z } : null) : list.find((p) => p.id === id && p.alive) ?? null)); if (!k) return; const p = v.koop.pos;
+    if (this.mode === 'roboter') v.setZone(s!.over ? null : { ...v0(p), r: ROBOT.NEAR }, k.fix >= 0 ? 0xd8432b : k.v ? 0x35c46a : 0xe3a72f); else if (this.mode === 'flucht' && k.at) v.setZone(s!.over ? null : { ...k.at, r: FLEE.R }, k.step === 2 ? 0x35c46a : 0xe3a72f); else return void this.hits(k.hp, p);
+    this.hits(k.hp, p);
+  }
+  private hits(hp: number, p: { x: number; y: number; z: number }) {
+    if (hp >= 0 && hp < this.coreHp) { const [n, pan] = this.hear(p.x, p.z); this.sound.clink(n, pan); this.view.fx.burst(p.x, p.y + 1, p.z, 8, 0xffc23a, 4.5, 0.05, 0.45); } this.coreHp = hp;
+    if (hp >= 0 && hp < 35 && Math.random() < 0.25) this.view.fx.burst(p.x, p.y + 1.5, p.z, 1, 0x4a4a4a, 0.9, 0.16, 1.1);
   }
   private skipLine(r: Reel) {
     const key = this.input.touch ? 'Sprung überspringt' : `${keyName(this.s.keys.sprung)} überspringt`; if (r.clip.k === 'top') return key;
@@ -477,3 +492,5 @@ export class Game {
     return this.lookName;
   }
 }
+
+const v0 = (p: { x: number; y: number; z: number }) => ({ x: p.x, y: p.y, z: p.z });

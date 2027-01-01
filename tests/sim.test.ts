@@ -1,3 +1,4 @@
+import { stormBots } from '../src/shared/koop';
 import { describe, expect, it } from 'vitest';
 import { World, type Solid } from '../src/shared/collision';
 import { Btn, type Cmd } from '../src/shared/constants';
@@ -64,8 +65,9 @@ describe('Raum', () => {
       for (const p of room.players.values()) if (p.alive && !room.world.free(p.move.x, p.move.y + 0.01, p.move.z, heightOf(p.move) - 0.02, 0.38)) inside++;
     }
     console.log(map, mode, 'Abschüsse', kills, 'Stürze', falls.n, 'in Wand', inside, 'Teams', room.teams.map(Math.floor).join(':'));
-    expect(kills).toBeGreaterThan(5); expect(falls.n).toBeLessThan(kills * 0.5); expect(inside).toBeLessThan(20);
-    expect(decodeSnap(snap!).players.length).toBe(7);
+    // Team gegen Bots: wenige Bots gegen den einen, der hier nur herumsteht
+    const few = mode === 'sturm'; expect(kills).toBeGreaterThan(few ? 0 : 5); expect(falls.n).toBeLessThan(few ? 3 : kills * 0.5); expect(inside).toBeLessThan(20);
+    expect(decodeSnap(snap!).players.length).toBe(few ? stormBots(1, 0) : 7);
   });
   it('lehnt kaputte und zu viele Eingaben ab', () => {
     expect(decodeCmds(new ArrayBuffer(5))).toBeNull();

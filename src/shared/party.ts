@@ -1,4 +1,5 @@
 import { flags } from './flag';
+import { storm, type KoopState } from './koop';
 import { hide } from './hide';
 import { Form } from './looks';
 import { clamp, lerp } from './math';
@@ -53,6 +54,9 @@ export interface Rules {
   foe?(me: Player, o: Player): boolean;
   shy?(me: Player, o: Player): boolean;
   state?(): PartyState;
+  /** Stand eines Koop-Modus, und wie er nach einem Neustart weitergeht */
+  koop?(): KoopState;
+  load?(s: KoopState): void;
 }
 
 export const AIR = 13, HAND = 15;
@@ -343,7 +347,7 @@ function chance(r: Room, _nav: Nav, rnd: () => number): Rules {
   };
 }
 
-const MAKERS: Partial<Record<ModeId, (r: Room, nav: Nav, rnd: () => number) => Rules>> = { lava, verstecken: hide, flagge: flags, letzter: lastOne, riese: giant, eis: ice, bombe: bomb, einekugel: bullet, schubsen: shove, zufall: chance };
+const MAKERS: Partial<Record<ModeId, (r: Room, nav: Nav, rnd: () => number) => Rules>> = { sturm: storm, lava, verstecken: hide, flagge: flags, letzter: lastOne, riese: giant, eis: ice, bombe: bomb, einekugel: bullet, schubsen: shove, zufall: chance };
 export function rulesFor(r: Room, nav: Nav, rnd: () => number): Rules | null {
   const rules = MAKERS[r.mode]?.(r, nav, rnd) ?? soloRules(r, nav, rnd, r.opt.mode === 'tag' ? r.day : null);
   if (rules?.enter) for (const p of r.players.values()) rules.enter(p);

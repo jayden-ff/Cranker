@@ -13,6 +13,7 @@ import { Figure } from './fighter';
 import { clearShapes } from './figures';
 import { grass } from './foliage';
 import { Items } from './items';
+import { KoopProps } from './koop';
 import { StoryProps } from './story';
 import { Decoys } from './props';
 import { setFine } from './geo';
@@ -55,7 +56,7 @@ export class View {
   load(map: MapDef, world: World, g: Gfx) {
     const def = atTime(map, g.time);
     // Vom Menü ins Spiel und zurück bleibt alles stehen, wenn sich nichts geändert hat
-    const key = def.id + JSON.stringify(g); if (key === this.key) { for (const f of this.figs.values()) f.dispose(); this.figs.clear(); this.lastPos.clear(); this.setZone(null, 0); this.setLava(null); this.setRing(null); this.decoys.set(undefined); this.story?.reset(); this.items.update(0, []); this.show(null); return; }
+    const key = def.id + JSON.stringify(g); if (key === this.key) { for (const f of this.figs.values()) f.dispose(); this.figs.clear(); this.lastPos.clear(); this.setZone(null, 0); this.setLava(null); this.setRing(null); this.decoys.set(undefined); this.story?.reset(); this.koop.update(0, '', undefined, 0, () => null); this.items.update(0, []); this.show(null); return; }
     this.key = key; this.ready = false; this.calls = 0; const run = ++this.run;
     this.clear(); this.gfx = g; this.dyn = 1; this.ceil = 1; this.n = 0; this.ema = 16; this.hold = 2; this.low = g.material === 0;
     const r = this.renderer, l = def.look, sc = (this.scene = new THREE.Scene());
@@ -120,6 +121,7 @@ export class View {
     this.ring = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 72, 1, true), new THREE.MeshBasicMaterial({ color: 0xff4a2a, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false })); this.ring.visible = false; sc.add(this.ring);
     this.decoys = new Decoys(this.figMat, g.shadows > 0); sc.add(this.decoys.group);
     this.story = def.story ? new StoryProps(def.story, this.figMat, g.shadows > 0, g.bloom ? 2.2 : 1.15) : null; if (this.story) { sc.add(this.story.group); this.story.onMove = (x, y, z, r) => { this.movers.push({ x, y, z, r }); if (g.shadows === 1) sun.shadow.needsUpdate = true; }; }
+    this.koop = new KoopProps(this.figMat, g.shadows > 0, g.bloom ? 2.2 : 1.15); sc.add(this.koop.group);
     this.lava = lavaMesh(sc.fog as THREE.Fog); sc.add(this.lava);
     this.post = View.wantsPost(g) ? new Post(r, g, l.sun, l.sunColor, l.skyHorizon, sun, l.water?.y ?? (l.mist !== undefined ? -6 : 0)) : null; r.autoClear = true;
     this.patch = g.shadows > 1 ? new ShadowPatch(r, sun, g.soft > 0) : null;
@@ -162,6 +164,7 @@ export class View {
 
   private lava!: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   /** eigene Figur von außen (als Gegenstand): ohne Namensschild */ self = -1;
+  /** Generator, Roboter, Kanister und Hubschrauber der Koop-Modi */ koop!: KoopProps;
   private ring!: THREE.Mesh; decoys!: Decoys; /** Tore und Aufgaben der Zombie-Story */ story: StoryProps | null = null;
   /** Wand um den Kreis, der enger wird */
   setRing(o: { x: number; y: number; z: number } | null, r = 1) { this.ring.visible = !!o; if (o) { this.ring.position.set(o.x, o.y + 14, o.z); this.ring.scale.set(r, 40, r); } }

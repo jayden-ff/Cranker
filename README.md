@@ -27,6 +27,8 @@ Level, Aufträge und Aussehen liegen nur im Browser (`src/client/profile.ts`). N
 
 Killcam und bester Abschuss: `src/shared/replay.ts` schneidet auf dem Server mit und bewertet die Abschüsse (`rate`), `src/client/replay.ts` spielt die Aufnahme ab.
 
+Koop-Modi (Generator verteidigen, Begleitschutz, Flucht, Boss-Jagd, Team gegen Bots): `src/shared/koop.ts`, Stellschrauben stehen ganz oben. Die ersten vier sind ein `Mission`-Auftrag über der Horde aus `zombies.ts`, der letzte ein Rules-Objekt wie bei den Party-Modi. Generatorplatz, Roboterstrecke und Landeplatz entstehen aus dem Wegenetz, neue Maps brauchen dafür nichts.
+
 Modi für einen allein (Zeitlauf, Zielübung, Duell-Leiter, Ein Leben, Tagesaufgabe): `src/shared/solo.ts`, Stellschrauben stehen über jedem Modus. Sie laufen nur im Browser, der Server lehnt sie ab. Strecken entstehen aus dem Wegenetz der Map, die Tagesaufgabe aus dem Datum.
 
 ## Auf Cloudflare
