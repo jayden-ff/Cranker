@@ -46,10 +46,10 @@ export function koopNews(e: Extract<GameEvent, { e: 'mode' }>, mode: ModeId, me:
     case Call.HALF: say(`Der ${thing} ist halb kaputt`); sound.horn(false); break;
     case Call.DANGER: say(`Der ${thing} hält nicht mehr lange!`); sound.horn(true); break;
     case Call.POINT: say(`Etappe ${n} von ${of} geschafft`); sound.finish(true); break;
-    case Call.BROKEN: say('Der Roboter ist kaputt! Stellt euch dazu, dann repariert ihr ihn', 3.8); sound.boom(0.8, 0); break;
+    case Call.BROKEN: say('Der Roboter ist kaputt! Stellt euch dazu, dann repariert ihr ihn', 3.8); sound.boom(null, 0.8); break;
     case Call.FIXED: say('Der Roboter fährt wieder'); sound.power(); break;
-    case Call.TAKE: if (mine) { say('Kanister! Ab zum Landeplatz'); sound.pickup(); } else sound.clink(0.8, 0); break;
-    case Call.DROP: say('Ein Kanister liegt wieder am Boden', 2); sound.clink(1, 0); break;
+    case Call.TAKE: if (mine) { say('Kanister! Ab zum Landeplatz'); sound.pickup(); } else sound.clink(null, 0.8); break;
+    case Call.DROP: say('Ein Kanister liegt wieder am Boden', 2); sound.clink(); break;
     case Call.TANK: say(`${mine ? 'Eingefüllt' : `${name(e.id)} hat eingefüllt`}: ${n} von ${of}`, 2.2); sound.stage(); break;
     case Call.HELI: say('Aufgetankt! Haltet durch, der Hubschrauber kommt', 4); sound.finish(true); break;
     case Call.LANDED: say('Der Hubschrauber ist da: alle in den Kreis!', 3.8); sound.horn(true); break;
