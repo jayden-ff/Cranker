@@ -1,4 +1,4 @@
-// Bilder der Maps für den Ladescreen: public/maps/<id>.webp, aufgenommen von der Stelle, an der die Kamera im Menü anfängt.
+// Bilder der Maps für den Ladescreen: public/maps/<id>.webp, und klein für die Map-Auswahl: public/maps/klein/<id>.webp, aufgenommen von der Stelle, an der die Kamera im Menü anfängt.
 // Nach einer neuen oder umgebauten Map: npx vite build && node werkzeug/ladebilder.mjs [id ...]
 // Braucht einmalig `npm i --no-save playwright` und ffmpeg. Ohne Grafikkarte dauert eine Map etwa eine Minute.
 import { execFileSync, spawn } from 'node:child_process';
@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const root = join(import.meta.dirname, '..'), PORT = Number(process.env.PORT ?? 4179), W = 1680, H = 720; mkdirSync(join(root, 'public/maps'), { recursive: true });
+const root = join(import.meta.dirname, '..'), PORT = Number(process.env.PORT ?? 4179), W = 1680, H = 720; mkdirSync(join(root, 'public/maps/klein'), { recursive: true });
 const server = spawn(join(root, 'node_modules/.bin/vite'), ['preview', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: 'ignore', detached: true }), browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 try {
   for (let i = 0; ; i++) { try { await fetch(`http://localhost:${PORT}/`); break; } catch (e) { if (i > 160) throw e; await new Promise((r) => setTimeout(r, 250)); } }
@@ -26,7 +26,8 @@ try {
       for (let i = 0; i < 12; i++) v.render(0.016); return v.canvas.toDataURL('image/png');
     });
     const png = join(tmpdir(), `cranker-${id}.png`); writeFileSync(png, Buffer.from(data.split(',')[1], 'base64'));
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', png, '-c:v', 'libwebp', '-quality', '74', '-compression_level', '6', join(root, 'public/maps', `${id}.webp`)]); rmSync(png);
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', png, '-c:v', 'libwebp', '-quality', '74', '-compression_level', '6', join(root, 'public/maps', `${id}.webp`)]);
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', png, '-vf', 'scale=480:-2', '-c:v', 'libwebp', '-quality', '68', '-compression_level', '6', join(root, 'public/maps/klein', `${id}.webp`)]); rmSync(png);
     console.log(id, Math.round((Date.now() - t) / 1000) + ' s');
   }
 } finally { await browser.close(); try { process.kill(-server.pid); } catch { /* lief schon nicht mehr */ } }

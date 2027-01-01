@@ -216,7 +216,7 @@ export class Game {
       const from = e.by === this.id ? this.move : this.views.find((p) => p.id === e.by); if (!this.reel) { this.fall(e, from, this.info, e.by === this.id && e.id !== this.id, e.id === this.id); if (this.s.gore && e.id !== this.id) this.sound.splat(e, 0.8); } if (ENERGY[e.w]) this.view.fx.energy.dissolve(e.w, e.x, e.y + 0.9, e.z);
       if (e.id === this.id) { this.sound.die(); this.killer = e.by; this.deathCam = { x: e.x, y: e.y, z: e.z }; }
       else if (e.by === this.id) {
-        this.sound.kill(chain, e.head); if (w && !w.melee && this.mode !== 'gungame') this.sound.rewind(); this.hud.killed(name(e.id), e.head, col(e.id), this.s.flash, drill); this.punch -= 0.035; this.buzz(35);
+        this.sound.kill(chain, e.head); if (w && !w.melee && this.mode !== 'gungame') this.sound.rewind(); this.hud.killed(name(e.id), e.head, col(e.id), this.s.flash, true); this.punch -= 0.035; this.buzz(35);
       }
     } else if (e.e === 'move') { if (e.id !== this.id || this.playing) this.trick(e.k, e.x, e.y, e.z, e.n, 0.5); }
     else if (e.e === 'mode') this.news(e, name);

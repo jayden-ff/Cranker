@@ -25,11 +25,19 @@ export const SHELF = 6;
 /** Die kurze Liste auf der Startseite: Vorschlag, Favoriten, zuletzt Gespieltes. Der gewählte Modus steht immer mit drin. */
 export function shelf(k: Known, favs: ModeId[], chosen: ModeId): Row[] {
   const out: Row[] = [recommend(k)], add = (mode: ModeId, tag: string, max: number) => { if (out.length < max && !out.some((r) => r.mode === mode)) out.push({ mode, tag }); };
-  for (const m of favs) add(m, 'Favorit', 8);
-  for (const m of recent(k.played).slice(0, 3)) add(m, 'Zuletzt gespielt', Math.max(SHELF, out.length));
+  for (const m of favs) add(m, '', 8);
+  for (const m of recent(k.played).slice(0, 3)) add(m, '', Math.max(SHELF, out.length));
   for (const m of START) add(m, '', 4);
   if (!out.some((r) => r.mode === chosen)) { if (out.length >= SHELF) out.pop(); out.splice(1, 0, { mode: chosen, tag: '' }); }
   return out;
 }
+/** Ein kurzer Satz pro Modus für die Liste aller Modi. Die ganze Regel steht auf der Startseite und beim Laden */
+export const SHORT: Record<ModeId, string> = {
+  ffa: 'Alle gegen alle, 25 Abschüsse gewinnen', team: 'Zwei Teams, 50 Abschüsse gewinnen', zone: 'Zone besetzen und verteidigen', skyblock: 'Fliegende Inseln, Waffen aus Truhen', royale: 'Riesige Map, der Kreis wird enger',
+  gungame: 'Jeder Abschuss bringt die nächste Waffe', marken: 'Marken einsammeln und abgeben', krone: 'Krone holen und damit wegrennen', infektion: 'Wer erwischt wird, steckt andere an', flagge: 'Flagge holen und nach Hause bringen',
+  zombies: 'Wellen überleben, Upgrades sammeln', story: 'Türen, Rätsel und ein Endboss', abwehr: 'Zehn Wellen lang den Generator schützen', roboter: 'Einen Roboter über die Map bringen', flucht: 'Kanister sammeln, auf den Hubschrauber warten', bosse: 'Sechs Runden, nur Bosse', sturm: 'Alle Spieler gegen alle Bots',
+  mix: 'Jede Runde ein anderer Party-Modus', bombe: 'Bombe weitergeben, bevor sie hochgeht', einekugel: 'Ein Schuss, ein Treffer, sonst Messer', zufall: 'Alle 25 Sekunden eine neue Regel', schubsen: 'Andere mit der Luftkanone rausschubsen', lava: 'Rette dich nach oben', riese: 'Alle jagen einen Riesen', verstecken: 'Als Gegenstand tarnen und still bleiben', letzter: 'Ein Leben, der Kreis wird enger', eis: 'Gegner einfrieren, Freunde auftauen',
+  lauf: 'Zehn Kontrollpunkte auf Zeit', ziele: 'Eine Minute, so viele Treffer wie möglich', duell: 'Acht Gegner nacheinander, drei Leben', einleben: 'Ein Leben, nur Abschüsse heilen', tag: 'Jeden Tag eine neue Aufgabe',
+};
 export const modeCount = MODE_IDS.length;
 export const inGroup = (g: string) => MODE_IDS.filter((m) => MODES[m].group === g);

@@ -75,7 +75,7 @@ export type Action = keyof typeof ACTIONS;
 export interface Settings {
   name: string; token: string; primary: number;
   preset: Preset | 'eigen'; gfx: Gfx; pic: Pic; time: Daytime; weather: Weather; /** Höchstens so viele Bilder pro Sekunde, 0 ohne Grenze */ cap: number;
-  fov: number; sens: number; aimSens: number; volume: number; music: number; /** Lautstärke der Umgebung */ air: number; /** Ortung für Kopfhörer: auch oben, unten, vorn und hinten */ space: boolean; cross: 'kreuz' | 'punkt' | 'beides'; crossColor: string; crossSize: number; /** Kamera-Wackeln und Rückstoß im Bild, 0 bis 1 */ shake: number; /** Mündungsfeuer und Aufleuchten bei Treffern, 0 bis 1 */ flash: number; dmgNumbers: boolean; /** nach dem Tod die Sicht des Gegners zeigen */ killcam: boolean; /** Ausgeschaltete fallen als Ragdoll um */ ragdoll: boolean; /** 0 aus, 1 nur Blut, 2 auch abgetrennte Körperteile */ gore: 0 | 1 | 2; fps: boolean;
+  fov: number; sens: number; aimSens: number; volume: number; music: number; /** Lautstärke der Umgebung */ air: number; /** Ortung für Kopfhörer: auch oben, unten, vorn und hinten */ space: boolean; cross: 'kreuz' | 'punkt' | 'beides'; crossColor: string; crossSize: number; /** Kamera-Wackeln und Rückstoß im Bild, 0 bis 1 */ shake: number; /** Mündungsfeuer und Aufleuchten bei Treffern, 0 bis 1 */ flash: number; dmgNumbers: boolean; /** nach dem Tod die Sicht des Gegners zeigen */ killcam: boolean; /** Ausgeschaltete fallen als Ragdoll um */ ragdoll: boolean; /** 0 aus, 1 nur Blut, 2 auch abgetrennte Körperteile */ gore: 0 | 1 | 2; fps: boolean; /** Lauftempo in der Anzeige */ tempo: boolean;
   /** Beim Spielen ins Vollbild gehen, nur dort lässt sich Strg + W abfangen */
   full: boolean;
   keys: Record<Action, string>;
@@ -139,7 +139,7 @@ export function loadSettings(): Settings {
   if (typeof raw.shake === 'boolean') raw.shake = raw.shake ? 1 : 0; // ältere Version: nur an oder aus
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   return {
-    name: '', primary: 0, fov: 100, sens: 1, aimSens: 0.8, volume: 0.6, music: 0.5, air: 0.5, space: true, cross: 'kreuz', crossColor: '#ffffff', crossSize: 1, shake: calm ? 0 : 1, flash: calm ? 0.3 : 1, dmgNumbers: true, killcam: true, ragdoll: true, gore: 2, fps: false, full: true, cap: 0, ...raw, pic: cleanPic(raw.pic), time: raw.time && Object.hasOwn(DAYTIMES, raw.time) ? raw.time : 'map', weather: raw.weather && Object.hasOwn(WEATHERS, raw.weather) ? raw.weather : 'wechsel',
+    name: '', primary: 0, fov: 100, sens: 1, aimSens: 0.8, volume: 0.6, music: 0.5, air: 0.5, space: true, cross: 'kreuz', crossColor: '#ffffff', crossSize: 1, shake: calm ? 0 : 1, flash: calm ? 0.3 : 1, dmgNumbers: true, killcam: true, ragdoll: true, gore: 2, fps: false, tempo: false, full: true, cap: 0, ...raw, pic: cleanPic(raw.pic), time: raw.time && Object.hasOwn(DAYTIMES, raw.time) ? raw.time : 'map', weather: raw.weather && Object.hasOwn(WEATHERS, raw.weather) ? raw.weather : 'wechsel',
     token: raw.token ?? (crypto.randomUUID?.() ?? ''),
     preset, gfx: preset === 'eigen' ? { ...PRESETS.mittel, ...raw.gfx } : { ...PRESETS[preset] }, keys: moveKeys(raw.keys ?? {}, raw.keyVer ?? 1), keyVer: KEY_VER,
   };

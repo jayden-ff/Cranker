@@ -20,7 +20,7 @@ import { Feats } from './feats';
 import { Game } from './game';
 import { el, Hud, voteButtons } from './hud';
 import { canGuard, guardKeys, Input } from './input';
-import { inGroup, modeCount, shelf, type Row } from './modepick';
+import { inGroup, modeCount, shelf, SHORT, type Row } from './modepick';
 import { afterPaint, Lader, TRICKS } from './lader';
 import { leaderboard, localConn, onlineAvailable, onlineConn, outdated, peekRoom, playing, type RoomPeek } from './net';
 import { Profile } from './profile';
@@ -73,17 +73,25 @@ function radios(box: HTMLElement, items: [string, string, string?][], get: () =>
   paint(); return paint;
 }
 /** Eine Schublade links; derselbe Knopf schließt sie wieder. */
-const TITLES: Record<string, string> = { shop: 'Profil', arms: 'Arsenal', top: 'Rangliste', acc: 'Konto', pals: 'Freunde', gfx: 'Grafik', ctl: 'Steuerung', modes: 'Alle Modi', maps: 'Map wählen' };
+const TITLES: Record<string, string> = { shop: 'Profil', arms: 'Arsenal', acc: 'Konto', pals: 'Freunde', set: 'Einstellungen', modes: 'Alle Modi', maps: 'Map wählen' };
 let tab = 'play';
+/** Seiten innerhalb einer Schublade. So steht immer nur ein Thema da, und die gewählte Seite bleibt beim nächsten Öffnen */
+function pages(bar: string, items: [string, string][], turn: (v: string) => void = () => {}) {
+  let at = items[0][0]; const box = $(bar), put = (v: string) => { at = v; box.parentElement!.querySelectorAll<HTMLElement>('[data-page]').forEach((p) => (p.hidden = p.dataset.page !== v)); box.parentElement!.scrollTop = 0; stopKey(); turn(v); };
+  radios(box, items, () => at, put); return () => turn(at);
+}
 function openTab(t: string) {
   stopKey();  tab = t === tab ? 'play' : t; const open = tab !== 'play'; $('sheet').hidden = !open; document.body.classList.toggle('open', open); document.body.classList.toggle('shop', (tab === 'shop' || tab === 'arms') && !game); if (tab === 'shop') shop(); else view.show(null); if (tab === 'arms') arsenal.open(); else view.showGun(null); $('sheettitle').textContent = TITLES[tab] ?? '';
   document.querySelectorAll('[data-tab][aria-expanded]').forEach((o) => o.setAttribute('aria-expanded', String((o as HTMLElement).dataset.tab === tab)));
   document.querySelectorAll<HTMLElement>('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== tab));
-  if (tab === 'top') void ranking(); if (tab === 'acc') accUi.open(); if (tab === 'pals') pals.open(); if (tab === 'modes') { group = MODES[pick.mode].group; paintGroup(); allModes(); } if (tab === 'maps') mapList();
+  document.body.classList.toggle('figur', tab === 'arms');  if (tab === 'shop') profilePage(); if (tab === 'acc') accUi.open(); if (tab === 'pals') pals.open(); if (tab === 'modes') { group = MODES[pick.mode].group; paintGroup(); allModes(); } if (tab === 'maps') mapList();
 }
 document.querySelectorAll<HTMLElement>('[data-tab]').forEach((t) => (t.onclick = () => openTab(t.dataset.tab!)));
 
 // ---- Profil ----
+/** Beim Aussehen bleibt auf dem Handy Platz für die Figur, die anderen Seiten bekommen das ganze Blatt */
+const profilePage = pages('shoptabs', [['ov', 'Übersicht'], ['look', 'Aussehen'], ['badges', 'Abzeichen'], ['top', 'Rangliste']], (v) => { document.body.classList.toggle('figur', v === 'look'); if (v === 'top' && tab === 'shop') void ranking(); });
+pages('settabs', [['gfx', 'Grafik'], ['snd', 'Ton'], ['game', 'Spiel'], ['ctl', 'Steuerung']]);
 function looks(id: string, list: typeof HEADS, at: () => number, set: (i: number) => void) {
   const box = $(id); box.replaceChildren(...list.map((l, i) => { const b = el('button', '', l.name) as HTMLButtonElement, open = me.has(l); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(at() === i)); b.disabled = !open; if (!open) b.append(el('span', '', l.ducks ? `${l.ducks} Enten` : `Level ${l.level}`)); b.onclick = () => { set(i); me.save(); sendKit(); sound.reload(true); shop(); $(id).querySelectorAll('button')[i].focus(); }; return b; }));
 }
@@ -95,7 +103,7 @@ function shop() {
   looks('heads', HEADS, () => headOf(d.look), (i) => wear(i, backOf(l), outfitOf(l))); looks('outfits', OUTFITS, () => outfitOf(d.look), (i) => wear(headOf(l), backOf(l), i)); looks('backs', BACKS, () => backOf(d.look), (i) => wear(headOf(l), i, outfitOf(l)));
   $('badgewall').replaceChildren(...Object.entries(BADGES).map(([t, b]) => { const n = d.badges[t] ?? 0, e = el('div', n ? '' : 'leer'); e.append(badgeArt(t), el('span', '', n > 1 ? `${n}x ${t}` : t), el('small', '', b.how)); return e; }));
   const row = (a: string, b: string | number) => { const r = el('div', 'row', a); r.append(el('output', '', String(b))); return r; };
-  $('stats').replaceChildren(row('Runden, davon gewonnen', `${d.rounds}, ${d.wins}`), row('Abschüsse und Tode', `${d.kills}, ${d.deaths}`), row('Kopftreffer', d.heads || '0'), row('Weiteste Zombie-Welle', d.wave || '0'), row('Medaillen allein', me.medals.map((n, i) => `${n}x ${MEDALS[i + 1]}`).reverse().join(', ')), row('Goldene Enten gefunden', `${me.ducks()} von ${Profile.allDucks}`), row('Geheime Orte entdeckt', `${me.places()} von ${Profile.allPlaces}`), row('Beste Serie', d.streak || '0'), row('Trefferquote', d.shots ? `${Math.min(100, Math.round(d.hits / d.shots * 100))} %` : 'noch keine'));
+  $('stats').replaceChildren(row('Runden', d.rounds || '0'), row('Siege', d.wins || '0'), row('Abschüsse', d.kills || '0'), row('Tode', d.deaths || '0'), row('Kopftreffer', d.heads || '0'), row('Weiteste Zombie-Welle', d.wave || '0'), row('Medaillen allein', me.medals.map((n, i) => (n ? `${n}x ${MEDALS[i + 1]}` : '')).filter(Boolean).reverse().join(', ') || 'noch keine'), row('Goldene Enten gefunden', `${me.ducks()} von ${Profile.allDucks}`), row('Geheime Orte entdeckt', `${me.places()} von ${Profile.allPlaces}`), row('Beste Serie', d.streak || '0'), row('Trefferquote', d.shots ? `${Math.min(100, Math.round(d.hits / d.shots * 100))} %` : 'noch keine'));
 }
 levelName();
 /** Die eigene Figur steht an einem Startpunkt und dreht sich, die Kamera schaut auf den freien Teil neben der Schublade. */
@@ -160,7 +168,7 @@ function where() {
   $('localopt').hidden = solo || w === 'public' || !!c; $('friendopt').hidden = w !== 'friends'; $('newroom').hidden = !c; document.body.classList.toggle('join', known && !game);
   $('roominfo').classList.toggle('neu', !c); $('roominfo').textContent = !c ? 'Du machst einen Raum auf und bekommst einen Link für deine Freunde.' : c.length < 4 ? 'Der Code hat mindestens 4 Zeichen.' : !peek ? 'Raum wird gesucht'
     : peek.full ? `Raum ${c} ist gerade voll.` : !peek.mode ? `Raum ${c} gibt es noch nicht. Du machst ihn neu auf.` : `${MODES[peek.mode]?.name ?? ''} auf ${isMap(peek.map) ? getMap(peek.map).name : 'einer Map'}. ${peek.names.length ? `Dabei: ${peek.names.join(', ')}` : 'Gerade ist niemand drin.'}`;
-  const fixed = w === 'public' || !!OWN_MAP[pick.mode] || pick.mode === 'tag'; $<HTMLButtonElement>('mapbtn').disabled = fixed; $('mapname').textContent = w === 'public' ? 'legt der Raum fest' : getMap(stage()).name; if (fixed && tab === 'maps') openTab('play');
+  const fixed = w === 'public' || !!OWN_MAP[pick.mode] || pick.mode === 'tag'; $<HTMLButtonElement>('mapbtn').disabled = fixed; $('mapname').textContent = w === 'public' ? 'Map legt der Raum fest' : getMap(stage()).name; $('mapmore').hidden = fixed; $('mappic').hidden = w === 'public'; $('mappic').style.backgroundImage = mapPic(stage()); if (fixed && tab === 'maps') openTab('play');
   goLabel(); paintWhere();
 }
 /** Was heute dran ist und was man hier schon geschafft hat */
@@ -169,16 +177,17 @@ function soloNote() {
   const what = d ? `Heute: ${MODES[mode].name} auf ${getMap(d.map).name}, ${d.twist.name}${mode === 'lauf' ? '' : `, ${WEAPONS[d.w].name}`}. ` : mode === 'ziele' ? `Du schießt mit: ${WEAPONS[S.primary].name}. ` : '';
   return `${what}${b ? `Dein Bestwert: ${valueText(mode, b[0])}, ${b[1] ? MEDALS[b[1]] : 'noch keine Medaille'}.` : 'Hier hast du noch keinen Bestwert.'}`;
 }
-function goLabel() { $('gowhat').textContent = game ? '' : MODES[place() === 'friends' && code() && peek?.mode ? peek.mode : pick.mode].name; $('gotext').textContent = game ? 'Weiter' : place() !== 'friends' ? 'Spielen' : code() && (!peek || peek.mode) ? 'Beitreten' : 'Raum öffnen'; }
+const mapPic = (id: string) => `url(/maps/klein/${id}.webp)`;
+function goLabel() { const there = place() === 'friends' && code() && peek?.mode ? peek : null; $('gowhat').textContent = game ? '' : MODES[there?.mode ?? pick.mode].name + (place() === 'public' ? '' : `, ${getMap(there && isMap(there.map) ? there.map : stage()).name}`); $('gotext').textContent = game ? 'Weiter' : place() !== 'friends' ? 'Spielen' : code() && (!peek || peek.mode) ? 'Beitreten' : 'Raum öffnen'; }
 /** Hintergrund nachziehen, wenn der gewählte Modus eine andere Map braucht */
 function behind() { if (!game && shown !== stage()) backdrop(); }
 /** Wie viele Leute gerade in welchem Modus spielen */
 let online: Record<string, number> = {};
 const STAR = 'M12 2.5l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.7l-6.1 3.4 1.4-6.8L2.2 9.6l6.9-.8z';
 /** Ein Modus zum Anklicken, mit Stern für die Favoriten */
-function modeRow({ mode: m, tag }: Row, choose: (m: ModeId) => void) {
+function modeRow({ mode: m, tag }: Row, text: string, choose: (m: ModeId) => void) {
   const r = el('div', 'mode'), b = el('button') as HTMLButtonElement, s = el('button', 'star') as HTMLButtonElement, svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  b.dataset.v = m; b.setAttribute('role', 'radio'); if (tag) b.append(el('small', '', tag)); b.append(el('b', '', MODES[m].name), el('span', '', MODES[m].blurb)); b.onclick = () => choose(m);
+  b.dataset.v = m; b.setAttribute('role', 'radio'); if (tag) b.append(el('small', '', tag)); b.append(el('b', '', MODES[m].name), el('span', '', text)); b.onclick = () => choose(m);
   svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); p.setAttribute('d', STAR); svg.append(p); s.append(svg); s.dataset.fav = m; s.onclick = () => { me.toggleFav(m); modeMarks(); };
   r.append(b, s); return r;
 }
@@ -193,14 +202,16 @@ function home() {
   const day = today(), known = { place: pick.where, rounds: me.d.rounds, played: me.d.played, online, day, daily: !!me.d.best[bestKey('tag', '', 0, day)] };
   // Wer zum ersten Mal hier ist, hat noch nichts gewählt: dann gilt der Vorschlag
   let l = shelf(known, me.d.favs, pick.mode); if (!chosen && pick.mode !== l[0].mode) { pick.mode = l[0].mode; l = shelf(known, me.d.favs, pick.mode); }
-  $('modes').style.setProperty('--n', String(l.length)); $('modes').replaceChildren(...l.map((r) => modeRow(r, setMode))); modeMarks();
+  $('modes').style.setProperty('--n', String(l.length)); $('modes').replaceChildren(...l.map((r) => modeRow(r, MODES[r.mode].blurb, setMode))); modeMarks();
 }
 let group: ModeGroup = MODES[pick.mode].group;
-function allModes() { $('allmodes').replaceChildren(...inGroup(group).map((mode) => modeRow({ mode, tag: '' }, (m) => { setMode(m); home(); openTab('play'); $('go').focus({ preventScroll: true }); }))); modeMarks(); }
+function allModes() { $('allmodes').replaceChildren(...inGroup(group).map((mode) => modeRow({ mode, tag: '' }, SHORT[mode], (m) => { setMode(m); home(); openTab('play'); $('go').focus({ preventScroll: true }); }))); modeMarks(); }
 const paintGroup = radios($('groups'), (Object.keys(GROUPS) as ModeGroup[]).map((g) => [g, GROUPS[g]]), () => group, (v) => { group = v as ModeGroup; allModes(); });
 $('more').textContent = `Alle ${modeCount} Modi`;
+/** Die Maps als Bilder. Darunter steht nur, was es dort noch zu finden gibt */
 function mapList() {
-  radios($('maps'), MAP_IDS.map((m) => { const d = getMap(m); return [m, d.name, `${d.blurb}. Enten:\u00a0${me.ducks(m)}\u00a0von\u00a0${DUCKS[m].length}${d.places ? `, geheime Orte:\u00a0${me.places(m)}\u00a0von\u00a0${d.places.length}` : ''}`]; }), () => pick.map, (v) => { pick.map = v as MapId; where(); behind(); if (innerWidth <= 820) openTab('play'); });
+  radios($('maps'), MAP_IDS.map((m) => [m, getMap(m).name]), () => pick.map, (v) => { pick.map = v as MapId; where(); behind(); if (innerWidth <= 820) openTab('play'); });
+  $('maps').querySelectorAll('button').forEach((b) => { const m = b.dataset.v as MapId, d = getMap(m), i = el('i'), ducks = DUCKS[m].length; i.style.backgroundImage = mapPic(m); b.replaceChildren(i, el('b', '', d.name), el('span', '', `${me.ducks(m)} von ${ducks} Enten${d.places ? `, ${me.places(m)} von ${d.places.length} geheimen Orten` : ''}`)); });
 }
 home();
 // ---- Arsenal ----
@@ -238,8 +249,6 @@ function gfxOptions() {
     el('h3', '', 'Leistung'),
     range('Auflösung', 0.25, 2, 0.05, g.scale, (v) => Math.round(v * 100) + ' %', (v) => own('scale', v), false),
     on('autoScale', 'Auflösung bei Rucklern senken'), on('sharp', 'Bei kleiner Auflösung scharf hochrechnen'),
-    select('Bilder pro Sekunde', [[0, 'So viele wie möglich'], [30, 'Höchstens 30'], [60, 'Höchstens 60'], [90, 'Höchstens 90'], [120, 'Höchstens 120'], [144, 'Höchstens 144'], [240, 'Höchstens 240']], S.cap, (v) => { S.cap = Number(v); view.goal = S.cap || 60; save(); }),
-    check('FPS und Ping anzeigen', S.fps, (v) => { S.fps = v; save(); }),
     n('msaa', 'Kantenglättung', [[0, 'Aus'], [1, 'Weich (TAA)'], [4, '4x'], [8, '8x']]),
     el('h3', '', 'Licht und Schatten'),
     n('shadows', 'Schatten', [[0, 'Fest eingerechnet'], [1, 'Nur Map'], [2, 'Map und Figuren'], [3, 'Ultra (4096)']]),
@@ -263,9 +272,12 @@ const hasPost = () => View.wantsPost(S.gfx);
 /** Farbe und Linse: gilt für jede Stufe und bleibt, wenn man die Stufe wechselt. Regler ohne Wirkung werden weggelassen. */
 function picOptions() {
   const p = S.pic, put = () => { view.look(S.pic, S.flash); save(); }, r = (k: Exclude<keyof Pic, 'style' | 'dof'>, label: string, a = 0, b = 2, f: (v: number) => string = (v) => Math.round(v * 100) + ' %') => range(label, a, b, 0.05, p[k], f, (v) => { p[k] = v; put(); });
-  radios($('styles'), Object.entries(STYLES), () => p.style, (v) => { p.style = v as Style; put(); });
-  radios($('daytimes'), Object.entries(DAYTIMES), () => S.time, (v) => { S.time = v as Daytime; applyGfx(); });
-  radios($('weathers'), Object.entries(WEATHERS), () => S.weather, (v) => { S.weather = v as Weather; applyGfx(); });
+  $('viewopts').replaceChildren(
+    select('Farbstil', Object.entries(STYLES), p.style, (v) => { p.style = v as Style; put(); }),
+    select('Tageszeit', Object.entries(DAYTIMES), S.time, (v) => { S.time = v as Daytime; applyGfx(); }),
+    select('Wetter', Object.entries(WEATHERS), S.weather, (v) => { S.weather = v as Weather; applyGfx(); }),
+    select('Bilder pro Sekunde', [[0, 'Ohne Grenze'], [30, 'Höchstens 30'], [60, 'Höchstens 60'], [90, 'Höchstens 90'], [120, 'Höchstens 120'], [144, 'Höchstens 144'], [240, 'Höchstens 240']], S.cap, (v) => { S.cap = Number(v); view.goal = S.cap || 60; save(); }),
+  );
   const l = [r('bright', 'Helligkeit', 0.6, 1.6), r('contrast', 'Kontrast', 0.7, 1.4), r('sat', 'Farbkraft'), r('warm', 'Farbton', -1, 1, (v) => (Math.abs(v) < 0.03 ? 'neutral' : v < 0 ? 'kalt' : 'warm'))];
   if (hasPost()) {
     if (S.gfx.bloom) l.push(r('bloom', 'Stärke des Leuchtens')); l.push(r('haze', 'Dunst in der Ferne')); if (S.gfx.shafts) l.push(r('rays', 'Stärke der Lichtstrahlen')); l.push(r('vig', 'Dunkle Ecken'));
@@ -280,14 +292,36 @@ gfxOptions();
 const pc = (v: number) => Math.round(v * 100) + ' %';
 function crosshair() { const c = $('cross'); c.style.setProperty('--k', S.crossColor); c.style.setProperty('--g', String(S.crossSize)); c.dataset.form = S.cross; }
 crosshair();
-$('ctlopts').replaceChildren(
-  check('Vollbild beim Spielen', S.full, (v) => { S.full = v; save(); }),
-  range('Maus-Tempo', 0.1, 4, 0.05, S.sens, (v) => v.toFixed(2).replace('.', ','), (v) => { S.sens = v; save(); }), range('Tempo beim Zielen', 0.2, 2, 0.05, S.aimSens, (v) => v.toFixed(2).replace('.', ','), (v) => { S.aimSens = v; save(); }),
-  select('Fadenkreuz', [['kreuz', 'Kreuz'], ['punkt', 'Punkt'], ['beides', 'Kreuz und Punkt']], S.cross, (v) => { S.cross = v as typeof S.cross; crosshair(); save(); }),
-  select('Farbe des Fadenkreuzes', [['#ffffff', 'Weiß'], ['#ffd02e', 'Gelb'], ['#5dff6b', 'Grün'], ['#4fe9ff', 'Türkis'], ['#ff5cc8', 'Pink']], S.crossColor, (v) => { S.crossColor = v; crosshair(); save(); }),
-  range('Größe des Fadenkreuzes', 0.5, 2.5, 0.1, S.crossSize, pc, (v) => { S.crossSize = v; crosshair(); save(); }),
-  range('Sichtfeld', 70, 130, 1, S.fov, (v) => v + '°', (v) => { S.fov = v; save(); }), range('Musik im Menü', 0, 1, 0.05, S.music, pc, (v) => { S.music = v; sound.start(); sound.musicVolume(v, !$('menu').hidden); save(); }), range('Lautstärke', 0, 1, 0.05, S.volume, pc, (v) => { S.volume = v; sound.volume(v); save(); }), range('Umgebungsgeräusche', 0, 1, 0.05, S.air, pc, (v) => { S.air = v; sound.tune(S.space, v); save(); }), check('Raumklang für Kopfhörer', S.space, (v) => { S.space = v; sound.tune(v, S.air); save(); }), range('Kamera-Wackeln', 0, 1, 0.05, S.shake, pc, (v) => { S.shake = v; save(); }), range('Blitze und Aufleuchten', 0, 1, 0.05, S.flash, pc, (v) => { S.flash = v; view.look(S.pic, v); save(); }), check('Killcam nach dem Tod', S.killcam, (v) => { S.killcam = v; game?.camera(); save(); }), check('Ragdolls: Ausgeschaltete fallen um', S.ragdoll, (v) => { S.ragdoll = v; view.corpses?.clear(); save(); }), select('Blut und Gore', [['2', 'Heftig'], ['1', 'Nur Blut'], ['0', 'Aus']], String(S.gore), (v) => { S.gore = Number(v) as typeof S.gore; view.corpses?.clear(); save(); }), check('Schadenszahlen', S.dmgNumbers, (v) => { S.dmgNumbers = v; save(); }),
+const num = (v: number) => v.toFixed(2).replace('.', ',');
+$('sndopts').replaceChildren(
+  range('Lautstärke', 0, 1, 0.05, S.volume, pc, (v) => { S.volume = v; sound.volume(v); save(); }),
+  range('Musik im Menü', 0, 1, 0.05, S.music, pc, (v) => { S.music = v; sound.start(); sound.musicVolume(v, !$('menu').hidden); save(); }),
+  range('Umgebungsgeräusche', 0, 1, 0.05, S.air, pc, (v) => { S.air = v; sound.tune(S.space, v); save(); }),
+  check('Raumklang für Kopfhörer', S.space, (v) => { S.space = v; sound.tune(v, S.air); save(); }),
 );
+$('gameopts').replaceChildren(
+  el('h3', '', 'Fadenkreuz'),
+  select('Form', [['kreuz', 'Kreuz'], ['punkt', 'Punkt'], ['beides', 'Kreuz und Punkt']], S.cross, (v) => { S.cross = v as typeof S.cross; crosshair(); save(); }),
+  select('Farbe', [['#ffffff', 'Weiß'], ['#ffd02e', 'Gelb'], ['#5dff6b', 'Grün'], ['#4fe9ff', 'Türkis'], ['#ff5cc8', 'Pink']], S.crossColor, (v) => { S.crossColor = v; crosshair(); save(); }),
+  range('Größe', 0.5, 2.5, 0.1, S.crossSize, pc, (v) => { S.crossSize = v; crosshair(); save(); }),
+  el('h3', '', 'Anzeigen'),
+  check('Schadenszahlen', S.dmgNumbers, (v) => { S.dmgNumbers = v; save(); }),
+  check('Lauftempo', S.tempo, (v) => { S.tempo = v; tempo(); save(); }),
+  check('FPS und Ping', S.fps, (v) => { S.fps = v; save(); }),
+  check('Killcam nach dem Tod', S.killcam, (v) => { S.killcam = v; game?.camera(); save(); }),
+  el('h3', '', 'Kamera und Effekte'),
+  range('Sichtfeld', 70, 130, 1, S.fov, (v) => v + '°', (v) => { S.fov = v; save(); }),
+  range('Kamera-Wackeln', 0, 1, 0.05, S.shake, pc, (v) => { S.shake = v; save(); }),
+  range('Blitze und Aufleuchten', 0, 1, 0.05, S.flash, pc, (v) => { S.flash = v; view.look(S.pic, v); save(); }),
+  check('Ragdolls', S.ragdoll, (v) => { S.ragdoll = v; view.corpses?.clear(); save(); }),
+  select('Blut und Gore', [['2', 'Heftig'], ['1', 'Nur Blut'], ['0', 'Aus']], String(S.gore), (v) => { S.gore = Number(v) as typeof S.gore; view.corpses?.clear(); save(); }),
+);
+$('ctlopts').replaceChildren(
+  range(input.touch ? 'Tempo beim Umsehen' : 'Maus-Tempo', 0.1, 4, 0.05, S.sens, num, (v) => { S.sens = v; save(); }), range('Tempo beim Zielen', 0.2, 2, 0.05, S.aimSens, num, (v) => { S.aimSens = v; save(); }),
+  ...(input.touch ? [] : [check('Vollbild beim Spielen', S.full, (v) => { S.full = v; save(); }), el('h3', '', 'Tasten')]),
+);
+function tempo() { $('speed').hidden = !S.tempo; }
+tempo(); $('keys').hidden = input.touch;
 $('tricks').replaceChildren(...TRICKS.map(([a, t]) => { const p = el('p'); p.append(el('b', '', a), el('span', '', t)); return p; }));
 /** Wartet gerade eine Zeile auf ihre neue Taste? Dann bricht das hier ab */
 let stopKey = () => {};
@@ -327,8 +361,8 @@ function shared() { if (!isSolo(pick.mode)) return; pick.mode = 'ffa'; home(); }
 async function start() {
   const b = $<HTMLButtonElement>('go'); error(''); sound.start();
   const friends = place() === 'friends';
-  if (!game && friends && !myName()) { error('Gib dir noch einen Namen, damit deine Freunde dich erkennen.'); name.focus(); return; }
-  if (!game && friends && code() && code().length < 4) { error('Der Raum-Code braucht mindestens 4 Zeichen.'); codeBox.focus(); return; }
+  if (!game && friends && !myName()) { if (tab !== 'play') openTab('play'); error('Gib dir noch einen Namen, damit deine Freunde dich erkennen.'); name.focus(); return; }
+  if (!game && friends && code() && code().length < 4) { if (tab !== 'play') openTab('play'); error('Der Raum-Code braucht mindestens 4 Zeichen.'); codeBox.focus(); return; }
   let fresh = false, copied = false; if (!game && friends && !code()) { fresh = true; codeBox.value = Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join(''); void navigator.clipboard?.writeText(link(codeBox.value)).then(() => (copied = true), () => {}); }
   if (input.touch) void document.documentElement.requestFullscreen?.().then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.('landscape')).catch(() => {});
   // Erst die Maus, dann das Vollbild: das Vollbild verbraucht den Klick, danach gäbe der Browser die Maus nicht mehr her
