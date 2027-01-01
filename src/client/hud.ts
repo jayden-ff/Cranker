@@ -81,6 +81,8 @@ export class Hud {
   /** Name des letzten Tricks über der Energie */
   trick(name: string) { this.text('flowname', name); }
   spawned() { this.e.hurts.replaceChildren(); }
+  /** Ansagen der alten Runde gelten nicht mehr */
+  quiet() { this.bannerT = 0; this.show('banner', false); }
   private say(t: string, s: number) { this.text('banner', t); this.show('banner', true); this.bannerT = s; }
   /** Ring in der Farbe des Gegners springt auf. Die Mitte bleibt frei. */
   killed(name: string, head: boolean, color: number, flash: number, quiet = false) {

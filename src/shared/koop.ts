@@ -259,7 +259,8 @@ export function storm(r: Room, nav: Nav, rnd: () => number): Rules {
   const next = () => { const l = zones.map((_, i) => i).filter((i) => i !== was); r.zone = was = l[Math.floor(rnd() * l.length)]; s.at = { ...zones[r.zone] }; s.hp = 0; hold = 0; r.holder = -1; r.touch(); };
   const crowd = () => { r.crowd = stormBots(Math.max(1, folk().length), s.n); }; next();
   return {
-    enter(p) { if (p.bot) dress(p); else { s.lives += STORM.EACH; crowd(); } },
+    enter(p, back) { if (p.bot) dress(p); else { if (!back) s.lives += STORM.EACH; crowd(); } },
+    waits: (before) => !!before && !before.alive && s.lives <= 0,
     place(p) {
       const z = r.activeZone()!; let best: P3 | null = null, bs = -Infinity;
       for (let i = 0; i < 50; i++) {
@@ -288,7 +289,7 @@ export function storm(r: Room, nav: Nav, rnd: () => number): Rules {
     },
     goal() { const z = r.activeZone()!; return { x: z.x, y: z.y, z: z.z, r: z.r, p: 0.7, live: false }; },
     koop: () => s,
-    load(o) { s.n = o.n; r.teams = [0, s.n]; crowd(); },
+    load(o) { s.n = o.n; if (o.lives >= 0) s.lives = o.lives; r.teams = [0, s.n]; crowd(); },
   };
 }
 export const STORM_WON = 'Geschafft! Alle Zonen erobert';
