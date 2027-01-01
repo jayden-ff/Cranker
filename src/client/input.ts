@@ -23,7 +23,7 @@ export class Input {
   private down = new Set<string>(); private mouse = 0; private tapped = 0; private tb = 0; private stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 }; private look = { id: -1, x: 0, y: 0 };
   get aiming() { return this.locked && ((this.mouse & 4) !== 0 || (this.tb & Btn.AIM) !== 0); }
   /** Eigener Zeiger am Rundenende. Die Maus bleibt dabei gefangen, sonst bräuchte die nächste Runde erst wieder einen Klick */
-  point: { x: number; y: number } | null = null; onPoint: () => void = () => {};
+  point: { x: number; y: number } | null = null; onPoint: () => void = () => {}; /** Mausrad, solange der Zeiger da ist */ onScroll: (y: number) => void = () => {}; /** Cheat-Knopf am Handy */ onCheats: () => void = () => {};
   onLock: (l: boolean) => void = () => {}; /** Waffe ansehen */ onLook: () => void = () => {}; /** Tür, Hebel, Automat. Gleiche Taste wie Ansehen, true = hier gab es etwas zu tun */ onUse: () => boolean = () => false;
 
   constructor(private s: Settings) {
@@ -40,7 +40,7 @@ export class Input {
     addEventListener('mouseup', (e) => { this.mouse &= ~(1 << e.button); if (e.button > 2) e.preventDefault(); });
     addEventListener('contextmenu', (e) => { if (this.locked) e.preventDefault(); });
     // Strg + Mausrad würde die Seite zoomen, deshalb nicht passiv
-    addEventListener('wheel', (e) => { if (!this.locked) return; e.preventDefault(); this.slot = 1 - this.slot; }, { passive: false });
+    addEventListener('wheel', (e) => { if (!this.locked) return; e.preventDefault(); if (this.point) this.onScroll(e.deltaY); else this.slot = 1 - this.slot; }, { passive: false });
     addEventListener('blur', () => this.release());
     addEventListener('mousemove', (e) => {
       // einzelne Ausreißer mancher Browser verwerfen
@@ -90,7 +90,7 @@ export class Input {
       const act = b.dataset.btn!; let fx = 0, fy = 0;
       // Auf dem Feuerknopf wischen dreht die Kamera weiter, sonst bräuchte man zum Zielen einen dritten Daumen
       if (act === 'FIRE') b.addEventListener('touchmove', (e) => { e.preventDefault(); const t = e.targetTouches[0]; if (!t) return; this.turn(t.clientX - fx, t.clientY - fy, 0.0058); fx = t.clientX; fy = t.clientY; }, { passive: false });
-      b.addEventListener('touchstart', (e) => { e.preventDefault(); fx = e.targetTouches[0].clientX; fy = e.targetTouches[0].clientY; if (act === 'swap') this.slot = 1 - this.slot; else if (act === 'menu') this.unlock(); else if (act === 'AIM') this.tb ^= Btn.AIM; else { this.tb |= Btn[act as keyof typeof Btn]; this.tapped |= Btn[act as keyof typeof Btn]; } }, { passive: false });
+      b.addEventListener('touchstart', (e) => { e.preventDefault(); fx = e.targetTouches[0].clientX; fy = e.targetTouches[0].clientY; if (act === 'swap') this.slot = 1 - this.slot; else if (act === 'menu') this.unlock(); else if (act === 'cheats') this.onCheats(); else if (act === 'AIM') this.tb ^= Btn.AIM; else { this.tb |= Btn[act as keyof typeof Btn]; this.tapped |= Btn[act as keyof typeof Btn]; } }, { passive: false });
       const up = () => { if (act in Btn && act !== 'AIM') this.tb &= ~Btn[act as keyof typeof Btn]; };
       b.addEventListener('touchend', up); b.addEventListener('touchcancel', up);
     });

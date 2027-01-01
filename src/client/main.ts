@@ -331,7 +331,7 @@ async function start() {
     b.disabled = true;
     try {
       if (place() !== 'local' && (await outdated())) { reload(friends ? code() : ''); return; }
-      const conn = place() !== 'local' ? await onlineConn({ name: myName(), token: S.token, primary: S.primary, look: me.d.look, kits: me.kits, room: friends ? code() : null, mode: pick.mode, map: friends ? stage() : null, fill: Math.min(10, pick.bots + 1), skill: pick.skill }) : localConn(tagged(pals.tag, myName()) || 'Du', S.primary, stage(), pick.mode, pick.skill, pick.bots, me.d.look, me.kits);
+      const conn = place() !== 'local' ? await onlineConn({ name: myName(), token: S.token, primary: S.primary, look: me.d.look, kits: me.kits, room: friends ? code() : null, mode: pick.mode, map: friends ? stage() : null, fill: Math.min(10, pick.bots + 1), skill: pick.skill }) : localConn(tagged(pals.tag, myName()) || 'Du', S.primary, stage(), pick.mode, pick.skill, pick.bots, me.d.look, me.kits, !!acc.me?.admin);
       game = new Game(conn, view, input, hud, sound, S, new Feats(me, sound, S, input.touch)); game.onEnd = (w) => leave(w); let noted: ModeId | null = null; game.onRoom = () => { const m = game?.lobby?.mode; if (m && m !== noted) { noted = m; me.playing(m); } if (!$('menu').hidden) roomPanel(); };
       const g = game; g.onUpdate = () => reload(g.room);
       if (friends) { history.replaceState(null, '', `?raum=${code()}`); if (fresh) hud.note(copied ? 'Raum offen. Der Link für deine Freunde ist kopiert' : `Raum ${code()} ist offen. ${input.touch ? 'Im Menü' : 'Mit Esc'} kannst du den Link kopieren`, 7); }

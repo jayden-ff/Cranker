@@ -1,6 +1,6 @@
 import { blank, GUEST, guestDisk, merge, type Data, type Disk, type Profile } from './profile';
 
-export interface Me { id: string; name: string }
+export interface Me { id: string; name: string; /** darf im eigenen Raum cheaten; im Netz prüft das der Server selbst */ admin?: boolean }
 /** Der letzte Stand, den der Server kennt, und der eigene. Immer zusammen gespeichert, damit auch zwei Tabs sich nicht durcheinanderbringen. */
 interface Local { me: Me; rev: number; /** Kennungen eigener Speicherungen, auf die noch keine Antwort kam */ sent: string[]; base: string; data: string }
 interface Remote { me: Me | null; rev: number; push: string; data: Partial<Data> }
@@ -53,7 +53,7 @@ export class Account {
 
   /** Stand vom Server übernehmen, ohne zu verlieren, was hier noch nicht gesichert war */
   private take(r: Remote) {
-    const s = this.s!; if (r.me) s.me = { id: r.me.id, name: r.me.name }; if (r.rev === s.rev) { this.store(); return; }
+    const s = this.s!; if (r.me) s.me = { id: r.me.id, name: r.me.name, admin: r.me.admin }; if (r.rev === s.rev) { this.store(); return; }
     const theirs = JSON.stringify(r.data);
     // Die eigene Speicherung kam an, nur die Antwort ging verloren: dann nicht doppelt zählen
     if (!s.sent.includes(r.push)) this.profile.put(merge(parse<Partial<Data>>(s.base) ?? {}, this.profile.d, r.data));
@@ -87,7 +87,7 @@ export class Account {
   }
 
   private enter(r: Remote) {
-    clearTimeout(this.timer); this.timer = 0; const me = { id: r.me!.id, name: r.me!.name }, theirs = JSON.stringify(r.data), left = parse<Local>(get(`${KEY}.${me.id}`));
+    clearTimeout(this.timer); this.timer = 0; const me: Me = { id: r.me!.id, name: r.me!.name, admin: r.me!.admin }, theirs = JSON.stringify(r.data), left = parse<Local>(get(`${KEY}.${me.id}`));
     this.s = left ? { ...left, me } : { me, rev: r.rev, sent: [], base: theirs, data: theirs }; this.profile.use(this.disk);
     // Hier lag noch etwas, das vor dem letzten Abmelden nicht gesichert war
     if (left) { this.take(r); drop(`${KEY}.${me.id}`); }

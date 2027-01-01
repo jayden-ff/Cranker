@@ -295,3 +295,11 @@ h3 { font: var(--fett); font-size: 21px; margin-top: 8px; }
 /* Wenig Platz: der Weg zu allen Modi bleibt immer sichtbar, und im Feld für den Raum-Code steht nur das Nötigste */
 @media (max-height: 560px), (max-width: 820px) { #more { position: sticky; bottom: 0; flex: none; margin-top: auto; } #lobby { padding-bottom: 0 !important; } #roominfo.neu, #friendopt label { display: none; } }
 @media (max-width: 820px) and (min-height: 561px) { #menu:has(#friendopt:not([hidden])) #lobby { bottom: 388px; } }
+
+/* ---- Cheat-Menü des Admins: rechts am Rand, damit man das Spiel weiter sieht ---- */
+#cheats { z-index: 8; right: 0; top: 0; bottom: 0; width: min(430px, 100vw); display: flex; flex-direction: column; gap: 10px; padding: 18px 20px 16px 24px; pointer-events: auto; background: var(--flaeche); clip-path: polygon(0 0, 100% 0, 100% 100%, 20px 100%, 0 calc(100% - 20px)); }
+#cheats header { display: flex; align-items: center; gap: 5px; } #cheats h2 { font-size: 28px; margin-right: auto; } #cheats h3 { font-weight: 700; font-size: 16px; margin: 12px 0 5px; } #cheats h3:first-child { margin-top: 0; } #cheats p { font-size: 14px; font-weight: 700; padding-left: 6px; }
+#cheats > div { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; scrollbar-color: var(--tief) transparent; scrollbar-width: thin; }
+#cheats :is(.two, .row) { display: grid; gap: 3px; grid-template-columns: 1fr 1fr; } #cheats .row { grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); }
+#cheats button { min-height: 40px; padding: 7px 11px 8px; text-align: left; font-weight: 700; font-size: 15px; line-height: 1.2; background: var(--hell); } #cheats button.over { background: #fff; } #cheats [aria-pressed=true], #cheats [aria-pressed=true].over { background: var(--akzent); color: var(--tinte); }
+.tag.foe { background: #b3200e; } #touch [data-btn=cheats] { left: 84px; top: 0; width: auto; height: 42px; padding: 0 18px; border-radius: 0; background: var(--flaeche); box-shadow: inset 0 -3px #00000038; }

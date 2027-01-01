@@ -1,6 +1,7 @@
 import { Btn, DT, EYE, EYE_CROUCH, HALF_W, HEIGHT, HEIGHT_CROUCH, LEAN_OUT, type Cmd } from './constants';
 import { rampTop, type Solid, type World } from './collision';
 import { clamp } from './math';
+import type { Perks } from './weapons';
 
 /**
  * Das Movement läuft auf Server und Client mit exakt demselben Code.
@@ -335,6 +336,20 @@ export function stepMove(s: MoveState, cmd: Cmd, w: World, speedMul: number, gra
   // Schwung lädt Energie
   speed = Math.hypot(s.vx, s.vz);
   wind(s, (0.045 + Math.max(0, speed - Move.RUN) * 0.055 + (s.hot > 0 ? 0.12 : 0)) * DT);
+}
+
+/** Ein Schritt eines Spielers mit allem, was Modus, Upgrades und Cheats daran ändern */
+export function stepBody(s: MoveState, cmd: Cmd, w: World, gun: number, k: Perks) {
+  if (k.full) s.spring = 1;
+  if (k.fly) stepFly(s, cmd, w, k.speed); else stepMove(s, cmd, w, gun * k.speed, k.grav);
+}
+/** Fliegen: dahin, wohin man schaut, Springen hoch, Ducken runter. Wände halten einen nicht auf */
+function stepFly(s: MoveState, cmd: Cmd, w: World, speed: number) {
+  const b = cmd.buttons, on = (k: number) => (b & k ? 1 : 0), f = on(Btn.F) - on(Btn.B), r = on(Btn.R) - on(Btn.L), sin = Math.sin(cmd.yaw), cos = Math.cos(cmd.yaw), flat = Math.cos(cmd.pitch);
+  const x = -sin * flat * f + cos * r, y = Math.sin(cmd.pitch) * f + on(Btn.JUMP) - on(Btn.CROUCH), z = -cos * flat * f - sin * r, v = 15 * speed / Math.max(1, Math.hypot(x, y, z)), k = Math.min(1, 10 * DT);
+  s.prev = b; s.fx = 0; s.grounded = s.crouched = s.sliding = false; s.lean = s.press = s.jumpBuf = s.coyote = s.dashT = 0;
+  s.vx += (x * v - s.vx) * k; s.vy += (y * v - s.vy) * k; s.vz += (z * v - s.vz) * k;
+  const lx = w.limX - HALF_W, lz = w.limZ - HALF_W; s.x = clamp(s.x + s.vx * DT, -lx, lx); s.y = clamp(s.y + s.vy * DT, -20, 60); s.z = clamp(s.z + s.vz * DT, -lz, lz);
 }
 
 function collide(s: MoveState, w: World, wasGrounded: boolean, pushing: boolean, wx: number, wz: number, pitch: number) {

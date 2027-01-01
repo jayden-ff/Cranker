@@ -20,14 +20,14 @@ export interface Conn {
 const base = () => ({ onMsg: () => {}, onSnap: () => {}, onClip: () => {}, onClose: () => {}, onStatus: () => {}, onUpdate: () => {} });
 
 /** Übungsmodus: derselbe Server-Code läuft direkt im Browser. */
-export function localConn(name: string, primary: number, map: MapId, mode: ModeId, skill: number, bots: number, look = 0, kits: number[] = []): Conn {
+export function localConn(name: string, primary: number, map: MapId, mode: ModeId, skill: number, bots: number, look = 0, kits: number[] = [], admin = false): Conn {
   const room = new Room({ id: 'LOKAL', map, mode, fill: bots + 1, botSkill: skill, rotate: true, local: true, seed: (Math.random() * 1e9) | 0 });
   let acc = 0, id = 0; const inbox: (string | ArrayBuffer)[] = [];
   const c: Conn = {
     ...base(), local: true, ping: 0, room,
     send: (d) => room.receive(id, d),
     update(dt) {
-      if (!id) id = room.join(name, primary, null, (d) => inbox.push(d), null, look, '', kits).id;
+      if (!id) { const p = room.join(name, primary, null, (d) => inbox.push(d), null, look, '', kits); id = p.id; if (admin) room.allow(p); }
       acc = Math.min(acc + dt, 0.2);
       while (acc >= 1 / SERVER_HZ) { acc -= 1 / SERVER_HZ; room.step(); }
       for (let d; (d = inbox.shift()); ) if (typeof d === 'string') c.onMsg(JSON.parse(d)); else if (isClip(d)) c.onClip(decodeClip(d)); else c.onSnap(decodeSnap(d));

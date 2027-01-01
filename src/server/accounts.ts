@@ -3,6 +3,9 @@ import { cleanName, json, nowS, random, sha } from './web';
 
 /** Wer gerade anfragt. Der Raum bekommt das vom Worker, nie vom Browser. */
 export interface Who { id: string; name: string; player: string; /** Kürzel des Clans */ tag?: string | null }
+/** Kennung des Admin-Kontos. Nicht der Name: den könnte sich nach dem Löschen jeder nehmen */
+const ADMIN = '38fc22557b72';
+export const isAdmin = (id: string) => id === ADMIN;
 interface Row extends Who { rev: number; push: string; data: string }
 
 const COOKIE = 'cranker_konto', DAY = 86400, KEEP = 390 * DAY;
@@ -38,7 +41,7 @@ async function open(db: D1Database, account: string) {
 }
 
 const pack = (v: unknown) => { if (!v || typeof v !== 'object' || Array.isArray(v)) return null; const s = JSON.stringify(v); return s.length <= MAX_DATA ? s : null; };
-const view = (r: Row) => ({ me: { id: r.id, name: r.name }, rev: r.rev, push: r.push, data: JSON.parse(r.data) as unknown });
+const view = (r: Row) => ({ me: { id: r.id, name: r.name, admin: isAdmin(r.id) || undefined }, rev: r.rev, push: r.push, data: JSON.parse(r.data) as unknown });
 const ROW = 'SELECT id, name, player, rev, push, data FROM accounts WHERE id = ?1';
 
 export type Body = Record<string, unknown>;

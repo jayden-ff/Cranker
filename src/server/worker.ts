@@ -7,7 +7,7 @@ import { isClip } from '../shared/replay';
 import type { Saved } from '../shared/lobby';
 import { Room, type MatchResult } from '../shared/room';
 import { tagged, untagged } from '../shared/social';
-import { accountApi, whoIs, type Who } from './accounts';
+import { accountApi, isAdmin, whoIs, type Who } from './accounts';
 import { saveStats } from './stats';
 import { cleanName, json, sha } from './web';
 
@@ -141,7 +141,7 @@ export class RoomObject implements DurableObject {
       if (room.humans >= MAX_PLAYERS) { ws.close(GONE.full, 'full'); link.bye(); return; }
       clearTimeout(hello); this.links.add(link);
       const pack = new Packer();
-      const p = room.join(this.unique(who ? tagged(who.tag, who.name) : cleanName(m.name) || 'Spieler'), Number(m.primary), token, (d) => { try { ws.send(typeof d === 'string' || isClip(d) ? d : pack.pack(d)); } catch { link.bye(); } }, null, m.look, link.seat, m.kits); p.acc = who?.id; link.pid = p.id;
+      const p = room.join(this.unique(who ? tagged(who.tag, who.name) : cleanName(m.name) || 'Spieler'), Number(m.primary), token, (d) => { try { ws.send(typeof d === 'string' || isClip(d) ? d : pack.pack(d)); } catch { link.bye(); } }, null, m.look, link.seat, m.kits); p.acc = who?.id; if (who && isAdmin(who.id)) room.allow(p); link.pid = p.id;
       this.afterChange(id);
     });
     ws.addEventListener('close', link.bye); ws.addEventListener('error', link.bye);

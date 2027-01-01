@@ -1,10 +1,11 @@
 import { Vector3 } from 'three';
+import { cheated, type Cheats } from '../shared/cheats';
 import { World } from '../shared/collision';
-import { Btn, CMDS_IDLE, CMDS_PER_PACKET, DT, EYE, EYE_CROUCH, LEAN_OUT, SERVER_HZ, type Cmd } from '../shared/constants';
+import { Btn, CMDS_IDLE, CMDS_PER_PACKET, DT, EYE, EYE_CROUCH, HEAD_H, LEAN_OUT, SERVER_HZ, type Cmd } from '../shared/constants';
 import { getMap, type MapDef, type MapId } from '../shared/maps';
 import { clamp, dirFrom, lerp, wrapAngle } from '../shared/math';
 import { GOLD_SPEED, isHorde, MAX_KEYS, MODES, type ModeId } from '../shared/modes';
-import { eyeOf, Fx, newMove, stepMove, Trick, TRICK_NAMES, type MoveState } from '../shared/movement';
+import { eyeOf, Fx, heightOf, newMove, stepBody, Trick, TRICK_NAMES, type MoveState } from '../shared/movement';
 import type { Clip } from '../shared/replay';
 import { encodeCmds, type ClientMsg, type GameEvent, type PlayerInfo, type RemoteState, type ServerMsg, type Snapshot } from '../shared/protocol';
 import { Loot, LOOT_NAMES, POWER_TIME } from '../shared/loot';
@@ -18,6 +19,7 @@ import { propOf } from '../shared/looks';
 import { GIANT_HP, lavaY, ringR } from '../shared/party';
 import { coreSolid, FLEE, ROBOT } from '../shared/koop';
 import { closedDoors, offer, reachable, Step, task } from '../shared/story';
+import { CheatPanel } from './cheats';
 import { koopBar, koopClock, koopLine, koopMark, koopNews } from './koop';
 import { storyNews } from './story';
 import { bestKey } from '../shared/solo';
@@ -57,9 +59,10 @@ export class Game {
   private eye = EYE; private stepY = 0; private roll = 0; private lean = 0; private fov = 100; private recoil = 0; private shake = 0; private walk = 0; private respawn = 0; private killer = 0; private deathCam = { x: 0, y: 0, z: 0 };
   /** Zucken des Sichtfelds und Kippen um die Blickachse: das Fadenkreuz bleibt dabei genau auf dem Ziel */
   private punch = 0; private twist = 0; /** Federn und Nachlauf der Kamera: nichts springt von einem Bild zum nächsten */ private dip = 0; private dipV = 0; private wide = 0; private wideTo = 0; private tip = 0; private tipTo = 0; private time = 0; private stride = 0; private spot = new Vector3(); private bornAt = 0; private dealt = new Map<number, { sum: number; at: number }>();
-  private perks: Perks = NO_PERKS; private maxHp = 100; private lv: number[] = []; private offer: number[] | null = null; private growlT = 1; private ticker = new Ticker();
+  /** was der Modus sagt, und was mit Cheats daraus wird */ private own: Perks = NO_PERKS; private perks: Perks = NO_PERKS; /** null = darf nicht cheaten */ private cheats: Cheats | null = null; private panel = new CheatPanel((m) => { this.sound.pickup(); this.say(m); }); private maxHp = 100; private lv: number[] = []; private offer: number[] | null = null; private growlT = 1; private ticker = new Ticker();
   /** 1 bis 3 nehmen eine Karte, statt die Waffe zu wechseln */
   private onKey = (e: KeyboardEvent) => {
+    if (e.code === 'KeyL' && this.cheats && this.input.locked) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) this.toggleCheats(); return; }
     const v = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code); if (this.state?.over && !this.reel && v >= 0 && this.input.locked) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) this.vote(v); return; }
     const i = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code) % 3; if (!this.offer || i < 0 || !this.input.locked) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) this.pick(i); };
   private pick = (i: number) => { if (!this.offer?.[i] && this.offer?.[i] !== 0) return; this.offer = null; this.hud.cards(null, [], 0, false, this.pick); this.sound.pickup(); this.conn.send(JSON.stringify({ t: 'pick', i })); };
@@ -73,7 +76,10 @@ export class Game {
     const i = this.input; if (on !== !!i.point) { i.point = on ? { x: innerWidth / 2, y: innerHeight / 2 } : null; this.pointAt = performance.now(); }
     this.hud.pointer(i.point);
   }
-  private press = () => { const p = this.input.point; if (!p || performance.now() - this.pointAt < 400) return; const v = this.hud.voteAt(p.x, p.y); if (v >= 0) this.vote(v); };
+  private toggleCheats = () => { if (this.cheats) this.panel.show(!this.panel.open); };
+  /** Cheats eingeschaltet, umgestellt oder nicht mehr erlaubt */
+  private allow(c: Cheats | null) { if (c && !this.cheats && !this.input.touch) this.hud.note('Cheat-Menü: Taste L', 3); this.cheats = c; this.perks = cheated(this.own, c); this.panel.paint(c); document.getElementById('cheatbtn')!.hidden = !c; if (!c) this.panel.show(false); }
+  private press = () => { const p = this.input.point; if (!p || this.panel.press(p.x, p.y) || performance.now() - this.pointAt < 400) return; const v = this.hud.voteAt(p.x, p.y); if (v >= 0) this.vote(v); };
   say(m: ClientMsg) { this.conn.send(JSON.stringify(m)); }
   private showVote() { this.hud.vote(this.lobby?.vote ?? [], this.ballot, this.input.touch, this.vote); this.onRoom(); }
   /** Killcam oder bester Abschuss, der gerade läuft; Ereignis stammt aus der Aufnahme; bester Abschuss, der noch kommt; Zeit seit dem Ende der Runde, 99 = schon erledigt */
@@ -84,7 +90,7 @@ export class Game {
   get ping() { return this.conn.ping; }
   constructor(private conn: Conn, private view: View, private input: Input, private hud: Hud, private sound: Sound, private s: Settings, private feats: Feats) {
     conn.onStatus = (t) => { this.away = !!t; this.hud.link(t); }; conn.onUpdate = () => this.onUpdate();
-    hud.vote([], -1, false, this.vote); hud.link(null); conn.onMsg = (m) => this.msg(m); conn.onSnap = (q) => this.snap(q); conn.onClip = (c) => this.clip(c); conn.onClose = (w) => { if (!this.closed) this.onEnd(w); }; addEventListener('keydown', this.onKey, true); hud.cards(null, [], 0, false, this.pick); input.onLook = () => this.view.gun.inspect(); input.onUse = () => this.use(); input.onPoint = this.press; document.getElementById('use')!.onpointerdown = (e) => { e.preventDefault(); this.use(); };
+    hud.vote([], -1, false, this.vote); hud.link(null); conn.onMsg = (m) => this.msg(m); conn.onSnap = (q) => this.snap(q); conn.onClip = (c) => this.clip(c); conn.onClose = (w) => { if (!this.closed) this.onEnd(w); }; addEventListener('keydown', this.onKey, true); hud.cards(null, [], 0, false, this.pick); input.onLook = () => this.view.gun.inspect(); input.onUse = () => this.use(); input.onPoint = this.press; input.onScroll = (y) => this.panel.scroll(y); input.onCheats = this.toggleCheats; document.getElementById('use')!.onpointerdown = (e) => { e.preventDefault(); this.use(); };
   }
   /** Zeitlauf: eigener bester Lauf */
   private ghost: Ghost | null = null;
@@ -107,7 +113,7 @@ export class Game {
   }
   /** Eine Hülse fliegt aus dem Auswurffenster */
   private shell(out: number, size: number, color = 0xd9a441) { this.sound.casing(color === 0xc8371f); const m = this.move, [ex, , ez] = dirFrom(this.input.yaw - Math.PI / 2, 0), p = this.view.gun.spot(this.spot, this.view.cam, true, 0.5); this.view.fx.eject(p.x, p.y, p.z, m.vx + ex * (out + Math.random() * 0.8), 2.2 + Math.random(), m.vz + ez * (out + Math.random() * 0.8), color, size); }
-  close() { this.closed = true; this.pointer(false); this.sound.air(null); this.sound.rain(0); this.sound.pulse(0, 0); this.stopReel(); removeEventListener('keydown', this.onKey, true); this.hud.cards(null, [], 0, false, this.pick); this.hud.link(null); this.feats.close(); this.conn.close(); }
+  close() { this.closed = true; this.allow(null); this.pointer(false); this.sound.air(null); this.sound.rain(0); this.sound.pulse(0, 0); this.stopReel(); removeEventListener('keydown', this.onKey, true); this.hud.cards(null, [], 0, false, this.pick); this.hud.link(null); this.feats.close(); this.conn.close(); }
   loadout(p: number, look: number, kits: number[]) { this.say({ t: 'loadout', primary: p, look, kits }); }
 
   /** Killcam an- oder ausschalten */
@@ -131,14 +137,15 @@ export class Game {
   }
 
   private msg(m: ServerMsg) {
-    if (m.t === 'welcome') { this.id = m.id; this.room = m.room; this.load(m.map, m.mode); if (!this.s.killcam) this.camera(); }
+    if (m.t === 'cheats') this.allow(m.c);
+    else if (m.t === 'welcome') { this.allow(null); this.id = m.id; this.room = m.room; this.load(m.map, m.mode); if (!this.s.killcam) this.camera(); }
     else if (m.t === 'room') { if (!m.vote.length) this.ballot = -1; this.lobby = m; this.showVote(); }
     else if (m.t === 'round') { this.load(m.map, m.mode); this.hud.quiet(); this.feats.reset(); this.sound.bell(); }
     else if (m.t === 'state') {
-      const was = this.state?.over; this.state = m; this.gates(m); this.crowd(m); this.onRoom(); this.stateAt = performance.now(); this.info = new Map(m.players.map((p) => [p.id, p])); if (m.over && !was) { if (was === null && m.top) { this.overT = 0; this.stopReel(); this.hud.note(m.over, TOP_AT + 0.2); } else this.stopReel(); this.sound.bell(); if (this.feats.over(m, this.id, this.mode, this.map.id)) this.ghost?.save(); }
+      const was = this.state?.over; this.state = m; this.panel.fit(m); this.gates(m); this.crowd(m); this.onRoom(); this.stateAt = performance.now(); this.info = new Map(m.players.map((p) => [p.id, p])); if (m.over && !was) { if (was === null && m.top) { this.overT = 0; this.stopReel(); this.hud.note(m.over, TOP_AT + 0.2); } else this.stopReel(); this.sound.bell(); if (this.feats.over(m, this.id, this.mode, this.map.id)) this.ghost?.save(); }
       const so = m.party?.solo; if (so && this.mode === 'lauf') this.ghost ??= new Ghost(bestKey('lauf', this.map.id, 0, so.day));
       const z = m.zone >= 0 ? this.map.zones[m.zone] : so?.at ? { ...so.at, r: 2.4 } : null; this.view.setZone(z, [0xd8432b, 0x2a78b5, 0xffffff][m.holder] ?? 0xe3a72f);
-    } else if (m.t === 'perks') { this.perks = m.k; this.maxHp = m.maxHp; this.lv = m.lv; this.offer = m.offer; this.hud.cards(m.offer, m.lv, m.more, this.input.touch, this.pick);
+    } else if (m.t === 'perks') { this.own = m.k; this.perks = cheated(m.k, this.cheats); this.maxHp = m.maxHp; this.lv = m.lv; this.offer = m.offer; this.hud.cards(m.offer, m.lv, m.more, this.input.touch, this.pick);
     } else if (m.t === 'ev') {
       const mine = m.l.filter((e) => e.e === 'kill' && e.by === this.id && e.id !== this.id).map((e) => (e as { id: number }).id);
       for (const e of m.l) this.event(e, mine);
@@ -342,7 +349,7 @@ export class Game {
     this.move = q.move; this.gun = q.gun;
     if (!this.alive) { this.pending = []; return; }
     if (this.mode === 'gungame' && was && this.gun.weapons[0] !== gunBefore) { const up = LADDER.indexOf(this.gun.weapons[0]); this.hud.stage(up + 1, LADDER.length, WEAPONS[this.gun.weapons[0]].name); this.sound.stage(); }
-    for (const c of this.pending) { stepMove(this.move, c, this.world, inHand(this.gun).speed * this.perks.speed, this.perks.grav); if (stepGun(this.gun, (c.buttons & Btn.FIRE) !== 0, (c.buttons & Btn.RELOAD) !== 0, c.slot, DT, this.perks)) recoilPush(this.move, c.yaw, c.pitch, inHand(this.gun)); }
+    for (const c of this.pending) { stepBody(this.move, c, this.world, inHand(this.gun).speed, this.perks); if (stepGun(this.gun, (c.buttons & Btn.FIRE) !== 0, (c.buttons & Btn.RELOAD) !== 0, c.slot, DT, this.perks)) recoilPush(this.move, c.yaw, c.pitch, inHand(this.gun)); }
     this.move.fx = 0;
     const dx = px - this.move.x, dy = py - this.move.y, dz = pz - this.move.z, d = Math.hypot(dx, dy, dz);
     if (!was || d > 5) { this.prev = { x: this.move.x, y: this.move.y, z: this.move.z }; this.err = { x: 0, y: 0, z: 0 }; }
@@ -367,8 +374,21 @@ export class Game {
   }
 
   private trig = 0;
+  /** Cheat: Blick auf den Kopf, der am nächsten am Fadenkreuz und zu sehen ist */
+  private lockOn() {
+    const [x, y, z] = eyeOf(this.move, this.input.yaw), [fx, fy, fz] = dirFrom(this.input.yaw, this.input.pitch), team = this.info.get(this.id)?.team ?? -1; let best = 0.75;
+    let yaw = this.input.yaw, pitch = this.input.pitch;
+    for (const p of this.views) {
+      const i = this.info.get(p.id); if (!p.alive || p.shield || !i || (team >= 0 && i.team === team)) continue;
+      const k = scaleOf(i.look), big = skullOf(i.look), prop = propOf(i.look) >= 0, tx = p.x + Math.cos(p.yaw) * p.lean * LEAN_OUT, ty = p.y + (prop ? 0.4 : heightOf(p) * k + HEAD_H * k * (big / 2 - 1)), tz = p.z - Math.sin(p.yaw) * p.lean * LEAN_OUT;
+      const dx = tx - x, dy = ty - y, dz = tz - z, l = Math.hypot(dx, dy, dz) || 1, near = (dx * fx + dy * fy + dz * fz) / l;
+      if (near > best && this.world.sees(x, y, z, tx, ty, tz)) { best = near; yaw = Math.atan2(-dx, -dz); pitch = Math.asin(dy / l); }
+    }
+    this.input.yaw = yaw; this.input.pitch = clamp(best > 0.75 ? pitch - this.recoil : pitch, -1.54, 1.54);
+  }
   private tick() {
     const m = this.move, keys = this.input.take(), buttons = this.perks.still ? 0 : keys; if (keys & ~this.held & Btn.JUMP) this.skip(); this.held = keys; this.trig = buttons;
+    if (this.cheats?.aim && buttons & (Btn.FIRE | Btn.AIM) && this.alive && !this.reel) this.lockOn();
     const c: Cmd = { seq: ++this.seq, buttons, yaw: this.input.yaw, pitch: clamp(this.input.pitch + this.recoil, -1.55, 1.55), slot: this.input.slot, viewTick: this.viewTick };
     if (this.idle === this.input.locked) { this.idle = !this.input.locked; this.out = []; this.say({ t: 'pause', on: this.idle }); }
     // Wer raus ist, Pause macht oder die Tafel ansieht, schickt nichts. Das schont das Kontingent
@@ -377,7 +397,7 @@ export class Game {
     this.pending.push(c); if (this.pending.length > 90) this.pending.shift();
     this.prev.x = m.x; this.prev.y = m.y; this.prev.z = m.z;
     const y = m.y, press = m.press, vy = m.vy, g = this.gun, w0 = inHand(g);
-    stepMove(m, c, this.world, w0.speed * this.perks.speed, this.perks.grav);
+    stepBody(m, c, this.world, w0.speed, this.perks);
     this.tricks(m, press);
     // Stufen weich nehmen
     if (m.grounded && m.y - y > 0.06 && m.y - y < 0.6) { this.stepY -= m.y - y; this.prev.y += m.y - y; }
@@ -391,14 +411,14 @@ export class Game {
 
   private shoot(c: Cmd) {
     const m = this.move, w = inHand(this.gun), [ax, ey, az] = eyeOf(m, c.yaw), aim = (c.buttons & Btn.AIM) !== 0;
-    this.feats.shot(); this.sound.shot(w.id, null, w.quiet, this.id, w.melee || w.mag < 4 ? 1 : this.gun.ammo[this.gun.slot] / magOf(w, this.perks)); this.view.gun.shot(w.kick, w.melee, w.quiet || w.proj?.slice ? 0 : this.s.flash, this.feats.heat, ENERGY[w.id]?.[0]); this.recoil += w.kick * (aim ? 0.7 : 1);
+    this.feats.shot(); this.sound.shot(w.id, null, w.quiet, this.id, w.melee || w.mag < 4 ? 1 : this.gun.ammo[this.gun.slot] / magOf(w, this.perks)); this.view.gun.shot(w.kick, w.melee, w.quiet || w.proj?.slice ? 0 : this.s.flash, this.feats.heat, ENERGY[w.id]?.[0]); if (!this.cheats?.sharp) this.recoil += w.kick * (aim ? 0.7 : 1);
     this.punch = Math.min(0.06, this.punch + w.kick * 0.55); this.twist += (Math.random() < 0.5 ? -1 : 1) * w.kick * 0.3;
     if (!w.melee && !w.proj && !ENERGY[w.id] && ![2, 3, 8, 10, 13, 15, 27, 28].includes(w.id)) this.shell(2, 0.012 + w.kick * 0.2, w.id === 29 ? 0xc8371f : undefined);
     // Leuchtspuren starten genau an der Mündung, die man sieht
     const [fx, fy, fz] = dirFrom(c.yaw, c.pitch), { x: mx, y: my, z: mz } = this.view.gun.spot(this.spot, this.view.cam);
     if (w.proj) { if (ENERGY[w.id]) this.view.fx.energy.muzzle(w.id, mx, my, mz, fx, fy, fz); return; }
     const team = this.info.get(this.id)?.team ?? -1;
-    shotDirs(c, w, m, this.id).forEach(([dx, dy, dz], i) => {
+    shotDirs(c, w, m, this.id, this.cheats?.sharp).forEach(([dx, dy, dz], i) => {
       const h = this.world.ray(ax, ey, az, dx, dy, dz, w.range ?? 200); let t = h.t, foe = false;
       // Funken am Gegner sofort zeigen. Ob es zählt, sagt erst der Server: Trefferzeichen, Zahl und Ton kommen nur von ihm
       for (const p of this.views) { if (!p.alive || p.shield || (team >= 0 && this.info.get(p.id)?.team === team)) continue; const look = this.info.get(p.id)?.look, k = scaleOf(look), head = skullOf(look), q = hitFigure(ax, ey, az, dx, dy, dz, { ...p, scale: k, skull: head, prop: propOf(look) }, w.wide ?? 0, 0.3 + (w.wide ?? 0)).t; if (q < t) { foe = true; if (w.pierce) { if (i < 4) this.view.fx.burst(ax + dx * q, ey + dy * q, az + dz * q, 4, 0xfff0c4, 4, 0.03, 0.18, 0, 0.3, 0, 6); } else t = q; } }
@@ -481,7 +501,8 @@ export class Game {
     const big = this.mode === 'riese' && st?.gold !== this.id ? list.find((p) => p.alive && p.id === st?.gold) : undefined;
     const pause = !!reel || this.overT < 99, kp = st?.koop, bar = kp && !st!.over ? koopBar(this.mode, kp) : null; this.goalProps(dt, list);
     const tale = st?.story, plan = this.map.story; v.story?.update(dt, tale, boss ?? null); this.spotAt = tale && plan && this.alive && !st!.over ? reachable(plan, tale, m.x, m.y, m.z) : -1; const can = this.spotAt >= 0 ? offer(plan!, tale!, this.spotAt) : null;
-    this.pointer(!pause && !!st?.over && !!this.lobby?.vote.length && this.input.locked && !this.input.touch);
+    if (this.panel.open && !this.input.locked) this.panel.show(false);
+    this.pointer(this.panel.open && !this.input.touch || !pause && !!st?.over && !!this.lobby?.vote.length && this.input.locked && !this.input.touch);
     this.hud.update(dt, { film: !!film, skip: reel ? this.skipLine(reel) : '',
       quest: tale && plan ? task(plan, tale).text : '', use: can && { text: can.text, key: can.hint ? '' : this.input.touch ? 'Tippen' : keyName(this.s.keys.ansehen), cost: can.cost ? `${can.cost} Punkte` : '', poor: !!tale && tale.pot < can.cost }, fuse: Math.max(0, (tale?.t ?? 0) - (performance.now() - this.stateAt) / 1000),
       maxHp: this.maxHp, boss: boss ? boss.hp : big ? Math.min(100, big.hp / GIANT_HP * 100) : bar ? bar.hp : -1, bossName: !boss && bar ? bar.name : big ? `Riese: ${this.info.get(big.id)?.name ?? ''}` : boss ? this.info.get(boss.id)!.name : '', lv: this.lv,
@@ -491,7 +512,8 @@ export class Game {
     });
     // Namen über Mitspielern, auch durch Wände: so findet man sich wieder
     const crew = !reel && MODES[this.mode].teams ? list.filter((p) => { const i = this.info.get(p.id); return p.alive && !!i && !i.bot && i.team === team && !isMob(i.look); }) : [];
-    this.hud.tags(crew.map((p) => ({ id: p.id, x: p.x, y: p.y, z: p.z, name: this.info.get(p.id)!.name, hp: p.hp })), cam);
+    const foes = !reel && this.cheats?.see ? list.filter((p) => p.alive && !crew.includes(p) && (team < 0 || this.info.get(p.id)?.team !== team)) : [];
+    this.hud.tags([...crew.map((p) => ({ id: p.id, x: p.x, y: p.y, z: p.z, name: this.info.get(p.id)!.name, hp: p.hp })), ...foes.map((p) => ({ id: p.id, x: p.x, y: p.y, z: p.z, name: `${this.info.get(p.id)?.name ?? '?'}, ${Math.round(Math.hypot(p.x - m.x, p.y - m.y, p.z - m.z))} m`, hp: p.hp, foe: true }))], cam);
     v.render(dt, reel?.rate);
   }
   /** Das Ohr sitzt in der Kamera: so stimmt die Richtung auch in der Killcam und beim Zuschauen */

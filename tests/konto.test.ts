@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Account } from '../src/client/account';
 import { blank, GUEST, merge, Profile } from '../src/client/profile';
-import { accountApi } from '../src/server/accounts';
+import { accountApi, isAdmin } from '../src/server/accounts';
 import { d1 } from './d1';
 
 let db = d1(), online = true, loseAnswer = false;
@@ -33,6 +33,10 @@ describe('Fortschritt zusammenrechnen', () => {
 });
 
 describe('Konto', () => {
+  it('der Name allein macht keinen Admin', async () => {
+    const r = await accountApi(new Request('https://x/api/register', { method: 'POST', body: JSON.stringify({ name: 'admin', key: 'a'.repeat(64), data: {} }) }), db as never, '/api/register'), b = (await r!.json()) as { me: { id: string; admin?: boolean } };
+    expect(b.me.id).toBeTruthy(); expect(isAdmin(b.me.id)).toBe(false); expect(b.me.admin).toBeUndefined();
+  });
   it('nimmt den alten Fortschritt mit und zeigt ihn auf einem zweiten Gerät', async () => {
     const pc = new Browser(); guest(pc, { xp: 5000, kills: 321, wins: 3 }); const a = pc.open(); expect(a.me.d.xp).toBe(5000);
     expect(await a.acc.register('Jayden', PW, TOKEN)).toBe(''); expect(a.me.d).toMatchObject({ xp: 5000, kills: 321 }); expect(a.acc.saved).toBe(true);
