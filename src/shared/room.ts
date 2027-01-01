@@ -5,6 +5,7 @@ import { getMap, mapFor, MAP_IDS, type MapDef, type MapId, type Zone } from './m
 import { anyLook, cleanLook, propOf, PROPS, skullOf } from './looks';
 import { SKINS } from './kits';
 import { Lobby, type Saved } from './lobby';
+import type { KoopState } from './koop';
 import { LootBox } from './loot';
 import { clamp, dirFrom, lerp, rng } from './math';
 import { GOLD, GOLD_SPEED, isHorde, isSolo, keyPoints, MAX_KEYS, MODES, INFECT_DELAY, INFECT_HP, INFECT_RESPAWN, MIX, ZONE_TIME, type ModeId } from './modes';
@@ -131,7 +132,7 @@ export class Room {
   private regroup() {
     const l = [...this.players.values()].sort((a, b) => Number(!!a.bot) - Number(!!b.bot) || this.rnd() - 0.5), all = isHorde(this.mode) || this.mode === 'infektion';
     l.forEach((p, i) => {
-      p.team = all ? 1 : i % 2; if (this.mode === 'krone' && p.color === MUSTARD) p.color = COLORS.find((c) => c !== MUSTARD && !l.some((q) => q.color === c)) ?? COLORS[0];
+      p.team = all ? 1 : this.mode === 'sturm' ? (p.bot ? 0 : 1) : i % 2; if (this.mode === 'krone' && p.color === MUSTARD) p.color = COLORS.find((c) => c !== MUSTARD && !l.some((q) => q.color === c)) ?? COLORS[0];
       p.run = null; p.perks = NO_PERKS; p.maxHp = MAX_HP; p.side = -1; if (!this.horde) this.plain(p);
     });
   }
@@ -145,7 +146,7 @@ export class Room {
     this.nextId = (id % 250) + 1;
     const used = new Set([...this.players.values()].map((p) => p.color));
     const p: Player = {
-      id, name, bot, token, send, look: cleanLook(look), team: this.newTeam(), color: COLORS.find((c) => !used.has(c) && !(this.mode === 'krone' && c === MUSTARD)) ?? COLORS[id % COLORS.length],
+      id, name, bot, token, send, look: cleanLook(look), team: this.newTeam(!!bot), color: COLORS.find((c) => !used.has(c) && !(this.mode === 'krone' && c === MUSTARD)) ?? COLORS[id % COLORS.length],
       move: newMove(), gun: newGun(0), yaw: 0, pitch: 0, buttons: 0, hp: MAX_HP, alive: true, respawn: 0, hurtAgo: 99, shield: 0,
       primary: PRIMARIES.includes(primary) ? primary : 0, kits: cleanKits(kits), kills: 0, deaths: 0, score: 0, streak: 0, stage: 0, carry: 0,
       heat: { id: 0, n: 0, tick: 0 }, mob: null, run: null, form: 0, perks: NO_PERKS, maxHp: MAX_HP, side: -1, queue: [], budget: 6, ack: 0, hist: [], events: [], seat,
@@ -194,15 +195,19 @@ export class Room {
   shy(me: Player, o: Player) { return this.party?.shy?.(me, o) ?? false; }
   /** Lava, Kreis und was der Modus sonst gerade zeigt */
   scene() { return this.party?.state?.(); }
+  /** Stand eines Koop-Modus */
+  get koop(): KoopState | undefined { return this.horde?.mission?.st ?? this.party?.koop?.(); }
+  resume(s: KoopState) { this.horde?.mission?.load(s); this.party?.load?.(s); }
   emit(e: GameEvent) { this.events.push(e); }
   touch() { this.dirty = true; }
   /** Runde vorbei */
-  finish(text: string) { this.over = text; this.next = 12; this.dirty = true; }
+  finish(text: string) { if (this.over) return; this.over = text; this.next = this.mode === 'sturm' ? Math.max(12, 9 + this.replay.end()) : 12; this.dirty = true; }
   /** Wie stark einen Stöße und Sog bewegen */
   heft(p: Player) { const s = scaleOf(this.shape(p)); return s > 1.6 ? 0 : 1 / (s * s * s); }
 
-  private newTeam() {
+  private newTeam(bot: boolean) {
     if (isHorde(this.mode)) return 1;
+    if (this.mode === 'sturm') return bot ? 0 : 1;
     // Wer bei Infektion spät dazukommt, ist schon infiziert
     if (this.mode === 'infektion') return this.time < MODES.infektion.time - 30 ? 0 : 1;
     let a = 0, b = 0;
@@ -248,7 +253,7 @@ export class Room {
       const score = near - seen + this.rnd() * 14;
       if (score > bs) { bs = score; best = s; }
     }
-    best = this.party?.place?.(p) ?? best;
+    best = this.party?.place?.(p) ?? this.horde?.mission?.place(p) ?? best;
     p.move = newMove(best.x, best.y, best.z);
     p.move.grounded = true;
     p.yaw = best.yaw; p.pitch = 0; p.bot?.reset(best.yaw);
@@ -303,7 +308,7 @@ export class Room {
       }
       if (!p.alive) {
         // Bei den Zombie-Wellen steht man erst nach der Welle wieder auf
-        if (p.mob || !this.horde) p.respawn -= dt;
+        if (p.mob || !this.horde || this.horde.mission?.endless) p.respawn -= dt;
         if (p.respawn <= 0 && !this.over && !p.mob) this.spawn(p);
       } else {
         p.hurtAgo += dt; p.shield = Math.max(0, p.shield - dt);
@@ -530,7 +535,7 @@ export class Room {
     this.dirty = true;
     this.fallApart(o); this.party?.died?.(o, by);
     if (this.horde) {
-      if (!o.mob) return;
+      if (!o.mob) { this.horde.mission?.out(o); return; }
       this.horde.died(o, by, head); if (!by || by.mob) return;
       // Bei so vielen Gegnern gibt jeder einzelne weniger zurück
       by.kills++; by.streak++; by.score = by.kills; by.move.spring = Math.min(1, by.move.spring + 0.07); if (by.alive && w >= 0) rewind(by.gun, w, 0.08, by.perks);
@@ -646,7 +651,7 @@ export class Room {
   botGoal(me: Player): { x: number; y: number; z: number; r: number; p: number; live: boolean } | null {
     const z = this.activeZone(), m = me.move, dist = (o: { x: number; z: number }) => Math.hypot(o.x - m.x, o.z - m.z);
     const closest = <T extends { x: number; z: number }>(l: T[]) => l.reduce<T | null>((a, b) => (!a || dist(b) < dist(a) ? b : a), null);
-    if (this.party) return this.party.goal?.(me) ?? null;
+    if (this.party) return this.party.goal?.(me) ?? null; if (this.horde?.mission) return this.horde.mission.goal(me);
     if (this.mode === 'zone' && z) return { ...z, p: 0.75, live: false };
     if (this.mode === 'marken' && z) {
       const t = closest(this.items.filter((i) => i.kind === me.team || me.carry < MAX_KEYS));
@@ -673,7 +678,7 @@ export class Room {
       return;
     }
     // Allein entscheidet der Modus selbst, wann Schluss ist
-    if (isSolo(this.mode)) { this.party!.step!(dt); return; }
+    if (isSolo(this.mode) || this.mode === 'sturm') { this.party!.step!(dt); return; }
     this.time -= dt;
     const z = this.activeZone();
     if (z) {
@@ -719,7 +724,7 @@ export class Room {
     let state: string | null = null;
     if (this.dirty || this.tick % SERVER_HZ === 0) {
       const players: PlayerInfo[] = [...this.players.values()].map((p) => this.card(p));
-      state = JSON.stringify({ t: 'state', players, time: Math.max(0, this.time), teams: [Math.floor(this.teams[0]), Math.floor(this.teams[1])], zone: this.zone, holder: this.holder, over: this.over, tick: this.tick, next: this.next, items: this.items.map(({ id, kind, x, y, z }) => ({ id, kind, x, y, z })), loot: this.loot?.bits ?? 0, gold: this.gold, wave: this.horde ? { n: this.horde.wave, left: this.horde.left, pause: this.horde.pause > 0 } : undefined, party: this.scene(), story: this.horde?.story?.st, top: this.replay.coming || undefined } satisfies ServerMsg);
+      state = JSON.stringify({ t: 'state', players, time: Math.max(0, this.time), teams: [Math.floor(this.teams[0]), Math.floor(this.teams[1])], zone: this.zone, holder: this.holder, over: this.over, tick: this.tick, next: this.next, items: this.items.map(({ id, kind, x, y, z }) => ({ id, kind, x, y, z })), loot: this.loot?.bits ?? 0, gold: this.gold, wave: this.horde ? { n: this.horde.wave, left: this.horde.left, pause: this.horde.pause > 0 } : undefined, party: this.scene(), story: this.horde?.story?.st, koop: this.koop, top: this.replay.coming || undefined } satisfies ServerMsg);
       this.dirty = false;
     }
     const lobby = this.lobby.dirty ? JSON.stringify({ t: 'room', ...this.lobby.info() } satisfies ServerMsg) : null; this.lobby.dirty = false;

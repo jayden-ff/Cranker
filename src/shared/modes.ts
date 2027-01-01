@@ -1,4 +1,4 @@
-export type ModeId = 'ffa' | 'team' | 'zone' | 'gungame' | 'marken' | 'krone' | 'infektion' | 'zombies' | 'story'
+export type ModeId = 'ffa' | 'team' | 'zone' | 'gungame' | 'marken' | 'krone' | 'infektion' | 'zombies' | 'story' | 'abwehr' | 'roboter' | 'flucht' | 'bosse' | 'sturm'
   | 'bombe' | 'einekugel' | 'zufall' | 'schubsen' | 'lava' | 'riese' | 'eis' | 'verstecken' | 'letzter' | 'flagge' | 'mix'
   | 'lauf' | 'ziele' | 'duell' | 'einleben' | 'tag';
 /** Wonach die Moduswahl sortiert: Party, das Übliche, zusammen gegen Gegner und allein */
@@ -13,6 +13,8 @@ const INFECTED: [Side, Side] = [{ name: 'Infizierte', color: 0x7fb52a, wins: 'Al
 const SEEK: [Side, Side] = [{ name: 'Sucher', color: 0xf08a24, wins: 'Alle gefunden, die Sucher gewinnen' }, { name: 'Versteckte', color: 0x2f9e8f, wins: 'Die Versteckten gewinnen' }];
 const UNDEAD: [Side, Side] = [{ name: 'Zombies', color: 0x7fa05a, wins: '' }, { name: 'Überlebende', color: 0x2a78b5, wins: '' }];
 
+const BOTS: [Side, Side] = [{ name: 'Bots', color: 0xd8432b, wins: '' }, { name: 'Ihr', color: 0x2a78b5, wins: 'Geschafft! Alle Zonen erobert' }];
+
 export const MODES: Record<ModeId, Mode> = {
   ffa: { id: 'ffa', group: 'klassisch', name: 'Jeder gegen jeden', blurb: 'Wer zuerst 25 Abschüsse hat, gewinnt.', teams: false, goal: 25, time: 300, unit: 'Abschüsse', sides: RB },
   team: { id: 'team', group: 'klassisch', name: 'Rot gegen Blau', blurb: 'Zwei Teams, 50 Abschüsse zum Sieg.', teams: true, goal: 50, time: 420, unit: 'Abschüsse', sides: RB },
@@ -23,6 +25,11 @@ export const MODES: Record<ModeId, Mode> = {
   infektion: { id: 'infektion', group: 'klassisch', name: 'Infektion', blurb: 'Einer ist infiziert und steckt mit dem Messer alle an. Bleib gesund, bis die Zeit um ist.', teams: true, goal: 0, time: 100, unit: 'Punkte', sides: INFECTED },
   zombies: { id: 'zombies', group: 'koop', name: 'Zombie-Wellen', blurb: 'Haltet zusammen durch, solange es geht. Nach jeder Welle suchst du dir ein Upgrade aus, jede fünfte bringt einen Boss.', teams: true, goal: 0, time: 0, unit: 'Abschüsse', sides: UNDEAD },
   story: { id: 'story', group: 'koop', name: 'Zombie-Story', blurb: 'Eingesperrt im Bergwerk: Verdient Punkte, kauft Türen frei, löst die Rätsel und besiegt am Ende den Boss.', teams: true, goal: 0, time: 0, unit: 'Abschüsse', sides: UNDEAD },
+  abwehr: { id: 'abwehr', group: 'koop', name: 'Generator verteidigen', blurb: 'Die Zombies wollen euren Generator kaputt machen. Haltet ihn zehn Wellen lang am Laufen.', teams: true, goal: 0, time: 0, unit: 'Abschüsse', sides: UNDEAD },
+  roboter: { id: 'roboter', group: 'koop', name: 'Begleitschutz', blurb: 'Bringt einen Roboter quer über die Map. Er fährt nur, wenn jemand bei ihm ist, und die Zombies hören nicht auf.', teams: true, goal: 0, time: 0, unit: 'Abschüsse', sides: UNDEAD },
+  flucht: { id: 'flucht', group: 'koop', name: 'Flucht', blurb: 'Sammelt acht Kanister, tankt damit am Landeplatz auf und haltet durch, bis der Hubschrauber euch holt.', teams: true, goal: 0, time: 0, unit: 'Abschüsse', sides: UNDEAD },
+  bosse: { id: 'bosse', group: 'koop', name: 'Boss-Jagd', blurb: 'Sechs Runden, nur Bosse, am Ende drei auf einmal. Nach jeder Runde gibt es zwei Upgrades.', teams: true, goal: 0, time: 0, unit: 'Abschüsse', sides: UNDEAD },
+  sturm: { id: 'sturm', group: 'koop', name: 'Team gegen Bots', blurb: 'Alle Spieler gegen alle Bots. Erobert fünf Zonen, aber ihr teilt euch die Leben.', teams: true, goal: 5, time: 0, unit: 'Zonen', sides: BOTS },
   flagge: { id: 'flagge', group: 'klassisch', name: 'Flagge klauen', blurb: 'Hol die Flagge aus der Basis der anderen und bring sie zu eurer. Drei Flaggen gewinnen.', teams: true, goal: 3, time: 480, unit: 'Flaggen', sides: RB },
   mix: { id: 'mix', group: 'party', name: 'Party-Mix', blurb: 'Jede Runde ein anderer Party-Modus auf einer anderen Map. Kurze Runden, viel Chaos.', teams: false, goal: 0, time: 0, unit: 'Punkte', sides: RB },
   bombe: { id: 'bombe', group: 'party', name: 'Heiße Bombe', blurb: 'Einer hat die Bombe und muss sie loswerden: hinrennen und berühren. Wer nicht mit hochgeht, bekommt einen Punkt.', teams: false, goal: 10, time: 300, unit: 'Punkte', sides: RB },
@@ -42,8 +49,8 @@ export const MODES: Record<ModeId, Mode> = {
 };
 /** Läuft nur im eigenen Browser, nie in einem Raum im Netz */
 export const isSolo = (m: ModeId) => MODES[m].group === 'solo';
-/** Alle zusammen gegen Zombies, mit Wellen und Upgrades */
-export const isHorde = (m: ModeId) => m === 'zombies' || m === 'story';
+/** Alle zusammen gegen Zombies, mit Upgrades */
+export const isHorde = (m: ModeId) => MODES[m].group === 'koop' && m !== 'sturm';
 export const MODE_IDS = Object.keys(MODES) as ModeId[];
 export const isMode = (v: unknown): v is ModeId => typeof v === 'string' && MODE_IDS.includes(v as ModeId);
 export const ZONE_TIME = 45;

@@ -2,7 +2,7 @@ import { HEIGHT } from './constants';
 import type { Solid, World } from './collision';
 
 /** Wegenetz für Bots. Wird beim Laden aus der Map-Geometrie berechnet, nichts von Hand gesetzt. */
-export interface NavNode { x: number; y: number; z: number; links: { to: number; cost: number; jump: boolean }[] }
+export interface NavNode { x: number; y: number; z: number; links: { to: number; cost: number; jump: boolean; /** durchgehender Boden, auch für Räder */ walk?: boolean }[] }
 
 const GRID = 1.5;
 
@@ -61,7 +61,7 @@ export class Nav {
       if (prev - f > 0.55 || !w.free(x, f + 0.01, z, HEIGHT)) { walk = false; break; }
       prev = f;
     }
-    if (walk && Math.abs(prev - b.y) < 0.3) { a.links.push({ to: ib, cost: len + Math.abs(dy) * 0.5, jump: false }); return; }
+    if (walk && Math.abs(prev - b.y) < 0.3) { a.links.push({ to: ib, cost: len + Math.abs(dy) * 0.5, jump: false, walk: true }); return; }
     if (dy > 1.3) return;
     const top = Math.max(a.y, b.y) + 0.05;
     if (!w.free(a.x, top, a.z, HEIGHT)) return;

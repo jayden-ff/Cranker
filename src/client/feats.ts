@@ -89,6 +89,10 @@ export class Feats {
   mob(boss: boolean, w: number, head: boolean): number { this.me.gunKill(w, head, boss ? 5 : 0.25); const now = performance.now(); this.chain = now - this.chainAt < 2500 ? this.chain + 1 : 1; this.chainAt = now; this.streak(this.run + 1); this.best = Math.max(this.best, this.run); const xp = boss ? 40 : 2; this.xp += xp; this.me.add(xp); return Math.min(5, this.chain); }
   /** Durchlauf vorbei: wie weit ging es */
   private waves(st: State, p: State['players'][number]) {
+    const k = st.koop; if (k) {
+      const on = this.shots > 0; if (on) { this.me.d.rounds++; this.me.deed('round'); if (k.won) { this.me.d.wins++; this.me.deed('win'); } }
+      this.sum(on ? Math.round(k.n / k.of * 200) + (k.won ? 200 : 0) : 0, k.won, [[k.won ? 'Geschafft' : `${k.n} von ${k.of}`, k.won ? 'alle zusammen' : 'geschafft'], [String(p.kills), 'Zombies erledigt'], [this.shots ? `${Math.min(100, Math.round(this.hits / this.shots * 100))} %` : '0 %', 'Trefferquote']]); return;
+    }
     const n = st.wave?.n ?? 0, tale = st.story, won = tale?.step === Step.DONE, record = !tale && n > this.me.d.wave, bonus = this.shots > 0 ? n * 15 + (won ? 500 : 0) : 0; if (this.shots > 0) { this.me.d.rounds++; this.me.deed('round'); if (won) { this.me.d.wins++; this.me.d.story++; this.me.deed('win'); } if (!tale) this.me.d.wave = Math.max(n, this.me.d.wave); }
     this.sum(bonus, record || won, [tale ? [won ? 'Geschafft' : String(n), won ? `in ${n} Wellen` : 'Wellen überstanden'] : [String(n), record ? 'neuer Rekord' : `Welle, Rekord ${this.me.d.wave}`], [String(p.kills), 'Zombies erledigt'], [this.shots ? `${Math.min(100, Math.round(this.hits / this.shots * 100))} %` : '0 %', 'Trefferquote']]);
   }

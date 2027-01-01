@@ -26,7 +26,7 @@ describe('Raum', () => {
       expect(!!a.p.run).toBe(isHorde(y)); expect(!!g.room.horde?.story).toBe(y === 'story'); expect(g.room.map.id).toBe(y === 'story' ? STORY_MAP : y === 'tag' ? daily(g.room.day).map : MAP_IDS[0]); expect(a.last('round')!.mode).toBe(g.room.mode);
       // Bei Infektion und Verstecken fängt jeder auf derselben Seite an
       if (g.room.mode === 'verstecken') expect(all.every((p) => p.team === 1 && p.form > 0)).toBe(true);
-      else if (MODES[g.room.mode].teams && !isHorde(y) && y !== 'infektion') expect(all.filter((p) => p.team === 0).length).toBe(3);
+      else if (MODES[g.room.mode].teams && !isHorde(y) && y !== 'infektion' && y !== 'sturm') expect(all.filter((p) => p.team === 0).length).toBe(3);
       if (isHorde(y)) expect(b.p.team).toBe(1);
     }
   }, 40000);
