@@ -15,6 +15,9 @@
 - Balance: Waffenwerte nicht nach Gefühl ändern. `npm run balance` (Waffen) und `npm run balance modi` (Seiten) rechnen Bot-Runden durch, was Menschen auf dem Server spielen, steht anonym summiert in D1 (`stat_weapons`, `stat_modes`, siehe `src/shared/tally.ts`). Nach jeder Änderung an der Balance `BALANCE` dort um eins erhöhen.
 - In `Room.step()` nie nach fester Reihenfolge oder nach `id % 2` entscheiden: Rot hat immer ungerade Ids, das gab Rot einen Vorteil.
 - Netze aus `Parts` zum Schluss durch `tight()` schicken (gleiche Ecken zusammenlegen, mit meshoptimizer sortieren) und beim Kopieren von Geometrien den Index mitnehmen (`twin()`). Nie die Szene aus einem `onBeforeRender` heraus noch einmal zeichnen und Lichter auf allen Ebenen lassen: sonst prüft three.js jedes Bild alle Materialien neu.
+- Wetter (`src/client/render/wetterlage.ts`) ist nur Optik und hängt an Uhr und Map, damit alle im Raum dasselbe sehen. Nebel bleibt begrenzt, `tests/bild.test.ts` prüft, dass auf Kampfentfernung niemand verschwindet.
+- Spiegelbilder (`spiegel.ts`) zeichnen statt der schweren Oberflächen einfache Doppel auf der Ebene `DOPPEL`. Neue große Netze mit teurem Material brauchen auch eins, sonst wird jedes Spiegelbild teuer.
+- Wolken werden nicht pro Bildpunkt gerechnet, sondern häppchenweise in eine Himmelskarte gemalt (`himmel.ts`). Nichts davon in den Himmel-Shader selbst ziehen.
 - Neue fremde Bausteine gehören mit Lizenz in `public/lizenzen.txt`.
 - Menü: die Startseite zeigt nur eine kurze Liste (`src/client/modepick.ts`: Vorschlag, Favoriten, zuletzt gespielt). Neue Modi und Maps erscheinen von selbst in den Schubladen „Alle Modi“ und „Map wählen“.
 - Vor dem Mergen: `npm run build && npm test`.

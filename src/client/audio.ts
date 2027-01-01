@@ -94,7 +94,7 @@ export class Sound {
     this.wet = c.createGain(); this.wet.gain.value = 1; this.room = c.createGain(); this.hall = c.createGain(); this.room.gain.value = 0.1; this.hall.gain.value = 0.15;
     for (const [n, len, tau, cut, gap] of [[this.room, 0.45, 0.09, 6500, 0.004], [this.hall, 1.5, 0.36, 3600, 0.018]] as const) { const v = c.createConvolver(); v.buffer = this.echo(len, tau, cut, gap); this.wet.connect(n); n.connect(v); v.connect(this.ear); }
     this.airCut = c.createBiquadFilter(); this.airCut.type = 'lowpass'; this.airCut.frequency.value = 16000; this.airCut.connect(this.out); this.airBus = g(this.airVol, this.airCut);
-    this.fill(); if (this.scene) this.air(...this.scene);
+    this.fill(); if (this.scene) this.air(...this.scene); this.rain(this.rainy);
   }
   private fill() {
     this.preload(); const c = this.ctx!;
@@ -143,6 +143,27 @@ export class Sound {
       // Dieselbe Schleife zweimal versetzt, links und rechts: klingt breit, braucht aber nur eine Spur
       b.then((buf) => { if (this.airs !== me) return; for (const side of [-1, 1]) { const s = c.createBufferSource(), p = c.createStereoPanner(), a = c.createGain(); s.buffer = buf; s.loop = true; s.loopStart = 0.15; s.loopEnd = 0.15 + LUFT[k]; p.pan.value = side * 0.8; a.gain.value = v * 0.6; s.connect(a).connect(p).connect(g); s.start(0, 0.15 + (side > 0 ? LUFT[k] * 0.47 : 0)); me.s.push(s); } }, () => {});
     }
+  }
+
+  // ---------- Wetter ----------
+  private drops: { g: GainNode; s: AudioBufferSourceNode[] } | null = null; private rainy = 0;
+  /** Regenrauschen von 0 bis 1, aus Rauschen gerechnet. Unter einem Dach dämpft es `airCut` wie jede andere Umgebung */
+  rain(k: number) {
+    this.rainy = k; const c = this.ctx; if (!c) return; const t = c.currentTime;
+    if (!k) { const o = this.drops; this.drops = null; if (o) { o.g.gain.setTargetAtTime(0, t, 0.3); setTimeout(() => { for (const s of o.s) s.stop(); o.g.disconnect(); }, 1800); } return; }
+    if (!this.drops) {
+      const g = c.createGain(), n = c.sampleRate * 5, b = c.createBuffer(2, n, c.sampleRate), cut = c.createBiquadFilter(), s = c.createBufferSource(); g.gain.value = 0; cut.type = 'lowpass'; cut.frequency.value = 7500;
+      // Grundrauschen, darüber einzelne Tropfen. Anfang und Ende laufen ineinander, damit die Schleife nicht zu hören ist
+      for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch), f = Math.floor(c.sampleRate * 0.3); let y = 0, e = 0, q = 0; const r = new Float32Array(n + f); for (let i = 0; i < r.length; i++) { const w = Math.random() * 2 - 1; y += (w - y) * 0.35; if (Math.random() < 0.0016) e = 0.35 + Math.random() * 0.6; e *= 0.993; q += (w * e - q) * 0.5; r[i] = (w - y) * 0.22 + q * 0.5; } for (let i = 0; i < n; i++) d[i] = i < f ? r[i] * Math.sqrt(i / f) + r[n + i] * Math.sqrt(1 - i / f) : r[i]; }
+      s.buffer = b; s.loop = true; s.connect(cut).connect(g).connect(this.airBus); s.start(); this.drops = { g, s: [s] };
+    }
+    this.drops.g.gain.setTargetAtTime(k * 0.34, t, 0.8);
+  }
+  /** far: 0 schlägt fast nebenan ein, 1 grollt nur in der Ferne */
+  thunder(far: number) {
+    const c = this.ctx; if (!c || c.state !== 'running' || this.airVol <= 0) return; const t = c.currentTime, len = 3.5 + far * 2, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), v = 1.5 - far * 0.8; s.buffer = this.noise; s.loop = true; s.playbackRate.value = 0.5; f.type = 'lowpass'; f.Q.value = 0.5; f.frequency.setValueAtTime(900 - far * 650, t); f.frequency.exponentialRampToValueAtTime(70, t + len);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.03 + far * 0.35); for (let i = 1; i < 7; i++) g.gain.linearRampToValueAtTime(v * (0.35 + Math.random() * 0.65) * (1 - i / 7), t + 0.1 + far * 0.35 + i * len / 8); g.gain.linearRampToValueAtTime(0, t + len);
+    s.connect(f).connect(g).connect(this.airBus); s.start(t); s.stop(t + len); s.onended = () => g.disconnect();
   }
 
   // ---------- Ein Klang aus der Datei ----------

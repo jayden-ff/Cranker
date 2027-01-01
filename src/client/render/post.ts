@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { PIC, type Gfx, type Pic } from '../settings';
-import { gradeOf } from './bild';
+import { gradeOf, type Mood } from './bild';
+import { Bloom } from './leuchten';
 import type { Glow } from './sparks';
 import { Temporal, UNKLAR } from './temporal';
+import type { Air } from './wetterlage';
 
 const vs = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 
@@ -16,17 +17,17 @@ export class Post {
   private scene: THREE.WebGLRenderTarget; private half: THREE.WebGLRenderTarget; private comp: THREE.WebGLRenderTarget;
   /** Entfernung in halber Auflösung und Farbe samt Entfernung in viertel: die verstreuten Blicke der Umgebungsverdeckung und des Farblichts bleiben damit im schnellen Speicher der Grafikkarte */
   private lin: THREE.WebGLRenderTarget; private small: THREE.WebGLRenderTarget; private down: THREE.ShaderMaterial; private far: THREE.ShaderMaterial; private gi: boolean; private occ: boolean; /** Übersicht der Schattenkarte, siehe ShadowPatch */ grob: { value: THREE.Texture } = { value: UNKLAR };
-  private quad = new FullScreenQuad(); private ao: THREE.ShaderMaterial; private mix: THREE.ShaderMaterial; private out: THREE.ShaderMaterial; private bloom: UnrealBloomPass | null;
+  private quad = new FullScreenQuad(); private ao: THREE.ShaderMaterial; private mix: THREE.ShaderMaterial; private out: THREE.ShaderMaterial; private bloom: Bloom | null;
   private sun = new THREE.Vector3(); private useHalf: boolean;
-  /** Bildeinstellungen aus dem Menü, gelten sofort */ pic: Pic = PIC; /** Lichter in diesem Bild */ glows: Glow[] = []; /** 0 bis 1: wie weit gezielt wird */ aim = 0; /** Stärke der Lichtblitze */ flash = 1; /** Entfernung, auf die beim Zielen scharf gestellt ist */ focus = 20; dt = 1 / 60;
+  /** Bildeinstellungen aus dem Menü, gelten sofort */ pic: Pic = PIC; /** Lichter in diesem Bild */ glows: Glow[] = []; /** 0 bis 1: wie weit gezielt wird */ aim = 0; /** Spielzeit, für ziehende Schwaden */ time = 0; private blow: number; /** Stärke der Lichtblitze */ flash = 1; /** Entfernung, auf die beim Zielen scharf gestellt ist */ focus = 20; dt = 1 / 60;
   private lens: THREE.ShaderMaterial; private lensT: THREE.WebGLRenderTarget; private was = new THREE.Matrix4(); private vp = new THREE.Matrix4(); private film: boolean; private cut = true; private at = new THREE.Vector3(0, -99, 0); private duo: boolean;
   /** TAA statt Mehrfach-Abtastung; `part` ist der Anteil der Auflösung, der pro Bild wirklich gezeichnet wird */
   temporal: Temporal | null; part = 1; odd = true; private fresh = 3; private w = 1; private h = 1;
 
-  constructor(private r: THREE.WebGLRenderer, g: Gfx, sunDir: [number, number, number], sunColor: number, haze: number, private light: THREE.DirectionalLight, base: number) {
+  constructor(private r: THREE.WebGLRenderer, g: Gfx, sunDir: [number, number, number], sunColor: number, haze: number, private light: THREE.DirectionalLight, base: number, air: Air, noise: THREE.Texture | null, private mood: Mood) {
     // Mit echten Schatten wird die Luft abgetastet, sonst reicht der alte Trick im Bildraum
-    const vol = g.shafts && g.shadows > 0;
-    const tm = g.msaa === 1, duo = (this.duo = g.gi || (g.soft > 0 && g.shadows > 0)); this.film = g.film; this.temporal = tm ? new Temporal() : null;
+    const vol = g.shafts && g.shadows > 0, mist = g.fog && noise ? 1 : 0;
+    this.blow = 0.006 + air.wind * 0.02; const tm = g.msaa === 1, duo = (this.duo = g.gi || (g.soft > 0 && g.shadows > 0)); this.film = g.film; this.temporal = tm ? new Temporal() : null;
     const hdr = { type: THREE.HalfFloatType };
     this.scene = new THREE.WebGLRenderTarget(1, 1, { ...hdr, samples: g.msaa > 1 ? g.msaa : 0, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) });
     this.half = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, count: duo ? 2 : 1 }); if (duo) this.half.textures[1].type = THREE.HalfFloatType; this.lensT = new THREE.WebGLRenderTarget(1, 1, { ...hdr, depthBuffer: false }); this.comp = new THREE.WebGLRenderTarget(1, 1, { ...hdr, depthBuffer: false });
@@ -37,10 +38,15 @@ export class Post {
     this.down = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: u(), vertexShader: vs, fragmentShader: `${dist} vec3 at(float x,float y){ return min(textureLod(tC,clamp(vUv+vec2(x,y)*px,px*.5,1.-px*.5)*R,0.).rgb,vec3(2.)); } void main(){ gl_FragColor=vec4((at(-1.,-1.)+at(1.,-1.)+at(-1.,1.)+at(1.,1.))*.25,far()); }` });
     this.sun.set(...sunDir).normalize(); this.useHalf = true;
     this.ao = new THREE.ShaderMaterial({
-      depthTest: false, depthWrite: false, glslVersion: duo ? THREE.GLSL3 : null, defines: { GI: g.gi ? (tm ? 6 : 14) : 0, CT: g.soft && g.shadows ? g.soft * 5 : 0, N: tm ? 7 : g.ao === 2 ? 18 : 10, AO: g.ao > 0 ? 1 : 0, SHAFTS: g.shafts && !vol ? 1 : 0, VOL: vol ? 1 : 0, STEPS: tm ? 6 : 20 },
-      uniforms: { tC: { value: null }, tD: { value: null }, inv: { value: new THREE.Matrix4() }, proj: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, sun: { value: new THREE.Vector3() }, sunW: { value: this.sun }, camW: { value: new THREE.Matrix4() }, smM: { value: new THREE.Matrix4() }, tS: { value: null }, R: { value: new THREE.Vector2(1, 1) }, roll: { value: 0 }, tL: { value: null }, tQ: { value: null }, tK: { value: UNKLAR }, hs: { value: new THREE.Vector4() }, base: { value: base } }, vertexShader: vs,
+      depthTest: false, depthWrite: false, glslVersion: duo ? THREE.GLSL3 : null, defines: { GI: g.gi ? (tm ? 6 : 14) : 0, CT: g.soft && g.shadows ? g.soft * 5 : 0, N: tm ? 7 : g.ao === 2 ? 18 : 10, AO: g.ao > 0 ? 1 : 0, SHAFTS: g.shafts && !vol ? 1 : 0, VOL: vol ? 1 : 0, STEPS: tm ? (vol ? 6 : 3) : vol ? 16 : 10, MIST: mist, REACH: mist ? '60.' : '70.' },
+      uniforms: { tC: { value: null }, tD: { value: null }, inv: { value: new THREE.Matrix4() }, proj: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, sun: { value: new THREE.Vector3() }, sunW: { value: this.sun }, camW: { value: new THREE.Matrix4() }, smM: { value: new THREE.Matrix4() }, tS: { value: null }, R: { value: new THREE.Vector2(1, 1) }, roll: { value: 0 }, tL: { value: null }, tQ: { value: null }, tK: { value: UNKLAR }, hs: { value: new THREE.Vector4() }, base: { value: base }, tN: { value: noise }, air: { value: new THREE.Vector4(0.0034 * (0.55 + air.fog * 2.9), 0.16 * air.fog, 0, 0) } }, vertexShader: vs,
       fragmentShader: `${duo ? 'layout(location=0) out vec4 out0; layout(location=1) out vec4 out1;' : '#define out0 gl_FragColor'}
-        varying vec2 vUv; uniform sampler2D tD,tC; uniform mat4 inv,proj,camW,smM; uniform vec2 px,R; uniform vec3 sun,sunW; uniform float base,roll; uniform highp sampler2D tL; uniform sampler2D tQ,tK; uniform vec4 hs;
+        varying vec2 vUv; uniform sampler2D tD,tC; uniform mat4 inv,proj,camW,smM; uniform vec2 px,R; uniform vec3 sun,sunW; uniform float base,roll; uniform highp sampler2D tL; uniform sampler2D tQ,tK; uniform vec4 hs,air;
+        #if MIST
+        uniform sampler2D tN;
+        // Schwaden ziehen mit dem Wind. Zwei Kanäle derselben Stelle: grob und fein mit einem einzigen Zugriff
+        float schwaden(vec3 w){ vec4 n=textureLod(tN,w.xz*.025+vec2(air.z,air.z*.4)+w.y*.03,0.); return smoothstep(.28,.86,n.r*.6+n.g*.4); }
+        #endif
         #if VOL
         uniform highp sampler2DShadow tS;
         #endif
@@ -75,10 +81,29 @@ export class Post {
           #endif
           // Dunst: unten dichter als oben, zur Sonne hin heller
           vec3 e=vp(vUv), o=camW[3].xyz, D=mat3(camW)*e; float L=min(length(D),160.); D=normalize(D); float mu=max(dot(D,sunW),0.), ph=.22+.5*pow(mu,3.)+1.3*pow(mu,14.);
-          float yk=D.y*.11, h0=exp(-max(o.y-base,0.)*.11), hz=1.-exp(-.0034*h0*(abs(yk)<1e-3?L:(1.-exp(-min(yk*L,60.)))/yk));
+          float yk=D.y*.11, h0=exp(-max(o.y-base,0.)*.11), hz=1.-exp(-air.x*h0*(abs(yk)<1e-3?L:(1.-exp(-min(yk*L,60.)))/yk));
+          #if VOL || MIST
+          // Ein Blick durch die Luft: an wenigen Stellen nachsehen, wie dicht es ist und ob die Sonne hinkommt. Das Rauschen mittelt sich im TAA weg
+          float M=min(L,REACH), st=M/float(STEPS), t=st*no, a=0., tr=1.; for(int i=0;i<STEPS;i++){ vec3 w=o+D*t; float hh=max(w.y-base,0.), l=1.;
+            #if VOL
+            vec3 q=(smM*vec4(w,1.)).xyz; if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.&&q.z<1.){ vec2 g=textureLod(tK,q.xy,0.).xy; q.z-=.001; l=g.x>=q.z?1.:g.y<q.z?0.:texture(tS,q); }
+            #endif
+            #if MIST
+            float d=air.y*.3*exp(-hh*.42)*schwaden(w)*smoothstep(.5,5.,t); a+=l*(exp(-hh*.09)*.0085+d*.34)*tr*st; tr*=exp(-d*st);
+            #else
+            a+=l*exp(-hh*.09)*.0085*st;
+            #endif
+            t+=st; }
           #if VOL
-          float M=min(L,70.), st=M/float(STEPS), t=st*no, a=0.; for(int i=0;i<STEPS;i++){ vec3 w=o+D*t; vec3 q=(smM*vec4(w,1.)).xyz; float l=(q.x<0.||q.x>1.||q.y<0.||q.y>1.||q.z>1.)?1.:0.; if(l<.5){ vec2 g=textureLod(tK,q.xy,0.).xy; q.z-=.001; l=g.x>=q.z?1.:g.y<q.z?0.:texture(tS,q); } a+=l*exp(-max(w.y-base,0.)*.09)*st; t+=st; }
-          sh=min(1.,a*.0085*ph);
+          sh=min(1.,a*ph);
+          #endif
+          #if MIST
+          // Obergrenze, damit niemand ganz im Nebel verschwindet
+          hz=1.-(1.-hz)*max(tr,.42);
+          #endif
+          #if !VOL
+          sh+=hz*ph*.3;
+          #endif
           #else
           sh+=hz*ph*.3;
           #endif
@@ -131,7 +156,7 @@ export class Post {
           } gl_FragColor=c; }`,
     });
     this.out = new THREE.ShaderMaterial({
-      depthTest: false, depthWrite: false, defines: { FILM: g.film ? 1 : 0, GLOW: tm && g.bloom ? 1 : 0, // Frisch aufgedeckte Stellen haben noch kein Gedächtnis (Alpha), die werden nicht nachgeschärft
+      depthTest: false, depthWrite: false, defines: { FILM: g.film ? 1 : 0, GLOW: g.bloom ? 1 : 0, // Frisch aufgedeckte Stellen haben noch kein Gedächtnis (Alpha), die werden nicht nachgeschärft
         SHARP: tm ? 'mix(.2,.75,clamp((t.a-1.)*.25,0.,1.))' : '.35' }, uniforms: { tC: { value: null }, tG: { value: null }, px: { value: new THREE.Vector2() }, time: { value: 0 }, sh: { value: new THREE.Vector3(1, 1, 1) }, hi: { value: new THREE.Vector3(1, 1, 1) }, lift: { value: new THREE.Vector3() }, k: { value: new THREE.Vector4() }, m: { value: new THREE.Vector4() }, steps: { value: 0 } }, vertexShader: vs,
       // k: Belichtung, Kontrast, Sättigung, S-Kurve. m: Schärfe, Korn, Randabdunkelung, Farbsaum. bl: Stärke des Leuchtens
       fragmentShader: `varying vec2 vUv; uniform sampler2D tC,tG; uniform vec2 px; uniform float time,steps; uniform vec3 sh,hi,lift; uniform vec4 k,m; uniform float bl;
@@ -154,13 +179,13 @@ export class Post {
       }`,
     });
     this.out.uniforms.bl = { value: 1 };
-    this.bloom = g.bloom ? new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.6, 1.25) : null;
+    this.bloom = g.bloom ? new Bloom() : null;
   }
   /** Wohin die Szene gezeichnet wird. Damit übersetzt der Browser vorab genau die Shader, die später gebraucht werden. */
   get target() { return this.scene; }
   size(w: number, h: number) {
     this.fresh = 3;
-    this.w = w; this.h = h; this.scene.setSize(w, h); this.comp.setSize(w, h); this.lensT.setSize(1, 1); this.half.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); if (this.occ) this.lin.setSize(this.half.width, this.half.height); if (this.gi) this.small.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2)); this.bloom?.setSize(w, h); this.temporal?.size(w, h); this.out.uniforms.px.value.set(1 / w, 1 / h);
+    this.w = w; this.h = h; this.scene.setSize(w, h); this.comp.setSize(w, h); this.lensT.setSize(1, 1); this.half.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); if (this.occ) this.lin.setSize(this.half.width, this.half.height); if (this.gi) this.small.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2)); this.bloom?.size(w, h); this.temporal?.size(w, h); this.out.uniforms.px.value.set(1 / w, 1 / h);
   }
   render(s: THREE.Scene, cam: THREE.PerspectiveCamera) {
     const r = this.r, tm = this.temporal, W = this.w, H = this.h, HW = this.half.width, HH = this.half.height;
@@ -171,7 +196,7 @@ export class Post {
     tm?.begin(cam, w, h);
     r.setRenderTarget(this.scene); r.clear(); r.render(s, cam);
     if (this.useHalf) {
-      const u = this.ao.uniforms; u.tD.value = this.scene.depthTexture; u.tC.value = this.scene.texture; u.px.value.set(1 / w, 1 / h); u.R.value.set(w / W, h / H); u.roll.value = tm ? (tm.frame * 0.618034) % 1 : 0; u.inv.value.copy(cam.projectionMatrixInverse); u.proj.value.copy(cam.projectionMatrix); u.camW.value.copy(cam.matrixWorld); u.smM.value.copy(this.light.shadow.matrix); u.tS.value = this.light.shadow.map?.depthTexture ?? null;
+      const u = this.ao.uniforms; u.tD.value = this.scene.depthTexture; u.tC.value = this.scene.texture; u.px.value.set(1 / w, 1 / h); u.R.value.set(w / W, h / H); u.roll.value = tm ? (tm.frame * 0.618034) % 1 : 0; u.inv.value.copy(cam.projectionMatrixInverse); u.proj.value.copy(cam.projectionMatrix); u.camW.value.copy(cam.matrixWorld); u.smM.value.copy(this.light.shadow.matrix); u.air.value.z = this.time * this.blow; u.tS.value = this.light.shadow.map?.depthTexture ?? null;
       const p = this.sun.clone().multiplyScalar(500).add(cam.position), f = cam.getWorldDirection(new THREE.Vector3()).dot(this.sun); p.project(cam); u.sun.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, Math.max(0, Math.min(1, f * 2)));
       const qw = Math.min(this.small.width, Math.max(1, w >> 2)), qh = Math.min(this.small.height, Math.max(1, h >> 2)), e = cam.projectionMatrixInverse.elements;
       for (const [on, m, t, a, b] of [[this.occ, this.far, this.lin, hw, hh], [this.gi, this.down, this.small, qw, qh]] as const) {
@@ -181,22 +206,17 @@ export class Post {
       this.pass(this.ao, this.half);
     }
     const m = this.mix.uniforms; m.tC.value = this.scene.texture; m.tH.value = this.half.texture; m.tG.value = this.duo ? this.half.textures[1] : null; m.tD.value = this.scene.depthTexture; m.isz.value.set(w, h); m.inv.value.copy(cam.projectionMatrixInverse); m.camW.value.copy(cam.matrixWorld); m.amt.value.set(this.pic.haze, this.pic.rays);
-    const l = this.glows, G = gradeOf(this.pic, this.film); m.nl.value = Math.min(GLOWS, l.length); for (let i = 0; i < m.nl.value; i++) { const a = l[i]; m.lp.value[i].set(a.x, a.y, a.z, a.reach); m.lc.value[i].set(a.r, a.g, a.b).multiplyScalar(a.now * this.flash); } m.ink.value = G.ink; m.px.value.set(1 / HW, 1 / HH); m.RH.value.set(hw / HW, hh / HH); this.pass(this.mix, this.comp);
+    const l = this.glows, G = gradeOf(this.pic, this.film, this.mood); m.nl.value = Math.min(GLOWS, l.length); for (let i = 0; i < m.nl.value; i++) { const a = l[i]; m.lp.value[i].set(a.x, a.y, a.z, a.reach); m.lc.value[i].set(a.r, a.g, a.b).multiplyScalar(a.now * this.flash); } m.ink.value = G.ink; m.px.value.set(1 / HW, 1 / HH); m.RH.value.set(hw / HW, hh / HH); this.pass(this.mix, this.comp);
     let img = this.comp; const o = this.out.uniforms;
     if (tm) { img = tm.resolve(this.comp.texture, this.scene.depthTexture!, (q, t) => this.pass(q, t)); tm.end(cam); }
-    if (this.bloom) {
-      // Das Leuchten darf nicht ins Gedächtnis geraten, sonst schaukelt es sich auf
-      this.bloom.blendMaterial.colorWrite = !tm; if (!tm) this.bloom.strength = 0.3 * this.pic.bloom;
-      // Weiches Leuchten ändert sich langsam: jedes zweite Bild genügt, im Wechsel mit dem Pfützenspiegel
-      if (!tm || this.fresh > 0 || this.odd) { this.fresh--; this.bloom.render(r, img, img, 0, false); }
-      o.tG.value = this.bloom.renderTargetsHorizontal[0].texture;
-    }
+    // Weiches Leuchten ändert sich langsam: mit TAA genügt jedes zweite Bild, im Wechsel mit dem Bodenspiegel. Es wird erst ganz am Ende aufgelegt, sonst schaukelt es sich im Gedächtnis auf
+    if (this.bloom) { if (!tm || this.fresh > 0 || this.odd) { this.fresh--; this.bloom.render(img, (q, t) => this.pass(q, t), r); } o.tG.value = this.bloom.tex; }
     this.cut = this.at.distanceToSquared(cam.position) > 9; const blur = this.pic.blur * Math.min(2, 1 / 60 / Math.max(this.dt, 1e-3)), dof = this.pic.dof ? this.aim : 0;
     if (blur > 0 || dof > 0.02) {
       if (this.lensT.width !== W || this.lensT.height !== H) this.lensT.setSize(W, H); const q = this.lens.uniforms; q.tC.value = img.texture; q.tD.value = this.scene.depthTexture; q.inv.value.copy(view); q.R.value.set(w / W, h / H); q.blur.value = this.cut ? 0 : blur; q.dof.value = dof; q.focus.value = this.focus; q.asp.value = cam.aspect; this.pass(this.lens, this.lensT); img = this.lensT;
     }
     this.was.copy(this.vp); this.at.copy(cam.position);
-    o.sh.value.fromArray(G.sh); o.hi.value.fromArray(G.hi); o.lift.value.fromArray(G.lift); o.k.value.set(G.exp, G.con, G.sat, G.curve); o.m.value.set(this.pic.sharp, this.pic.grain, this.pic.vig, this.pic.fringe); o.bl.value = this.pic.bloom; o.steps.value = G.steps;
+    o.sh.value.fromArray(G.sh); o.hi.value.fromArray(G.hi); o.lift.value.fromArray(G.lift); o.k.value.set(G.exp, G.con, G.sat, G.curve); o.m.value.set(this.pic.sharp, this.pic.grain, this.pic.vig, this.pic.fringe); o.bl.value = this.pic.bloom * 0.075; o.steps.value = G.steps;
     o.tC.value = img.texture; o.time.value = (o.time.value + 0.37) % 7; this.pass(this.out, null);
   }
   private pass(m: THREE.ShaderMaterial, t: THREE.WebGLRenderTarget | null) { this.quad.material = m; this.r.setRenderTarget(t); this.quad.render(this.r); }

@@ -1,11 +1,10 @@
 import * as THREE from 'three';
-import { Reflector } from 'three/addons/objects/Reflector.js';
 import { Water } from 'three/addons/objects/Water.js';
 import type { World } from '../../shared/collision';
 import type { MapDef } from '../../shared/maps';
 import type { PlayerInfo, RemoteState } from '../../shared/protocol';
 import { PIC, type Gfx, type Pic } from '../settings';
-import { cssOf } from './bild';
+import { cssOf, moodOf } from './bild';
 import { Sharp } from './scharf';
 import { sunShadows } from './schatten';
 import { atTime } from './tageszeit';
@@ -21,14 +20,18 @@ import { setFine } from './geo';
 import { buildMap, type MapMesh } from './mapmesh';
 import { painted } from './textures';
 import { GLOWS, Post } from './post';
-import { NAH, noiseMap, wearParts, type Mirror } from './realism';
+import { NAH, noiseMap, shiny, wearParts } from './realism';
+import { Clouds, skyMesh } from './himmel';
+import { floorLevel, Planar } from './spiegel';
 import { Seen, ShadowPatch, UNKLAR, type Body } from './temporal';
 import { ViewModel } from './viewmodel';
-import { Snow } from './wetter';
+import { Fall, halos } from './wetter';
+import { atWeather, weatherOf, type Air } from './wetterlage';
+import { glows } from './deko';
 import { kitShapes } from './attachments';
 import { gunModel, tryOn } from './guns';
 import { skinParts } from './skins';
-import { lavaMesh, shoreMap, skyline, skyMesh, WATER_FRAGMENT, waterMesh, waveNormals } from './sky';
+import { lavaMesh, shoreMap, skyline, WATER_FRAGMENT, waterMesh, waveNormals } from './sky';
 
 /** Alles, was gezeichnet wird. Wird bei neuer Map oder neuen Grafikoptionen komplett neu aufgebaut. */
 export class View {
@@ -36,7 +39,7 @@ export class View {
   fx!: Effects; items!: Items; private team = -1; gun!: ViewModel; private map: MapMesh | null = null; private post: Post | null = null; private figs = new Map<number, Figure>(); private figMat!: THREE.Material; private bodyMat!: THREE.Material;
   private zone!: THREE.Mesh; private sky!: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>; private water: THREE.Object3D | null = null; private waves: THREE.Texture | null = null; private light!: THREE.DirectionalLight; private env: THREE.WebGLRenderTarget | null = null;
   private gfx!: Gfx; private dyn = 1; private ema = 16; private hold = 0; private time = 0; private antialias: boolean; private low = false;
-  private noise: THREE.Texture | null = null; private shore: THREE.Texture | null = null; private mirror: { r: Reflector; u: Mirror; hide: THREE.Object3D[] } | null = null; private clock = { value: 0 }; private snow: Snow | null = null;
+  private noise: THREE.Texture | null = null; private shore: THREE.Texture | null = null; private mirror: Planar | null = null; private pool: Planar | null = null; /** fehlt in Spiegelbildern: schwere Oberflächen, für die es Doppel gibt, Gras und Wetter */ private heavy: THREE.Object3D[] = []; private clouds: Clouds | null = null; air!: Air; private nass = { value: new THREE.Vector3(), roof: { value: null as THREE.Texture | null } }; private bolt = { value: new THREE.Vector4(0, 0, 1, 0) }; private strike = { next: 9, t: 9, k: 0 }; private hemi!: THREE.HemisphereLight; private ambient = 1; private halo: THREE.Points | null = null; /** Donner: Entfernung von 0 (nah) bis 1 */ onThunder: (far: number) => void = () => {}; private clock = { value: 0 }; private fall: Fall | null = null;
   private patch: ShadowPatch | null = null; private sharp: Sharp | null = null; /** gezeichnete Höhe in Punkten */ private ph = 1; private seen: Seen | null = null; private reflectWater: (() => void) | null = null; private bodies: Body[] = []; private lastPos = new Map<number, THREE.Vector3>(); private movers: { x: number; y: number; z: number; r: number }[] = []; private n = 0; private ceil = 1; private ceilT = 0; private dir = new THREE.Vector3(); private turn = 0;
   private pic: Pic = PIC; private flash = 1; private ray: World['ray'] | null = null; /** gewünschte Bilder pro Sekunde, danach richtet sich die Auflösung */ goal = 60;
   /** Bildeinstellungen übernehmen, wirkt sofort */
@@ -55,20 +58,23 @@ export class View {
   needsNewCanvas(g: Gfx) { return (g.msaa > 0 && !View.wantsPost(g)) !== this.antialias && !View.wantsPost(g); }
 
   load(map: MapDef, world: World, g: Gfx) {
-    const def = atTime(map, g.time);
+    const kind = weatherOf(map, g.weather ?? 'map', Date.now()), { def, air } = atWeather(atTime(map, g.time), kind);
     // Vom Menü ins Spiel und zurück bleibt alles stehen, wenn sich nichts geändert hat
-    const key = def.id + JSON.stringify(g); if (key === this.key) { for (const f of this.figs.values()) f.dispose(); this.figs.clear(); this.lastPos.clear(); this.setZone(null, 0); this.setLava(null); this.setRing(null); this.decoys.set(undefined); this.story?.reset(); this.koop.update(0, '', undefined, 0, () => null); this.items.update(0, []); this.show(null); return; }
+    const key = def.id + kind + JSON.stringify(g); if (key === this.key) { for (const f of this.figs.values()) f.dispose(); this.figs.clear(); this.lastPos.clear(); this.setZone(null, 0); this.setLava(null); this.setRing(null); this.decoys.set(undefined); this.story?.reset(); this.koop.update(0, '', undefined, 0, () => null); this.items.update(0, []); this.show(null); return; }
     this.key = key; this.ready = false; this.calls = 0; const run = ++this.run;
-    this.clear(); this.gfx = g; this.dyn = 1; this.ceil = 1; this.n = 0; this.ema = 16; this.hold = 2; this.low = g.material === 0;
+    this.clear(); this.gfx = g; this.air = air; this.dyn = 1; this.ceil = 1; this.n = 0; this.ema = 16; this.hold = 2; this.low = g.material === 0;
     const r = this.renderer, l = def.look, sc = (this.scene = new THREE.Scene());
     const real = g.material > 0;
-    if (setFine(real)) clearShapes(); if (real) this.noise ??= noiseMap();
+    if (setFine(real)) clearShapes(); if (real || g.fog) this.noise ??= noiseMap();
     r.toneMapping = real ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping; r.toneMappingExposure = real ? 1.12 : 1; r.shadowMap.enabled = g.shadows > 0; r.shadowMap.type = THREE.PCFShadowMap;
     sc.fog = new THREE.Fog(l.fog, l.fogNear, l.fogFar);
-    this.sky = skyMesh(def, !this.low && !l.planet, View.wantsPost(g)); sc.add(this.sky);
+    const big = Math.min(1024, r.capabilities.maxTextureSize); this.clouds = g.sky && !l.planet ? new Clouds(r, def, air, g.sky === 2, g.sky === 2 ? (g.material === 2 ? big : 768) : 512) : null; this.time = Math.max(this.time, 1); this.clouds?.update(this.time);
+    this.sky = skyMesh(def, this.clouds, air.storm ? this.bolt : null); sc.add(this.sky); this.bolt.value.w = 0; this.strike = { next: this.time + 6, t: 9, k: 0 }; 
     if (g.decor) sc.add(skyline(def));
-    if (l.snow) sc.add((this.snow = new Snow(world, [160, 700, 1800][g.particles])).mesh);
-    sc.add(new THREE.HemisphereLight(l.ambient, real ? new THREE.Color(l.ambientGround).lerp(new THREE.Color(0x8a8a8a), 0.4) : l.ambientGround, l.ambientPower * (this.low ? 2.3 : 0.62)));
+    if (air.snow || air.rain || air.dust) sc.add((this.fall = new Fall(world, Math.max(def.area[0], def.area[1]) + 6, air, g.particles, l.water?.y ?? (l.mist !== undefined ? -15 : 0), new THREE.Color(l.skyHorizon).lerp(new THREE.Color(0xffffff), 0.3).multiplyScalar(l.stars ? 1.5 : 1))).group);
+    this.nass.roof.value = this.fall?.roof ?? null; this.nass.value.set(0, air.rain, 2 * (Math.max(def.area[0], def.area[1]) + 6));
+    const lit = l.lamps && g.particles ? def.decor.flatMap(glows) : []; this.halo = halos(lit, air.fog, this.clock); if (this.halo) sc.add(this.halo);
+    this.ambient = l.ambientPower * (this.low ? 2.3 : 0.62); sc.add(this.hemi = new THREE.HemisphereLight(l.ambient, real ? new THREE.Color(l.ambientGround).lerp(new THREE.Color(0x8a8a8a), 0.4) : l.ambientGround, this.ambient));
     const sun = (this.light = new THREE.DirectionalLight(real ? new THREE.Color(l.sunColor).lerp(new THREE.Color(0xfff6ea), 0.35) : l.sunColor, l.sunPower * (this.low ? 0.72 : 1.3))); sun.position.set(...l.sun).normalize().multiplyScalar(80); sc.add(sun);
     // Lichter auch im Schattenbild zählen lassen: sonst wechselt three.js zweimal pro Bild die Lichtliste und prüft jedes Material neu
     sc.traverse((o) => { if ((o as THREE.Light).isLight) o.layers.enableAll(); });
@@ -79,12 +85,11 @@ export class View {
       sun.castShadow = true; const s = Math.min([0, 1536, 2048, 4096][g.shadows], r.capabilities.maxTextureSize); sun.shadow.mapSize.set(s, s); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035; sun.shadow.radius = g.shadows === 3 ? 2.2 : 1.5;
       sun.shadow.autoUpdate = g.shadows > 1; sun.shadow.needsUpdate = true;
     }
-    if (g.material === 2 && l.mirror) {
-      // Pfützen auf Ultra: die Szene wird einmal an der Hoffläche gespiegelt gezeichnet
-      const m = new Reflector(new THREE.PlaneGeometry(1, 1), { textureWidth: 960, textureHeight: 540, clipBias: 0.003, multisample: 0 }); m.rotation.x = -Math.PI / 2; m.updateMatrixWorld();
-      this.mirror = { r: m, hide: [], u: { tex: { value: m.getRenderTarget().texture }, mat: (m.material as THREE.ShaderMaterial).uniforms.textureMatrix as { value: THREE.Matrix4 } } };
-    }
-    this.map = buildMap(def, g, g.textures > 1 ? r.capabilities.getMaxAnisotropy() : 2, real ? this.noise : null, this.mirror?.u ?? null); if (this.mirror) this.mirror.hide = this.map.group.children.filter((o) => o.name === 'pflaster' || o.name === 'tiefe-pflaster'); sc.add(this.map.group);
+    const wet = (m: string) => shiny(m, l.wet?.[m as keyof typeof l.wet] ?? 0, l.clean), at = real && g.mirror ? floorLevel(def, wet) : null, deep = !!l.water && g.water === 2;
+    if (at !== null) this.mirror = new Planar(g.mirror === 2 ? 960 : 560, g.mirror === 2 ? 540 : 315, at, true);
+    this.map = buildMap(def, g, g.textures > 1 ? r.capabilities.getMaxAnisotropy() : 2, real ? this.noise : null, this.mirror && { tex: { value: this.mirror.tex }, mat: this.mirror.mat, y: at! }, real && air.rain ? this.nass : null, real && (at !== null || deep));
+    if (real && (at !== null || deep)) for (const o of this.map.group.children) if (o.name === 'doppel') { const i = this.map.group.children.indexOf(o); this.heavy.push(this.map.group.children[i - 1]); } else if (o.name === 'deko' || o.name.startsWith('tiefe-')) this.heavy.push(o);
+    if (this.fall) this.heavy.push(this.fall.group); sc.add(this.map.group);
     const parts = (skin: boolean) => {
       const m = g.material === 0 ? new THREE.MeshLambertMaterial({ vertexColors: true }) : g.material === 1 ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.05 }) : new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.12 });
       if (real) wearParts(m as THREE.MeshStandardMaterial, this.noise!, false, skin); if (!skin) skinParts(m, this.clock); if (g.msaa === 1) m.defines = { ...m.defines, MARKE: 1 }; return m;
@@ -92,25 +97,25 @@ export class View {
     this.figMat = parts(false); this.bodyMat = parts(true);
     // Unsichtbare Figur, damit ihr Shader schon übersetzt ist, wenn der erste Gegner auftaucht
     const dummy = new Figure(this.bodyMat, this.figMat, 0x3aa6a6, g.shadows > 1); dummy.root.visible = false; sc.add(dummy.root);
-    if (g.grass) { const l = grass(def, world, g.grass, this.clock); if (l) { sc.add(l); if (g.msaa === 1) this.mirror?.hide.push(l); } }
+    if (g.grass) { const l = grass(def, world, g.grass, this.clock); if (l) { sc.add(l); this.heavy.push(l); } }
     if (g.material > 0) {
-      const pm = new THREE.PMREMGenerator(r), only = new THREE.Scene(), k = skyMesh(def, false); k.material.toneMapped = false; only.add(k); this.env = pm.fromScene(only, 0.02, 0.1, 50); sc.environment = this.env.texture; sc.environmentIntensity = 0.62; k.geometry.dispose(); k.material.dispose();
+      const pm = new THREE.PMREMGenerator(r), only = new THREE.Scene(), k = skyMesh(def, null); k.material.toneMapped = false; only.add(k); this.env = pm.fromScene(only, 0.02, 0.1, 50); sc.environment = this.env.texture; sc.environmentIntensity = 0.62; k.geometry.dispose(); k.material.dispose();
       pm.dispose();
     }
     if (l.water) {
       if (g.water > 0) this.waves = waveNormals(g.water === 2 ? 512 : 256);
       if (g.water === 2) {
         this.waves!.repeat.set(1, 1);
-        const w = new Water(new THREE.PlaneGeometry(420, 420), { textureWidth: 1024, textureHeight: 1024, waterNormals: this.waves!, sunDirection: new THREE.Vector3(...l.sun).normalize(), sunColor: l.sunColor, waterColor: 0x0a3a42, fog: true });
-        const wm = w.material as THREE.ShaderMaterial; wm.fragmentShader = WATER_FRAGMENT; wm.uniforms.tShore = { value: (this.shore = shoreMap(def)) }; wm.uniforms.tN = { value: this.noise ??= noiseMap() };
+        const w = new Water(new THREE.PlaneGeometry(420, 420), { textureWidth: 4, textureHeight: 4, waterNormals: this.waves!, sunDirection: new THREE.Vector3(...l.sun).normalize(), sunColor: new THREE.Color(l.sunColor).multiplyScalar(1 - air.cover * 0.6).getHex(), waterColor: 0x0a3a42, fog: true });
+        const wm = w.material as THREE.ShaderMaterial, pool = (this.pool = new Planar(1024, 576, l.water.y, false, 0)); wm.fragmentShader = WATER_FRAGMENT; wm.uniforms.tShore = { value: (this.shore = shoreMap(def)) }; wm.uniforms.tN = { value: this.noise ??= noiseMap() }; wm.uniforms.mirrorSampler.value = pool.tex; wm.uniforms.textureMatrix = pool.mat;
         w.rotation.x = -Math.PI / 2; w.position.y = l.water.y; this.water = w;
         // Der Spiegel wird vor der Szene gezeichnet statt mitten darin: verschachtelt müsste three.js danach jedes Material neu prüfen.
         // Mit TAA genügt er jedes zweite Bild und wird dazwischen an seiner alten Stelle abgelesen.
-        const f = w.onBeforeRender, tm = g.msaa === 1, seen = tm ? (this.seen = new Seen(r.getContext() as WebGL2RenderingContext)) : null; let at = -9;
+        const tm = g.msaa === 1, seen = tm ? (this.seen = new Seen(r.getContext() as WebGL2RenderingContext)) : null; let at = -9;
         this.reflectWater = () => {
           // Die Grafikkarte zählt mit, ob vom Wasser ein Punkt zu sehen war. Steckt es hinter Wänden, wird der Spiegel nur selten aufgefrischt
           if (seen && this.n >= 3 && !(this.n % 2 && (seen.now || this.n - at > 12))) return;
-          at = this.n; NAH.value = 0; this.cam.updateMatrixWorld(); w.updateMatrixWorld(); f.call(w, r, sc, this.cam, w.geometry, wm, null as never); NAH.value = 1;
+          at = this.n; this.reflection(pool, w);
         };
         w.onBeforeRender = (...a) => {
           wm.uniforms.eye.value.copy(this.cam.position); if (a[2] === this.cam) seen?.begin(); // nicht im Pfützenspiegel mitzählen
@@ -130,10 +135,10 @@ export class View {
     this.story = def.story ? new StoryProps(def.story, this.figMat, g.shadows > 0, g.bloom ? 2.2 : 1.15) : null; if (this.story) { sc.add(this.story.group); this.story.onMove = (x, y, z, r) => { this.movers.push({ x, y, z, r }); if (g.shadows === 1) sun.shadow.needsUpdate = true; }; }
     this.koop = new KoopProps(this.figMat, g.shadows > 0, g.bloom ? 2.2 : 1.15); sc.add(this.koop.group);
     this.lava = lavaMesh(sc.fog as THREE.Fog); sc.add(this.lava);
-    this.post = View.wantsPost(g) ? new Post(r, g, l.sun, l.sunColor, l.skyHorizon, sun, l.water?.y ?? (l.mist !== undefined ? -6 : 0)) : null; r.autoClear = true;
+    this.post = View.wantsPost(g) ? new Post(r, g, l.sun, l.sunColor, l.skyHorizon, sun, l.water?.y ?? (l.mist !== undefined ? -6 : 0), air, this.noise, moodOf(def.id, air)) : null; r.autoClear = true;
     this.sharp = !this.post && !this.antialias && g.sharp && g.scale < 1.5 ? new Sharp() : null;
     this.patch = g.shadows > 1 ? new ShadowPatch(r, sun, g.soft > 0) : null;
-    sunShadows(sc, sun, g, !l.planet && !l.stars, this.patch?.grob ?? { value: UNKLAR }); if (this.post && this.patch) this.post.grob = this.patch.grob; this.ray = (...a) => world.ray(...a); this.look(this.pic, this.flash);
+    sunShadows(sc, sun, g, !l.planet && !l.stars && air.cover < 0.8, this.patch?.grob ?? { value: UNKLAR }); if (this.post && this.patch) this.post.grob = this.patch.grob; this.ray = (...a) => world.ray(...a); this.look(this.pic, this.flash);
     this.resize();
     // Shader im Hintergrund übersetzen lassen, statt das Fenster einzufrieren. Alte Materialien erst danach wegwerfen, dann werden gleiche Shader weiterbenutzt.
     const old = this.late, before = this.building; this.late = [];
@@ -144,6 +149,16 @@ export class View {
       if (g.material === 2) this.reflect(sc);
       this.ready = true; this.hold = 2; this.ema = 16; this.onReady();
     });
+  }
+  /** Spiegelbild ohne Waffe und ohne alles, was im Wasser niemand vermisst */
+  private reflection(p: Planar, self?: THREE.Object3D) {
+    this.cam.updateMatrixWorld(); if (!p.needed(this.cam)) return; NAH.value = 0; p.draw(this.renderer, this.scene, this.cam, self ? [...this.heavy, this.gun.root, self] : [...this.heavy, this.gun.root]); NAH.value = 1;
+  }
+  /** Gewitter: ab und zu ein Blitz. Er hellt Wolken und Umgebung kurz auf, der Donner kommt später */
+  private weather(dt: number) {
+    const s = this.strike, b = this.bolt.value; if (!this.air.storm) return;
+    if (this.time > s.next) { const a = Math.random() * 6.283; s.t = 0; s.k = 0.5 + Math.random() * 0.5; s.next = this.time + 7 + Math.random() * 16; b.set(Math.cos(a) * 0.97, 0.24, Math.sin(a) * 0.97, 0); const far = 1 - s.k; window.setTimeout(() => this.onThunder(far), 400 + far * 4500); }
+    if (s.t < 1.2 || b.w > 0) { s.t += dt; b.w = s.t > 1.2 ? 0 : s.k * this.flash * Math.exp(-s.t * 5) * (s.t > 0.1 && s.t < 0.16 ? 0.35 : 1); this.hemi.intensity = this.ambient * (1 + b.w * 0.9); }
   }
   private gone = false; private taking = false;
   /** Ultra: Spiegelungen zeigen die echte Umgebung der Map statt nur den Himmel */
@@ -233,17 +248,19 @@ export class View {
       this.post!.part = Math.max(0.5, this.dyn * (1 - 0.2 * this.turn)); tm.bodies = this.bodies; this.post!.odd = (this.n % 2 === 0) !== !!this.water;
     }
     this.time += dt; this.clock.value = this.time; this.sky.material.uniforms.time.value = this.time;
+    for (const f of this.map!.far) f.o.visible = f.c.distanceTo(this.cam.position) * this.cam.fov / 75 < f.r;
     for (const s of this.map!.spin) s.o.rotation.z += s.speed * dt;
     if (this.water) { if (this.gfx.water === 2) ((this.water as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.time.value = this.time; else this.waves?.offset.set(this.time * 0.02, this.time * 0.013); }
-    this.snow?.update(this.time, this.cam, this.ph);
+    this.clouds?.update(this.time); this.fall?.update(this.time, this.cam, this.ph); this.nass.value.x = this.time; if (this.halo) (this.halo.material as THREE.ShaderMaterial).uniforms.px.value = this.ph * (tm ? this.post!.part : 1); this.weather(dt);
     this.fx.update(dt * slow); this.renderer.info.reset();
     if (this.patch) { const l = this.movers; for (const q of this.map!.spin) { if (!q.o.userData.r) continue; const p = q.o.getWorldPosition(new THREE.Vector3()); l.push({ x: p.x, y: p.y, z: p.z, r: q.o.userData.r }); } if (this.light.shadow.map) this.patch.update(this.scene, l); }
     this.movers = []; this.n++;
-    if (this.mirror && (!tm || this.n < 3 || this.n % 2 === 0)) { const m = this.mirror, gun = this.gun.root.visible; this.cam.updateMatrixWorld(); for (const o of m.hide) o.visible = false; this.gun.root.visible = false; NAH.value = 0; m.r.onBeforeRender(this.renderer, this.scene, this.cam, m.r.geometry, m.r.material as THREE.Material, null as never); NAH.value = 1; for (const o of m.hide) o.visible = true; this.gun.root.visible = gun; }
+    // Bodenspiegel und Wasserspiegel wechseln sich ab, so kommt nie beides in ein Bild. Dazwischen wird das alte Spiegelbild an seiner Stelle abgelesen
+    if (this.mirror && (this.n < 3 || this.n % (this.gfx.mirror === 2 ? 2 : 4) === 0)) this.reflection(this.mirror);
     if (this.gfx.shadows) this.light.shadow.radius = this.time;
     this.reflectWater?.();
     if (this.post) {
-      const p = this.post, c = this.cam.position, l = this.gfx.lights && this.flash > 0 ? this.fx.sparks.glows : []; p.pic = this.pic; p.dt = dt; p.aim = this.gun.root.visible ? this.gun.aim : 0;
+      const p = this.post, c = this.cam.position, l = this.gfx.lights && this.flash > 0 ? this.fx.sparks.glows : []; p.pic = this.pic; p.dt = dt; p.time = this.time; p.aim = this.gun.root.visible ? this.gun.aim : 0;
       p.glows = l.length > GLOWS ? [...l].sort((a, b) => b.now / (4 + c.distanceToSquared(b as unknown as THREE.Vector3)) - a.now / (4 + c.distanceToSquared(a as unknown as THREE.Vector3))).slice(0, GLOWS) : l; p.flash = this.flash;
       if (this.pic.dof && p.aim > 0 && this.ray) { const d = this.cam.getWorldDirection(new THREE.Vector3()); p.focus += (Math.max(3, this.ray(c.x, c.y, c.z, d.x, d.y, d.z, 90).t) - p.focus) * (1 - Math.exp(-dt * 10)); }
     }
@@ -252,7 +269,7 @@ export class View {
   }
 
   private clear() {
-    this.doll = null; this.snow?.dispose(); this.snow = null; this.patch?.dispose(); this.patch = null; this.seen?.dispose(); this.seen = null; this.reflectWater = null; this.lastPos.clear(); this.bodies = []; this.movers = []; this.post?.dispose(); this.post = null; this.sharp?.dispose(); this.sharp = null; this.map?.dispose(); this.map = null; this.fx?.dispose(); this.env?.dispose(); this.env = null; this.waves?.dispose(); this.waves = null; this.shore?.dispose(); this.shore = null; this.mirror?.r.dispose(); this.mirror?.r.geometry.dispose(); this.mirror = null; this.water = null; this.figs.clear(); this.light?.dispose();
+    this.doll = null; this.fall?.dispose(); this.fall = null; this.halo = null; this.clouds?.dispose(); this.clouds = null; this.heavy = []; this.patch?.dispose(); this.patch = null; this.seen?.dispose(); this.seen = null; this.reflectWater = null; this.lastPos.clear(); this.bodies = []; this.movers = []; this.post?.dispose(); this.post = null; this.sharp?.dispose(); this.sharp = null; this.map?.dispose(); this.map = null; this.fx?.dispose(); this.env?.dispose(); this.env = null; this.waves?.dispose(); this.waves = null; this.shore?.dispose(); this.shore = null; this.mirror?.dispose(); this.mirror = null; this.pool?.dispose(); this.pool = null; this.water = null; this.figs.clear(); this.light?.dispose();
     if (this.gun) this.cam.remove(this.gun.root);
     this.scene?.traverse((o) => { const m = o as THREE.Mesh; if ((m as THREE.SkinnedMesh).isSkinnedMesh) (m as THREE.SkinnedMesh).skeleton.dispose(); if (m.isMesh) { m.geometry.dispose(); if (m.material && !Array.isArray(m.material)) this.late.push(m.material); } });
   }

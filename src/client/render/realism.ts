@@ -22,7 +22,14 @@ export function noiseMap(): THREE.DataTexture {
 /** 0, solange eine Spiegelung gezeichnet wird: dort ist das Relief zu klein, um es zu sehen */
 export const NAH = { value: 1 };
 
-export interface Mirror { tex: { value: THREE.Texture | null }; mat: { value: THREE.Matrix4 } }
+/** Spiegelbild der Szene an der Bodenhöhe y, siehe spiegel.ts */
+export interface Mirror { tex: { value: THREE.Texture | null }; mat: { value: THREE.Matrix4 }; y: number }
+/** value: Zeit, Regen von 0 bis 1 und Breite der Dachkarte. roof: Höhe des Dachs über jedem Punkt */
+export interface Drops { value: THREE.Vector3; roof: { value: THREE.Texture | null } }
+/** Glatte Böden glänzen auch trocken */
+const POLISH: Partial<Record<Mat, number>> = { kachel: 0.5, platte: 0.42, eis: 0.7 };
+const polishOf = (m: Mat, clean: boolean) => POLISH[m] ?? (clean && m === 'stahl' ? 0.4 : 0);
+export const shiny = (m: string, wet: number, clean = false) => wet > 0.3 || !!polishOf(m as Mat, clean);
 
 /** rust: Rostneigung, wear: Farbe der abgestoßenen Kante, bevel: Rundung in m, grime: Schmutz am Fuß */
 const KIND: Record<Mat, { rust: number; wear: [number, number, number]; metal: number; bevel: number; grime: number; macro: number }> = {
@@ -42,7 +49,9 @@ const KIND: Record<Mat, { rust: number; wear: [number, number, number]; metal: n
   eis: { rust: 0, wear: [0.8, 0.9, 0.95], metal: 0, bevel: 0, grime: 0, macro: 0.3 },
   leucht: { rust: 0, wear: [1, 1, 1], metal: 0, bevel: 0, grime: 0, macro: 0 },
 };
-const f = (n: number) => n.toFixed(4), v3 = (a: number[]) => `vec3(${a.map(f).join(',')})`;
+/** Zahl für den Shader. Negative in Klammern, sonst wird aus `y-${f(-1)}` ein `--` und der Boden schwarz. */
+export const f = (n: number) => (n < 0 ? `(${n.toFixed(4)})` : n.toFixed(4));
+const v3 = (a: number[]) => `vec3(${a.map(f).join(',')})`;
 
 const VERT = (extra: string, set: string) => (s: string) => s
   .replace('#include <common>', `#include <common>\n varying vec3 vWp,vWn; ${extra}`)
@@ -70,16 +79,20 @@ const relief = (level: 1 | 2, deep: number, far: number, bias: number, sun: THRE
     `, use: (s: string) => { for (const [c, t, u] of [['map_fragment', 'map', 'vMapUv'], ['roughnessmap_fragment', 'roughnessMap', 'vRoughnessMapUv'], ['normal_fragment_maps', 'normalMap', 'vNormalMapUv']]) s = s.replace(`#include <${c}>`, THREE.ShaderChunk[c as 'map_fragment'].replace(`texture2D( ${t}, ${u} )`, `texture2D( ${t}, pUv, ${bias.toFixed(2)} )`)); return s; } }; };
 
 /** Karte: Flächen mit bekanntem Abstand zu ihren vier Kanten (Attribut `edge`, +50 heißt: Kante liegt an etwas an). */
-export function wearMap(m: THREE.MeshStandardMaterial, kind: Mat, noise: THREE.Texture, high: boolean, wet: number, mirror: Mirror | null, bias = 0, clean = false, level: 0 | 1 | 2 = 0, sun = new THREE.Vector3(0, 1, 0)) {
+export function wearMap(m: THREE.MeshStandardMaterial, kind: Mat, noise: THREE.Texture, high: boolean, wet: number, mirror: Mirror | null, bias = 0, clean = false, level: 0 | 1 | 2 = 0, sun = new THREE.Vector3(0, 1, 0), drops: Drops | null = null) {
+  const polish = mirror ? polishOf(kind, clean) : 0, tex = !!m.roughnessMap; if (!wet) drops = null; if (!wet && !polish) mirror = null;
   const deep = m.roughnessMap && level ? DEEP[kind] : 0, rel = deep ? relief(level as 1 | 2, deep, level === 2 ? 20 : 9, bias, sun) : null;
   const k = clean ? { ...KIND[kind], rust: 0 } : KIND[kind], coat = (m as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial;
-  m.customProgramCacheKey = () => ['karte', kind, high, wet, !!mirror, bias, clean, deep ? level + sun.toArray().map((n) => n.toFixed(4)).join() : 0].join();
+  m.customProgramCacheKey = () => ['karte', kind, high, wet, mirror?.y, !!drops, tex, bias, clean, deep ? level + sun.toArray().map((n) => n.toFixed(4)).join() : 0].join();
   m.onBeforeCompile = (s) => {
-    s.uniforms.tN = { value: noise }; s.uniforms.nah = NAH; if (mirror) { s.uniforms.tMir = mirror.tex; s.uniforms.mMir = mirror.mat; }
+    s.uniforms.tN = { value: noise }; s.uniforms.nah = NAH; if (mirror) { s.uniforms.tMir = mirror.tex; s.uniforms.mMir = mirror.mat; } if (drops) { s.uniforms.nass = drops; s.uniforms.tDach = drops.roof; }
     s.vertexShader = VERT('attribute vec4 edge; varying vec4 vE;', 'vE=edge;')(s.vertexShader);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vWp,vWn; varying vec4 vE; uniform sampler2D tN; uniform float nah; ${mirror ? 'uniform sampler2D tMir; uniform mat4 mMir;' : ''}
+        ${drops ? `uniform vec3 nass; uniform highp sampler2D tDach;
+        // Regenringe: in jedem Feld läuft ein Tropfen auseinander, immer an einer anderen Stelle
+        vec2 ringe(vec2 p,float t){ vec2 i=floor(p), h=fract(sin(vec2(dot(i,vec2(127.1,311.7)),dot(i,vec2(269.5,183.3))))*43758.5453); t+=h.x; float a=fract(t); h=fract(h*(17.+floor(t))); vec2 d=fract(p)-.5-(h-.5)*.5; float l=length(d)+1e-4, q=(l-a*.42)*34.; return d/l*sin(q)*exp(-q*q*.12)*(1.-a); }` : ''}
         float rust=0.,bare=0.,wet=0.,damp=0.;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 an=abs(vWn); float flat_=smoothstep(.6,.75,vWn.y), wall=1.-smoothstep(.3,.6,an.y);
@@ -89,7 +102,7 @@ export function wearMap(m: THREE.MeshStandardMaterial, kind: Mat, noise: THREE.T
         diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),diffuseColor.rgb,${kind === 'fels' ? '.62' : '.96'})${kind === 'fels' ? '*1.45' : ''};
         diffuseColor.rgb*=1.+((n1.r*.6+n2.g*.4)-.5)*${f(k.macro * 1.3)};
         diffuseColor.rgb*=mix(vec3(1.05,1.,.93),vec3(.95,1.,1.05),n1.a);
-        float streak=smoothstep(.5,.8,texture2D(tN,vec2(q.x*.33,q.y*.018)).g)*wall*exp(-fromTop*.45);
+        float streak=wall>0.&&fromTop<9.?smoothstep(.5,.8,textureLod(tN,vec2(q.x*.33,q.y*.018),max(0.,log2(vViewPosition.z*.3))).g)*wall*exp(-fromTop*.45):0.;
         float dirt=wall*smoothstep(1.1,0.,foot+(n2.r-.5)*1.3)+streak*.55;
         diffuseColor.rgb*=mix(vec3(1.),vec3(.4,.34,.27),clamp(dirt,0.,1.)*${f(k.grime)});
         bare=smoothstep(${f(k.bevel * 1.1)},0.,ed)*smoothstep(.45,.7,n2.g*.6+n2.b*.4)*step(.001,${f(k.bevel)});
@@ -100,11 +113,12 @@ export function wearMap(m: THREE.MeshStandardMaterial, kind: Mat, noise: THREE.T
         ${k.rust ? 'diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.085,.032,.016),vec3(.34,.13,.045),n2.b*.6+n2.g*.4),rust);' : ''}
         ${wet ? `float low=n1.g*.7+n2.r*.3+(.45-sampledDiffuseColor.r)*.12;
         damp=smoothstep(${f(0.64 - wet * 0.13)},${f(0.73 - wet * 0.13)},low)*flat_; wet=smoothstep(${f(0.72 - wet * 0.13)},${f(0.76 - wet * 0.13)},low)*flat_;
-        diffuseColor.rgb*=1.-damp*.45; diffuseColor.rgb*=1.-wet*.3;` : ''}`)
+        ${drops ? '{ float dach=textureLod(tDach,(vWp.xz+(n2.rb-.5)*.9)/nass.z+.5,0.).r, frei=smoothstep(.6,.2,dach-vWp.y); damp*=frei; wet*=frei; } // Unter Dächern bleibt es trocken' : ''}
+        diffuseColor.rgb*=1.-damp*.34; diffuseColor.rgb*=1.-wet*.25;` : ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor=clamp(roughnessFactor*(.8+.4*n2.g)+(n2.b-.5)*.12,.05,1.); roughnessFactor=mix(roughnessFactor,.92,rust);
         ${k.metal ? 'roughnessFactor=mix(roughnessFactor,.38,bare*(1.-rust));' : ''} roughnessFactor=mix(roughnessFactor,.42,damp*.8); roughnessFactor=mix(roughnessFactor,.035,wet);`)
-      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n metalnessFactor=mix(metalnessFactor,${f(k.metal)},bare*.8)*(1.-rust);`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n metalnessFactor=mix(metalnessFactor,${f(k.metal)},bare*.8)*(1.-rust); ${tex ? 'metalnessFactor=max(metalnessFactor,texelRoughness.a*(1.-rust)*(1.-wet));' : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 fn=normalize(vNormal), px=dFdx(-vViewPosition), py=dFdy(-vViewPosition), r1=cross(py,fn), r2=cross(fn,px); float det=dot(px,r1); det=abs(det)<1e-9?1e-9:det;
           ${high ? `if(vViewPosition.z<26.){ vec3 ax=an.y>.6?vec3(1,0,0):(an.x>an.z?vec3(0,0,1):vec3(1,0,0)), ay=an.y>.6?vec3(0,0,1):vec3(0,1,0); vec2 u=q*1.1, d=vec2(.004,0.);
@@ -112,12 +126,17 @@ export function wearMap(m: THREE.MeshStandardMaterial, kind: Mat, noise: THREE.T
           normal=normalize(normal-mat3(viewMatrix)*(ax*dot(hx,w2)+ay*dot(hy,w2))*(1.-smoothstep(12.,26.,vViewPosition.z))*(1.-wet)); }` : ''}
           ${k.bevel ? `vec4 b=1.-smoothstep(0.,${f(k.bevel)},vE); vec3 gx=(r1*dFdx(vE.x)+r2*dFdy(vE.x))/det, gz=(r1*dFdx(vE.z)+r2*dFdy(vE.z))/det;
           normal=normalize(normal-gx*(b.x-b.y)*.9-gz*(b.z-b.w)*.9);` : ''}
-          normal=normalize(mix(normal,fn,wet*.97)); }`)
+          normal=normalize(mix(normal,fn,wet*.97));
+          ${drops ? 'if(nass.y>0.&&wet>.05&&nah>.5&&vViewPosition.z<15.){ vec2 rg=(ringe(vWp.xz*2.6,nass.x*1.7)+ringe(vWp.zx*3.7+5.,nass.x*2.1)*.7)*wet*nass.y*smoothstep(15.,8.,vViewPosition.z)*.3; normal=normalize(normal+mat3(viewMatrix)*vec3(rg.x,0.,rg.y)); }' : ''} }`)
+      .replace('#include <emissivemap_fragment>', kind === 'leucht' ? 'totalEmissiveRadiance+=vColor.rgb*.8;' : '#include <emissivemap_fragment>')
       .replace('#include <clearcoat_normal_fragment_maps>', coat ? 'clearcoatNormal=normal;' : '')
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n ${coat ? 'material.clearcoat*=(1.-rust)*(1.-bare)*(1.-clamp(dirt,0.,1.)*.7);' : ''}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        ${mirror ? `if(wet>.01){ vec4 mc=mMir*vec4(vWp,1.); vec2 rip=(n2.rg-.5)*.012; float fr=.03+.97*pow(1.-saturate(dot(normal,normalize(vViewPosition))),5.);
-          reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,texture2D(tMir,mc.xy/mc.w+rip).rgb*min(1.,fr*1.35+.05),wet); }` : ''}`);
+        ${tex ? `{ float cav=mix(texelRoughness.r,1.,wet); reflectedLight.indirectDiffuse*=cav; reflectedLight.indirectSpecular*=cav; reflectedLight.directDiffuse*=mix(1.,cav,.45); }` : ''}
+        ${mirror ? `{ float mk=max(wet,max(damp*.5,${f(polish)}*flat_*(1.-rust)))*smoothstep(.09,.05,abs(vWp.y-${f(mirror.y)})); if(mk>.01){
+          // Glatt heißt scharfes Spiegelbild, rau heißt eine unschärfere Stufe davon
+          vec4 mc=mMir*vec4(vWp,1.); vec2 rip=(normal-normalize(vNormal)).xy*vec2(.11,.16)+(n2.rg-.5)*.003; float matt=1.-max(wet,${f(polish * 0.9)}), fr=.04+.96*pow(1.-saturate(dot(normal,normalize(vViewPosition))),5.)*(1.-.55*matt);
+          reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,textureLod(tMir,mc.xy/mc.w+rip,matt*3.6+.6).rgb*min(1.,fr*1.3+.04),mk); } }` : ''}`);
     if (rel) { s.fragmentShader = rel.use(s.fragmentShader.replace('#include <map_fragment>', rel.head + '#include <map_fragment>').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directDiffuse*=pSh; reflectedLight.directSpecular*=pSh;')); } else s.fragmentShader = sharpen(s.fragmentShader, bias);
   };
 }

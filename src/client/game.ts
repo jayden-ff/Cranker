@@ -100,7 +100,7 @@ export class Game {
   }
   /** Eine Hülse fliegt aus dem Auswurffenster */
   private shell(out: number, size: number, color = 0xd9a441) { this.sound.casing(color === 0xc8371f); const m = this.move, [ex, , ez] = dirFrom(this.input.yaw - Math.PI / 2, 0), p = this.view.gun.spot(this.spot, this.view.cam, true, 0.5); this.view.fx.eject(p.x, p.y, p.z, m.vx + ex * (out + Math.random() * 0.8), 2.2 + Math.random(), m.vz + ez * (out + Math.random() * 0.8), color, size); }
-  close() { this.closed = true; this.sound.air(null); this.sound.pulse(0, 0); this.stopReel(); removeEventListener('keydown', this.onKey, true); this.hud.cards(null, [], 0, false, this.pick); this.hud.link(null); this.feats.close(); this.conn.close(); }
+  close() { this.closed = true; this.sound.air(null); this.sound.rain(0); this.sound.pulse(0, 0); this.stopReel(); removeEventListener('keydown', this.onKey, true); this.hud.cards(null, [], 0, false, this.pick); this.hud.link(null); this.feats.close(); this.conn.close(); }
   loadout(p: number, look: number, kits: number[]) { this.say({ t: 'loadout', primary: p, look, kits }); }
 
   /** Killcam an- oder ausschalten */
@@ -120,7 +120,7 @@ export class Game {
   private load(map: MapId, mode: ModeId) {
     this.stopReel(); this.top = null; this.overT = 99; this.ghost = null;
     this.map = getMap(map); this.world = new World(this.map.solids, ...this.map.area); this.doors = -1; this.spotAt = -1; if (this.map.story) this.world.close(closedDoors(this.map.story, 0)); this.mode = mode; this.snaps = []; this.pending = []; this.out = []; this.views = []; this.pace.reset(); this.idle = false; this.folk = null; this.dealt.clear();
-    this.view.load(this.map, this.world, gfxOf(this.s)); this.steps.clear(); this.sound.air(map, this.s.time === 'nacht'); this.cues(); this.onLoad();
+    this.view.load(this.map, this.world, gfxOf(this.s)); this.steps.clear(); this.sound.air(map, this.s.time === 'nacht'); this.sound.rain(this.view.air.rain); this.cues(); this.onLoad();
   }
 
   private msg(m: ServerMsg) {
