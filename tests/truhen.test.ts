@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/shared/collision';
-import { getMap, MAP_IDS, mapFor } from '../src/shared/maps';
+import { newMove, stepMove } from '../src/shared/movement';
+import { getMap, MAP_IDS, mapFor, mapsFor, type MapId } from '../src/shared/maps';
 import { Nav } from '../src/shared/nav';
 import type { GameEvent } from '../src/shared/protocol';
 import type { Saved } from '../src/shared/lobby';
@@ -11,7 +12,7 @@ import { KNIFE } from '../src/shared/weapons';
 import { FRONT, isOpen, Loot, toDrop, zoneAt, type LastState, DROP } from '../src/shared/truhen';
 
 type Mode = 'skyblock' | 'royale';
-const room = (mode: Mode, fill = 1, saved?: Saved) => new Room({ id: 'T', mode, map: 'hafen', fill, botSkill: 0.4, rotate: false, seed: 7 }, saved);
+const open = (mode: Mode, fill = 1, saved?: Saved, map: MapId = 'hafen') => new Room({ id: 'T', mode, map, fill, botSkill: 0.4, rotate: false, seed: 7 }, saved);
 const party = (r: Room) => (r as unknown as { party: Rules }).party;
 const last = (r: Room) => party(r).state!().last as LastState;
 const guns = (p: Player) => p.gun.weapons.filter((w) => w >= 0 && w !== KNIFE);
@@ -22,12 +23,18 @@ const put = (p: { move: { x: number; y: number; z: number; vx: number; vy: numbe
 const front = (c: { x: number; y: number; z: number; rot: number }) => ({ x: c.x + FRONT[c.rot & 3][0] * 1.3, y: c.y, z: c.z + FRONT[c.rot & 3][1] * 1.3 });
 const use = (r: Room, id: number, i: number) => r.receive(id, JSON.stringify({ t: 'use', i }));
 
-describe.each(['skyblock', 'royale'] as const)('%s', (mode) => {
-  const def = mapFor(mode, 'hafen'), map = getMap(def);
+describe.each((['skyblock', 'royale'] as const).flatMap((mode) => mapsFor(mode).map((def) => [mode, def] as const)))('%s / %s', (mode, def) => {
+  const map = getMap(def), room = (m: Mode, fill = 1, saved?: Saved) => open(m, fill, saved, def);
   it('hat eine eigene Map, die in keinem anderen Modus auftaucht', () => { expect(MAP_IDS).not.toContain(def); expect(map.chests!.length).toBeGreaterThan(30); expect(new Set(map.chests!.map((c) => c.tier)).size).toBe(3); });
   it('hat nur Truhen, an die man herankommt', () => {
     const w = new World(map.solids, ...map.area), nav = new Nav(w, map.killY, true);
     for (const c of map.chests!) { const f = front(c); expect(Math.abs(w.floor(f.x, f.y + 0.3, f.z) - c.y), `Boden vor ${c.x},${c.z}`).toBeLessThan(0.6); expect(nav.nearest(f.x, f.y, f.z), `Weg zu ${c.x},${c.z}`).toBeGreaterThanOrEqual(0); }
+  });
+  // Battle Royale beginnt am Gleitschirm in der Luft, dort gibt es noch keinen Weg
+  it('hat Sprungfelder und Startpunkte, von denen man überall hinkommt', () => {
+    const w = new World(map.solids, ...map.area), nav = new Nav(w, map.killY, true), main = new Set(nav.main);
+    for (const s of map.spawns) { expect(w.free(s.x, s.y + 0.02, s.z, 1.8), `Start ${s.x},${s.z}`).toBe(true); if (mode === 'skyblock') expect(main.has(nav.nearest(s.x, s.y, s.z)), `Start ${s.x},${s.z}`).toBe(true); }
+    for (const s of map.solids) if (s.pad) { const x = (s.x0 + s.x1) / 2, z = (s.z0 + s.z1) / 2, m = newMove(x, s.y1, z); m.grounded = true; do stepMove(m, { seq: 0, buttons: 0, yaw: 0, pitch: 0, slot: 0, viewTick: 0 }, w, 1); while (!m.grounded && m.y > map.killY); expect(m.grounded, `Sprungfeld ${x},${z}`).toBe(true); expect(Math.hypot(m.x - x, m.z - z), `Sprungfeld ${x},${z}`).toBeGreaterThan(6); }
   });
   it('startet mit Messer, Truhe füllt die Hände', () => {
     const r = room(mode), { p } = guest(r), q = guest(r, 'Bea').p; run(r, 1); expect(p.gun.weapons).toEqual([KNIFE, -1]);
@@ -64,4 +71,14 @@ describe.each(['skyblock', 'royale'] as const)('%s', (mode) => {
     console.log(mode, 'Runde', Math.round(t / SERVER_HZ), 's, bewaffnet', armed, 'Abschüsse', kills); expect(kills).toBeGreaterThan(3);
     expect(armed).toBeGreaterThan(5); expect(r.over).toBeTruthy();
   }, 60000);
+});
+
+describe('Auswahl der Skyblock-Maps', () => {
+  const list = mapsFor('skyblock');
+  it('läuft auf der gewählten Map, sonst auf der ersten', () => { for (const m of list) expect(mapFor('skyblock', m)).toBe(m); expect(mapFor('skyblock', 'hafen')).toBe(list[0]); expect(mapFor('ffa', list[1])).toBe(MAP_IDS[0]); });
+  it('wechselt nach der Runde weiter und lässt in öffentlichen Räumen nur über Skyblock-Maps abstimmen', () => {
+    const r = new Room({ id: 'T', mode: 'skyblock', map: list[0], fill: 1, botSkill: 0.4, rotate: true, open: true, seed: 7 }), seen = new Set<string>();
+    for (let i = 0; i < list.length; i++) { const v = (r.lobby.open(), r.lobby.votes); expect(v.length).toBe(4); expect(new Set(v.map((c) => c.map)).size).toBe(4); for (const c of v) { expect(c.mode).toBe('skyblock'); expect(list).toContain(c.map); } seen.add(v[0].map); r.start('skyblock', v[0].map); }
+    expect(seen.size).toBe(list.length);
+  });
 });

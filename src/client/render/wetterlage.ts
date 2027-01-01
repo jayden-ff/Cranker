@@ -14,7 +14,7 @@ const AIRS: Record<Kind, Partial<Air>> = {
 };
 /** Welches Wetter zu einer Map passt. Das erste ist ihr eigenes, schönes Wetter kommt am häufigsten dran */
 const POOL: Record<string, Kind[]> = {
-  himmelsinseln: ['klar'], weitesland: ['klar', 'regen', 'klar', 'gewitter', 'nebel'],
+  himmelsinseln: ['klar'], vulkaninseln: ['klar'], schneeinseln: ['klar'], luftschiffe: ['klar'], pilzinseln: ['klar'], weitesland: ['klar', 'regen', 'klar', 'gewitter', 'nebel'],
   marktplatz: ['klar', 'regen', 'klar', 'nebel'], hafen: ['klar', 'regen', 'klar', 'gewitter', 'nebel'], freizeitpark: ['klar', 'regen', 'klar'], dschungel: ['klar', 'regen', 'nebel'], canyon: ['klar', 'sturm', 'klar'],
   freibad: ['klar', 'klar', 'regen'], daecher: ['klar', 'gewitter', 'klar', 'regen'], winterdorf: ['schnee', 'klar', 'nebel'], bahnhof: ['regen', 'klar', 'gewitter', 'nebel'], burg: ['klar', 'nebel', 'gewitter'], insel: ['klar', 'regen', 'klar', 'gewitter'], bergwerk: ['klar', 'sturm', 'nebel'],
 };

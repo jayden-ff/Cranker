@@ -1,5 +1,5 @@
 import type { KoopState } from './koop';
-import { MAP_IDS, OWN_MAP, isMap, mapFor, type MapId } from './maps';
+import { MAP_IDS, isMap, mapFor, mapsFor, type MapId } from './maps';
 import { clamp } from './math';
 import { isHorde, isMode, isSolo, MODES, MODE_IDS, type ModeId } from './modes';
 import type { ClientMsg, RoomInfo } from './protocol';
@@ -51,9 +51,9 @@ export class Lobby {
       const here = map.id as MapId, next = MAP_IDS[(i + 1) % MAP_IDS.length], rest = mix(MODE_IDS.filter((m) => isSolo(m) && m !== mode && m !== 'tag'));
       this.votes = [{ mode, map: here }, ...(mode === 'tag' ? [] : [{ mode, map: next }]), ...rest.map((m) => ({ mode: m, map: here }))].slice(0, 4); this.ballots.clear(); this.dirty = true; return;
     }
-    const same: Choice = { mode, map: opt.rotate && !isHorde(mode) && !OWN_MAP[mode] ? MAP_IDS[(i + 1) % MAP_IDS.length] : (map.id as MapId) }, maps = mix(MAP_IDS.filter((m) => m !== same.map));
+    const own = mapsFor(mode), same: Choice = { mode, map: opt.rotate && !isHorde(mode) ? own[(own.indexOf(map.id as MapId) + 1) % own.length] : (map.id as MapId) }, other = (m: ModeId) => mix(mapsFor(m).filter((q) => q !== same.map)), maps = other(mode);
     // Wer öffentlich spielt, hat sich seinen Modus ausgesucht: dort geht es nur um die Map
-    this.votes = [same, ...(opt.open ? (OWN_MAP[mode] ? [] : maps.slice(0, 3)).map((m) => ({ mode, map: m })) : mix(MODE_IDS.filter((m) => m !== mode && !isSolo(m))).slice(0, 3).map((m, k) => ({ mode: m, map: mapFor(m, maps[k]) })))];
+    this.votes = [same, ...(opt.open ? maps.slice(0, 3).map((m) => ({ mode, map: m })) : mix(MODE_IDS.filter((m) => m !== mode && !isSolo(m))).slice(0, 3).map((m, k) => { const l = other(m); return { mode: m, map: l[k % l.length] ?? mapFor(m, same.map) }; }))];
     this.ballots.clear(); this.dirty = true;
   }
   private vote(p: Player, i: number) {

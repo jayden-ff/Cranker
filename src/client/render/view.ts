@@ -150,7 +150,8 @@ export class View {
     this.chests = def.chests ? new ChestProps(def.chests, this.figMat, g.shadows > 1, g.bloom ? 2.2 : 1.15) : null; if (this.chests) sc.add(this.chests.group);
     this.koop = new KoopProps(this.figMat, g.shadows > 0, g.bloom ? 2.2 : 1.15); sc.add(this.koop.group);
     this.lava = lavaMesh(sc.fog as THREE.Fog); sc.add(this.lava);
-    this.post = View.wantsPost(g) ? new Post(r, g, l.sun, l.sunColor, l.skyHorizon, sun, l.water?.y ?? (l.mist !== undefined ? -6 : 0), air, this.noise, moodOf(def.id, air)) : null; r.autoClear = true;
+    this.sea = l.lava === undefined ? null : lavaMesh(sc.fog as THREE.Fog, 900, 0.11); if (this.sea) { this.sea.visible = true; this.sea.position.y = l.lava!; sc.add(this.sea); }
+    this.post = View.wantsPost(g) ? new Post(r, g, l.sun, l.sunColor, l.skyHorizon, sun, l.water?.y ?? (l.mist !== undefined || l.lava !== undefined ? -6 : 0), air, this.noise, moodOf(def.id, air)) : null; r.autoClear = true;
     this.sharp = !this.post && !this.antialias && g.sharp && g.scale < 1.5 ? new Sharp() : null;
     this.patch = g.shadows > 1 ? new ShadowPatch(r, sun, g.soft > 0) : null;
     sunShadows(sc, sun, g, !l.planet && !l.stars && air.cover < 0.8, this.patch?.grob ?? { value: UNKLAR }); if (this.post && this.patch) this.post.grob = this.patch.grob; this.ray = (...a) => world.ray(...a); this.look(this.pic, this.flash);
@@ -201,6 +202,8 @@ export class View {
     p.position.set(o.x, o.y, o.z).sub(new THREE.Vector3(0, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2).applyEuler(p.rotation)); return b.max.z - b.min.z;
   }
 
+  /** Lavameer tief unter der Map */
+  private sea: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> | null = null;
   private lava!: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   /** eigene Figur von außen (als Gegenstand): ohne Namensschild */ self = -1;
   /** Generator, Roboter, Kanister und Hubschrauber der Koop-Modi */ koop!: KoopProps;
@@ -211,7 +214,7 @@ export class View {
     // Der große Kreis ist von weitem nur ein Hauch und wird deutlich, wenn man nah dran oder draußen ist
     const gap = r - Math.hypot(this.cam.position.x - o.x, this.cam.position.z - o.z); (this.ring.material as THREE.MeshBasicMaterial).opacity = big ? 0.24 + 0.42 * Math.max(0, 1 - Math.max(0, gap) / 30) : 0.4;
   }
-  setLava(y: number | null) { this.lava.visible = y !== null; if (y !== null) { this.lava.position.y = y; this.lava.material.uniforms.time.value = this.time; } }
+  setLava(y: number | null) { if (this.sea) this.sea.material.uniforms.time.value = this.time * 0.4; this.lava.visible = y !== null; if (y !== null) { this.lava.position.y = y; this.lava.material.uniforms.time.value = this.time; } }
   setZone(z: { x: number; y: number; z: number; r: number } | null, color: number) { this.zone.visible = !!z; if (z) { this.zone.position.set(z.x, z.y + 0.6, z.z); this.zone.scale.set(z.r, 1.2, z.r); (this.zone.material as THREE.MeshBasicMaterial).color.set(color); } }
 
   players(list: RemoteState[], info: Map<number, PlayerInfo>, team: number, dt: number) {

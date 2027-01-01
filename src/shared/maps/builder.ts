@@ -10,7 +10,7 @@ export interface Decor {
   kind: 'chimney' | 'pipe' | 'lamp' | 'tree' | 'sign' | 'window' | 'crane' | 'tank' | 'flag' | 'ship' | 'tanne' | 'gleis' | 'lok'
     | 'dach' | 'markise' | 'girlande' | 'lichterkette' | 'neon' | 'lichter' | 'riesenrad' | 'zelt' | 'schiene' | 'rutsche' | 'achterbahn' | 'kaktus' | 'palme' | 'urwaldbaum' | 'ranke' | 'farn'
     | 'schirm' | 'liege' | 'schuessel' | 'antenne' | 'luefter' | 'reaktor' | 'wasserturm' | 'brunnen'
-    | 'fackel' | 'banner' | 'truhe' | 'windrad' | 'plane' | 'katapult' | 'wasserfall' | 'segel';
+    | 'fackel' | 'banner' | 'truhe' | 'windrad' | 'plane' | 'katapult' | 'wasserfall' | 'segel' | 'ballon' | 'pilz';
   x: number; y: number; z: number;
   /** Drehung um y in Vierteln */
   rot?: number;
@@ -41,6 +41,8 @@ export interface MapLook {
   planet?: { dir: [number, number, number]; r: number; color: number };
   /** Dunst in der Tiefe, für Maps mit Abgrund */
   mist?: number;
+  /** Lavameer in der Tiefe, auf dieser Höhe */
+  lava?: number;
   /** Schwebt: man sieht auch von unten dagegen, der Dunst liegt tiefer, Gras wächst auf jeder Höhe */
   float?: boolean;
   /** Wo es geregnet hat: 0 trocken, 1 viele Pfützen */

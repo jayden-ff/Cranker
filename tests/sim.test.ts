@@ -2,7 +2,7 @@ import { stormBots } from '../src/shared/koop';
 import { describe, expect, it } from 'vitest';
 import { World, type Solid } from '../src/shared/collision';
 import { Btn, type Cmd } from '../src/shared/constants';
-import { MAP_IDS, OWN_MAP } from '../src/shared/maps';
+import { MAP_IDS, OWN_MAPS } from '../src/shared/maps';
 import { isHorde, isSolo, GOLD, keyPoints, MAX_KEYS, MODE_IDS, MODES, INFECT_DELAY, type ModeId } from '../src/shared/modes';
 import { heightOf, newMove, stepMove, type MoveState } from '../src/shared/movement';
 import { decodeCmds, decodeSnap, encodeCmds, type ServerMsg } from '../src/shared/protocol';
@@ -52,7 +52,7 @@ describe('Movement', () => {
 });
 
 describe('Raum', () => {
-  it.each(MAP_IDS.flatMap((m) => MODE_IDS.filter((o) => !isHorde(o) && !isSolo(o) && MODES[o].group !== 'party' && (!OWN_MAP[o] || m === MAP_IDS[0])).map((o) => [m, o] as const)))('Bots spielen %s / %s ohne Fehler', (map, mode) => {
+  it.each(MAP_IDS.flatMap((m) => MODE_IDS.filter((o) => !isHorde(o) && !isSolo(o) && MODES[o].group !== 'party' && (!OWN_MAPS[o] || m === MAP_IDS[0])).map((o) => [m, o] as const)))('Bots spielen %s / %s ohne Fehler', (map, mode) => {
     const room = new Room({ id: 'T', map, mode, fill: 8, botSkill: 0.6, rotate: false, seed: 5 });
     let snap: ArrayBuffer | null = null; const falls = { n: 0 }; let kills = 0;
     room.join('Test', 0, null, (d) => {

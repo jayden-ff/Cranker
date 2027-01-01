@@ -16,7 +16,7 @@ export function skyline(map: MapDef) {
     const c = base.clone().lerp(fog, 0.5 + ring * 0.25 + r() * 0.08).getHex(), w = 9 + r() * 12;
     if (map.look.horizon === 'inseln') {
       // Ferne Inseln auf verschiedenen Höhen: grüne Kappe, darunter Fels, der spitz zuläuft
-      if (i % 2) continue; const y = -14 + r() * 30, q = w * (0.35 + r() * 0.5), D = d + 25 + ring * 40, X = Math.cos(a) * D, Z = Math.sin(a) * D, far = 0.28 + ring * 0.24, green = new THREE.Color(0x7fbf4d).lerp(fog, far).getHex(), rock = new THREE.Color(0x85808c).lerp(fog, far).getHex();
+      if (i % 2) continue; const y = -14 + r() * 30, q = w * (0.35 + r() * 0.5), D = d + 25 + ring * 40, X = Math.cos(a) * D, Z = Math.sin(a) * D, far = 0.28 + ring * 0.24, green = new THREE.Color(map.look.stars ? 0x3f6f62 : 0x7fbf4d).lerp(fog, far).getHex(), rock = new THREE.Color(map.look.stars ? 0x55527a : 0x85808c).lerp(fog, far).getHex();
       p.cyl(green, q, q * 0.96, 1.2, X, y, Z, 0, r() * 3, 0, 9).cyl(rock, q * 0.92, q * 0.5, q * 0.8, X, y - 0.6 - q * 0.4, Z, 0, r() * 3, 0, 8).cyl(rock, q * 0.48, q * 0.16, q * 0.5, X, y - 0.6 - q * 1.05, Z, 0, r() * 3, 0, 7); if (r() < 0.6) p.add(new THREE.IcosahedronGeometry(q * 0.3, 1), shade(green, 0.9), X + q * 0.2, y + q * 0.3, Z);
     } else if (map.look.horizon === 'wald') {
       const h = 9 + r() * 7 + ring * 7; for (let k = 0; k < 3; k++) p.add(new THREE.IcosahedronGeometry(w * (0.5 + r() * 0.3), 1), shade(c, 0.9 + r() * 0.2), x + (r() - 0.5) * w, h - 4 + r() * 4, z + (r() - 0.5) * w, r() * 3, r() * 3, 0, 1, 0.75, 1); p.box(c, w * 1.6, h, w * 0.6, x, h / 2 - 5, z, 0, -a + Math.PI / 2, 0);
@@ -117,16 +117,16 @@ export function waveNormals(size: number) {
 }
 
 /** Glühende Fläche für „Boden ist Lava“. Dunkle Schollen auf hellen Rissen, alles aus Rauschen gerechnet, ohne Textur. */
-export function lavaMesh(fog: THREE.Fog) {
+export function lavaMesh(fog: THREE.Fog, size = 320, grain = 0.42) {
   const m = new THREE.ShaderMaterial({
-    uniforms: { time: { value: 0 }, fogC: { value: fog.color }, fogN: { value: fog.near }, fogF: { value: fog.far } },
+    uniforms: { time: { value: 0 }, grain: { value: grain }, fogC: { value: fog.color }, fogN: { value: fog.near }, fogF: { value: fog.far } },
     vertexShader: 'varying vec3 w; void main() { vec4 p = modelMatrix * vec4(position, 1.0); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
-    fragmentShader: `varying vec3 w; uniform float time, fogN, fogF; uniform vec3 fogC;
+    fragmentShader: `varying vec3 w; uniform float time, fogN, fogF, grain; uniform vec3 fogC;
       vec2 h2(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
       float cells(vec2 p) { vec2 i = floor(p), f = fract(p); float a = 8.0, b = 8.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y), o = h2(i + g); o = 0.5 + 0.38 * sin(time * 0.5 + 6.28 * o); float d = length(g + o - f); if (d < a) { b = a; a = d; } else if (d < b) b = d; } return b - a; }
       void main() {
-        vec2 p = w.xz * 0.42 + vec2(sin(w.z * 0.21 + time * 0.3), cos(w.x * 0.19 + time * 0.24)) * 0.5;
-        float c = cells(p), f = cells(p * 2.7 + 3.0), crack = 1.0 - smoothstep(0.02, 0.34, c), fine = 1.0 - smoothstep(0.0, 0.3, f), pulse = 0.85 + 0.15 * sin(time * 1.7 + w.x * 0.3 + w.z * 0.2);
+        vec2 p = w.xz * grain + vec2(sin(w.z * grain * 0.5 + time * 0.3), cos(w.x * grain * 0.45 + time * 0.24)) * 0.5;
+        float c = cells(p), f = cells(p * 2.7 + 3.0), crack = 1.0 - smoothstep(0.02, grain > 0.3 ? 0.34 : 0.2, c), fine = 1.0 - smoothstep(0.0, 0.3, f), pulse = 0.85 + 0.15 * sin(time * 1.7 + w.x * 0.3 + w.z * 0.2);
         vec3 col = mix(vec3(0.16, 0.02, 0.008), vec3(0.55, 0.07, 0.012), fine * 0.7); col = mix(col, vec3(1.9, 0.5, 0.05), crack * pulse); col += vec3(1.2, 0.8, 0.2) * pow(crack, 6.0);
         col = mix(col, fogC, smoothstep(fogN, fogF, distance(w, cameraPosition)) * 0.8);
         gl_FragColor = vec4(col, 1.0);
@@ -134,5 +134,5 @@ export function lavaMesh(fog: THREE.Fog) {
         #include <colorspace_fragment>
       }`,
   });
-  const o = new THREE.Mesh(new THREE.PlaneGeometry(320, 320), m); o.rotation.x = -Math.PI / 2; o.visible = false; return o;
+  const o = new THREE.Mesh(new THREE.PlaneGeometry(size, size), m); o.rotation.x = -Math.PI / 2; o.visible = false; return o;
 }
