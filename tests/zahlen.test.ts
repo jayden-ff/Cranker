@@ -35,7 +35,7 @@ describe('Spielzahlen', () => {
 
 it('Bots bekommen alle wählbaren Waffen, schwache aber keine, die von selbst trifft', () => {
   const seen = (skill: number) => { const s = new Set<number>(); for (let i = 0; i < 30; i++) { const r = new Room({ id: 'T', map: 'hafen', mode: 'ffa', fill: 10, botSkill: skill, rotate: false, seed: i }); r.join('Ich', 0, null, () => {}); for (const p of r.players.values()) if (p.bot) s.add(p.primary); } return s; };
-  expect(seen(0.9).size).toBe(21); const weak = seen(0.2); expect(weak.size).toBe(20); expect([...weak].some((w) => WEAPONS[w].proj?.home)).toBe(false);
+  expect(seen(0.9).size).toBe(21); const weak = seen(0.2); expect(weak.size).toBe(19); expect(weak.has(30)).toBe(false); expect([...weak].some((w) => WEAPONS[w].proj?.home)).toBe(false);
 });
 
 it('Zone halten: wer zuerst die nahe Zone bekommt, wechselt von Runde zu Runde', () => {

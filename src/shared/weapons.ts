@@ -24,6 +24,7 @@ export interface Weapon {
   kick: number;
   /** Geschosse statt Sofort-Treffer. radius 0 = nur direkter Treffer, fuse = Zeitzünder */
   proj?: { speed: number; radius: number; push: number; grav: number; bounce?: number; fuse?: number;
+    /** so dick ist das Geschoss beim Treffen, in Metern */ fat?: number;
     /** lenkt von selbst auf Gegner zu, Radiant pro Sekunde */ home?: number;
     /** klebt an der Wand und zündet, sobald ein Gegner so nah kommt */ stick?: number;
     /** schneidet durch Gegner durch, nach jedem Abprall wieder scharf */ slice?: boolean;
@@ -85,7 +86,7 @@ export const WEAPONS: Weapon[] = [
   { id: 27, key: 'revolver', name: 'Revolver', hint: 'Sechs schwere Kugeln, auf den Kopf sofort vorbei', auto: false, rate: 0.29, damage: 53, head: 1.9, pellets: 1, spread: 0.02, aimSpread: 0.003, moveSpread: 0.012, near: 22, far: 60, min: 0.6, mag: 6, reload: 1.45, speed: 1.06, zoom: 0.75, kick: 0.036 },
   { id: 28, key: 'unterhebel', name: 'Unterhebelgewehr', hint: 'Nach jedem Schuss durchladen, dafür trifft es hart und weit', auto: false, rate: 0.44, damage: 62, head: 1.75, pellets: 1, spread: 0.026, aimSpread: 0.002, moveSpread: 0.014, near: 45, far: 100, min: 0.75, mag: 8, reload: 1.5, speed: 1.02, zoom: 0.6, kick: 0.032 },
   { id: 29, key: 'autoflinte', name: 'Automatikflinte', hint: 'Schrot im Dauerfeuer, streut aber stark', auto: true, rate: 0.27, damage: 7.5, head: 1.2, pellets: 7, spread: 0.082, aimSpread: 0.062, moveSpread: 0.006, near: 7, far: 22, min: 0.2, mag: 12, reload: 1.8, speed: 0.98, zoom: 0.85, kick: 0.03 },
-  { id: 30, key: 'armbrust', name: 'Armbrust', hint: 'Fast lautlos. Ein Bolzen reicht, wenn er trifft', auto: false, rate: 0.3, damage: 100, head: 1, pellets: 1, spread: 0.012, aimSpread: 0, moveSpread: 0.006, near: 200, far: 201, min: 1, mag: 1, reload: 1.5, speed: 1.05, zoom: 0.55, kick: 0.014, quiet: true, proj: { speed: 70, radius: 0, push: 0, grav: 6 } },
+  { id: 30, key: 'armbrust', name: 'Armbrust', hint: 'Fast lautlos. Ein Bolzen reicht, wenn er trifft', auto: false, rate: 0.3, damage: 100, head: 1, pellets: 1, spread: 0.012, aimSpread: 0, moveSpread: 0.006, near: 200, far: 201, min: 1, mag: 1, reload: 1, speed: 1.05, zoom: 0.55, kick: 0.014, quiet: true, proj: { speed: 115, radius: 0, push: 0, grav: 3, fat: 0.22 } },
   { id: 31, key: 'minigun', name: 'Minigun', hint: 'Muss kurz anlaufen, dann hört sie nicht mehr auf', auto: true, rate: 0.05, damage: 10.5, head: 1.3, pellets: 1, spread: 0.044, aimSpread: 0.026, moveSpread: 0.018, near: 22, far: 60, min: 0.6, mag: 120, reload: 2.6, speed: 0.8, zoom: 0.85, kick: 0.006, windup: 0.4 },
   { id: 32, key: 'kompaktmp', name: 'Kompakt-MP', hint: 'Winzig und rasend schnell, nur ganz nah gut', auto: true, rate: 0.05, damage: 10, head: 1.5, pellets: 1, spread: 0.04, aimSpread: 0.024, moveSpread: 0.004, near: 9, far: 28, min: 0.4, mag: 25, reload: 0.85, speed: 1.12, zoom: 0.85, kick: 0.009 },
   { id: 33, key: 'bullpup', name: 'Bullpup-Gewehr', hint: 'Kurz und wendig, auch im Laufen genau', auto: true, rate: 0.085, damage: 16.5, head: 1.6, pellets: 1, spread: 0.02, aimSpread: 0.006, moveSpread: 0.005, near: 24, far: 65, min: 0.65, mag: 30, reload: 1.4, speed: 1.05, zoom: 0.7, kick: 0.009 },

@@ -22,6 +22,7 @@ import { cleanKits, held, LADDER, newGun, NO_PERKS, PRIMARIES, recoilPush, rewin
 const HISTORY = 16;
 /** Tricks, die auch die anderen sehen und hören */
 const SEEN = Fx.DASH | Fx.BOUNCE | Fx.STAMP | Fx.RELEASE | Fx.HOT;
+const CROSSBOW = 30;
 const KNIFE = LADDER[LADDER.length - 1], AIR = 13;
 /** sieht der Krone zu ähnlich */
 const MUSTARD = 0xe3a72f;
@@ -49,7 +50,7 @@ export interface Player {
   seat?: string; idle?: boolean; quiet?: number; swapped?: number;
 }
 
-interface Projectile { id: number; owner: Player; w: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; bounce: number; /** Restzeit als schwarzes Loch */ hole: number; /** klebt fest */ stuck?: boolean; /** schon geschnitten, bis zum nächsten Abprall */ cut?: Player[] }
+interface Projectile { id: number; owner: Player; w: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; bounce: number; /** Restzeit als schwarzes Loch */ hole: number; /** so viele Ticks verspätet sah der Schütze die anderen */ late: number; /** klebt fest */ stuck?: boolean; /** schon geschnitten, bis zum nächsten Abprall */ cut?: Player[] }
 
 export interface MatchResult { token: string; name: string; kills: number; deaths: number; won: boolean }
 export interface RoomOptions {
@@ -227,8 +228,8 @@ export class Room {
       const used = new Set([...this.players.values()].map((p) => p.name));
       const free = BOT_NAMES.filter((n) => !used.has(n));
       const bot = new Bot(clamp(this.opt.botSkill + (this.rnd() - 0.5) * Math.min(0.3, this.opt.botSkill), 0, 1), rng(Math.floor(this.rnd() * 1e9)));
-      // Raketen, die von selbst treffen, sind für schwache Bots zu gut
-      const arms = PRIMARIES.filter((w) => bot.skill >= 0.5 || !WEAPONS[w].proj?.home);
+      // Raketen, die von selbst treffen, sind für schwache Bots zu gut, ein Bolzen, der sofort umhaut, auch
+      const arms = PRIMARIES.filter((w) => bot.skill >= 0.5 || (!WEAPONS[w].proj?.home && w !== CROSSBOW));
       this.join(free[Math.floor(this.rnd() * free.length)] ?? 'Spieler', arms[Math.floor(this.rnd() * arms.length)], null, null, bot, anyLook(() => this.rnd()), '', WEAPONS.map(() => (this.rnd() < 0.5 ? 0 : 1 + Math.floor(this.rnd() * (SKINS.length - 1)))));
     }
     while (this.players.size > fill) {
@@ -367,7 +368,7 @@ export class Room {
   }
 
   launch(p: Player, w: number, x: number, y: number, z: number, vx: number, vy: number, vz: number) {
-    const pr = WEAPONS[w].proj!; this.projectiles.push({ id: this.pid++ & 255, owner: p, w, x, y, z, vx, vy, vz, life: pr.fuse ?? 4, bounce: pr.bounce ?? 0, hole: 0 });
+    const pr = WEAPONS[w].proj!; this.projectiles.push({ id: this.pid++ & 255, owner: p, w, x, y, z, vx, vy, vz, life: pr.fuse ?? 4, bounce: pr.bounce ?? 0, hole: 0, late: p.mob ? 0 : p.late ?? 0 });
     this.events.push({ e: 'shot', id: p.id, w, p: [] });
   }
 
@@ -483,7 +484,9 @@ export class Room {
       let t = wall.t, hit = t < len, direct: Player | null = null;
       for (const o of this.players.values()) {
         if (!o.alive || this.friends(o, q.owner) || q.cut?.includes(o)) continue;
-        const tt = hitFigure(q.x, q.y, q.z, dx, dy, dz, { x: o.move.x, y: o.move.y, z: o.move.z, crouched: o.move.crouched, lean: o.move.lean, yaw: o.yaw, ...this.build(o) }, 0.12, HALF_W + 0.12).t;
+        // Ohne Explosion zählt genau das Bild des Schützen, wie bei Kugeln: sonst flöge der Bolzen sichtbar durch den Gegner hindurch
+        const pose = this.at(o, pr.radius ? this.tick : this.tick - q.late); if (!pose) continue;
+        const tt = hitFigure(q.x, q.y, q.z, dx, dy, dz, pose, pr.fat ?? 0.12, HALF_W + (pr.fat ?? 0.12)).t;
         if (tt < t || (tt <= len && !hit)) { t = tt; hit = true; direct = o; }
       }
       q.x += dx * t; q.y += dy * t; q.z += dz * t;

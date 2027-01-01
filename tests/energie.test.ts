@@ -56,4 +56,14 @@ describe('Besondere Waffen', () => {
     const { foes, ev, step } = range(36, [[0, -6], [0, -9]]); foes.forEach((p) => (p.hp = 1e4)); step(1, Btn.FIRE, 0); step(12);
     for (const p of foes) expect(ev.filter((e) => e.e === 'hit' && e.id === p.id)).toHaveLength(1);
   });
+  it('Armbrust trifft den, den man sieht, auch wenn die Leitung hinterherhinkt', () => {
+    const { room, me, foes: [o], put } = range(30, [[0, -20]]); let seq = 0, x = 0;
+    // läuft quer mit 9 m/s. Gezielt wird mit Vorhalt auf das Bild von vor 6 Ticks
+    const walk = () => { put(o, x, -20); }, hist = () => { const h = o.hist; room.step(); o.hist = [...h, ...o.hist].slice(-16); x += 0.3; };
+    for (let i = 0; i < 12; i++) { const h = o.hist; walk(); o.hist = h; hist(); }
+    const seen = x - 0.3 * 7, lead = 9 * 20 / WEAPONS[30].proj!.speed; me.move.x = 0;
+    room.receive(me.id, encodeCmds([{ seq: ++seq + 1000, buttons: Btn.FIRE | Btn.AIM, yaw: -Math.atan2(seen + lead, 20), pitch: -0.02, slot: 0, viewTick: room.tick - 6 }]));
+    for (let i = 0; i < 10 && o.alive; i++) { const h = o.hist; walk(); o.hist = h; hist(); }
+    expect(o.alive).toBe(false);
+  });
 });
